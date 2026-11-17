@@ -227,7 +227,8 @@ export function CanvasStage({
 	const resizeStartHeightRef = useRef<number>(0);
 	const dragOffsetRef = useRef<Point>({ x: 0, y: 0 });
 	const dragStartPtRef = useRef<Point | null>(null);
-	const dragMovedRef = useRef<boolean>(true);
+	//! Було true: перший pointerUp після завантаження створював зайвий крок історії
+	const dragMovedRef = useRef<boolean>(false);
 	const activeSnapGuideRef = useRef<SnapGuide | null>(null); // Active smart alignment guide for stamps
 
 	// Shapes creation
