@@ -35,14 +35,38 @@ export function loadSettings(): EditorSettings | null {
 	}
 }
 
-function openDB(): Promise<IDBDatabase> {
-	return new Promise((resolve, reject) => {
-		if (typeof window === 'undefined' || !window.indexedDB) {
-			reject(new Error('IndexedDB not supported'));
-			return;
-		}
+const SESSION_KEY = 'current';
 
-		const request = indexedDB.open(DB_NAME, DB_VERSION);
+// The session store only remembers which project was open; the project itself lives in one place
+interface SessionPointer {
+	id: typeof SESSION_KEY;
+	projectId: string;
+}
+
+function isSessionPointer(value: unknown): value is SessionPointer {
+	return (
+		typeof value === 'object' &&
+		value !== null &&
+		'projectId' in value &&
+		typeof value.projectId === 'string'
+	);
+}
+
+// One connection is reused for all operations; it is reopened if the browser closes it
+let cachedConnection: { factory: IDBFactory; promise: Promise<IDBDatabase> } | null = null;
+
+function openDB(): Promise<IDBDatabase> {
+	if (typeof window === 'undefined' || !window.indexedDB) {
+		return Promise.reject(new Error('IndexedDB not supported'));
+	}
+
+	const factory = window.indexedDB;
+	if (cachedConnection && cachedConnection.factory === factory) {
+		return cachedConnection.promise;
+	}
+
+	const promise = new Promise<IDBDatabase>((resolve, reject) => {
+		const request = factory.open(DB_NAME, DB_VERSION);
 
 		request.onupgradeneeded = () => {
 			const db = request.result;
@@ -55,51 +79,94 @@ function openDB(): Promise<IDBDatabase> {
 			}
 		};
 
-		request.onsuccess = () => resolve(request.result);
-		request.onerror = () => reject(request.error);
-	});
-}
-
-export async function saveCurrentSession(project: ProjectItem): Promise<void> {
-	const db = await openDB();
-	return new Promise((resolve, reject) => {
-		const tx = db.transaction(STORE_SESSION, 'readwrite');
-		const store = tx.objectStore(STORE_SESSION);
-		const req = store.put({ ...project, id: 'current' });
-
-		req.onsuccess = () => resolve();
-		req.onerror = () => reject(req.error);
-	});
-}
-
-export async function loadCurrentSession(): Promise<ProjectItem | null> {
-	const db = await openDB();
-	return new Promise((resolve, reject) => {
-		const tx = db.transaction(STORE_SESSION, 'readonly');
-		const store = tx.objectStore(STORE_SESSION);
-		const req = store.get('current');
-
-		req.onsuccess = () => {
-			if (!req.result) {
-				resolve(null);
-				return;
-			}
-			const result = ProjectItemSchema.safeParse(req.result);
-			resolve(result.success ? result.data : null);
+		request.onsuccess = () => {
+			const db = request.result;
+			const forget = () => {
+				if (cachedConnection?.promise === promise) cachedConnection = null;
+			};
+			// Another tab upgrades the database, or the browser drops the connection
+			db.onversionchange = () => {
+				db.close();
+				forget();
+			};
+			db.onclose = forget;
+			resolve(db);
 		};
-		req.onerror = () => reject(req.error);
+		request.onerror = () => reject(request.error);
+		request.onblocked = () => reject(new Error('IndexedDB is blocked by another connection'));
 	});
+
+	cachedConnection = { factory, promise };
+	promise.catch(() => {
+		if (cachedConnection?.promise === promise) cachedConnection = null;
+	});
+	return promise;
+}
+
+/** Runs the work in one transaction and resolves when it is committed, so writes are atomic */
+async function runTransaction<T>(
+	stores: string | string[],
+	mode: IDBTransactionMode,
+	work: (tx: IDBTransaction, setResult: (value: T) => void) => void,
+): Promise<T | undefined> {
+	const db = await openDB();
+	return new Promise((resolve, reject) => {
+		const tx = db.transaction(stores, mode);
+		let result: T | undefined;
+		tx.oncomplete = () => resolve(result);
+		tx.onerror = () => reject(tx.error);
+		tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
+		work(tx, (value) => {
+			result = value;
+		});
+	});
+}
+
+/**
+ * Saves the project and marks it as the current session in a single transaction, so the project
+ * is written once and the session can never point at a project that failed to save.
+ */
+export async function saveProjectAsCurrent(project: ProjectItem): Promise<void> {
+	await runTransaction<void>([STORE_PROJECTS, STORE_SESSION], 'readwrite', (tx) => {
+		tx.objectStore(STORE_PROJECTS).put(project);
+		const pointer: SessionPointer = { id: SESSION_KEY, projectId: project.id };
+		tx.objectStore(STORE_SESSION).put(pointer);
+	});
+}
+
+/** Marks an already saved project as the current session */
+export async function setCurrentProject(projectId: string): Promise<void> {
+	await runTransaction<void>(STORE_SESSION, 'readwrite', (tx) => {
+		const pointer: SessionPointer = { id: SESSION_KEY, projectId };
+		tx.objectStore(STORE_SESSION).put(pointer);
+	});
+}
+
+/** The project that was open last, or null when there is none or it no longer exists / is invalid */
+export async function loadCurrentSession(): Promise<ProjectItem | null> {
+	const project = await runTransaction<ProjectItem | null>(
+		[STORE_PROJECTS, STORE_SESSION],
+		'readonly',
+		(tx, setResult) => {
+			setResult(null);
+			const pointerRequest = tx.objectStore(STORE_SESSION).get(SESSION_KEY);
+			pointerRequest.onsuccess = () => {
+				const pointer: unknown = pointerRequest.result;
+				if (!isSessionPointer(pointer)) return;
+				const projectRequest = tx.objectStore(STORE_PROJECTS).get(pointer.projectId);
+				projectRequest.onsuccess = () => {
+					const result = ProjectItemSchema.safeParse(projectRequest.result);
+					setResult(result.success ? result.data : null);
+				};
+			};
+		},
+	);
+	return project ?? null;
 }
 
 export async function saveProject(project: ProjectItem): Promise<void> {
-	const db = await openDB();
-	return new Promise((resolve, reject) => {
-		const tx = db.transaction(STORE_PROJECTS, 'readwrite');
-		const store = tx.objectStore(STORE_PROJECTS);
-		const req = store.put(project);
-
-		req.onsuccess = () => resolve();
-		req.onerror = () => reject(req.error);
+	await runTransaction<void>(STORE_PROJECTS, 'readwrite', (tx) => {
+		tx.objectStore(STORE_PROJECTS).put(project);
 	});
 }
 
@@ -113,7 +180,6 @@ export async function getProjectsList(): Promise<ProjectItem[]> {
 		const results: ProjectItem[] = [];
 
 		req.onsuccess = () => {
-			//! Замінив type assertion на прямий доступ до req.result
 			const cursor = req.result;
 			if (cursor) {
 				const validation = ProjectItemSchema.safeParse(cursor.value);
@@ -131,14 +197,8 @@ export async function getProjectsList(): Promise<ProjectItem[]> {
 }
 
 export async function deleteProject(id: string): Promise<void> {
-	const db = await openDB();
-	return new Promise((resolve, reject) => {
-		const tx = db.transaction(STORE_PROJECTS, 'readwrite');
-		const store = tx.objectStore(STORE_PROJECTS);
-		const req = store.delete(id);
-
-		req.onsuccess = () => resolve();
-		req.onerror = () => reject(req.error);
+	await runTransaction<void>(STORE_PROJECTS, 'readwrite', (tx) => {
+		tx.objectStore(STORE_PROJECTS).delete(id);
 	});
 }
 
@@ -146,13 +206,8 @@ export async function clearAllStorage(): Promise<void> {
 	if (typeof window !== 'undefined') {
 		localStorage.removeItem(SETTINGS_KEY);
 	}
-	const db = await openDB();
-	return new Promise((resolve, reject) => {
-		const tx = db.transaction([STORE_PROJECTS, STORE_SESSION], 'readwrite');
+	await runTransaction<void>([STORE_PROJECTS, STORE_SESSION], 'readwrite', (tx) => {
 		tx.objectStore(STORE_PROJECTS).clear();
 		tx.objectStore(STORE_SESSION).clear();
-
-		tx.oncomplete = () => resolve();
-		tx.onerror = () => reject(tx.error);
 	});
 }

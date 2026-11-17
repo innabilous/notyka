@@ -1,4 +1,4 @@
-import { IDBFactory } from 'fake-indexeddb';
+import { IDBVersionChangeEvent, IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	clearAllStorage,
@@ -6,9 +6,10 @@ import {
 	getProjectsList,
 	loadCurrentSession,
 	loadSettings,
-	saveCurrentSession,
 	saveProject,
+	saveProjectAsCurrent,
 	saveSettings,
+	setCurrentProject,
 } from '@/services/storage.service';
 import { EditorSettings, ProjectItem } from '@/types/storage.types';
 
@@ -72,6 +73,23 @@ const settings: EditorSettings = {
 	noteSizes: { Ре: 14 },
 	deleteBtnOn: true,
 };
+
+// Reads a record bypassing the service
+function rawGet(storeName: string, key: string): Promise<unknown> {
+	return new Promise((resolve, reject) => {
+		const open = indexedDB.open(DB_NAME, 1);
+		open.onsuccess = () => {
+			const db = open.result;
+			const req = db.transaction(storeName, 'readonly').objectStore(storeName).get(key);
+			req.onsuccess = () => {
+				db.close();
+				resolve(req.result);
+			};
+			req.onerror = () => reject(req.error);
+		};
+		open.onerror = () => reject(open.error);
+	});
+}
 
 // Writes a record bypassing the service, to emulate corrupted data in the database
 function rawPut(storeName: string, value: unknown): Promise<void> {
@@ -147,22 +165,88 @@ describe('current session', () => {
 		expect(await loadCurrentSession()).toBeNull();
 	});
 
-	it('stores the session under the fixed "current" id', async () => {
+	it('saves the project and makes it the current session', async () => {
 		const project = makeProject();
-		await saveCurrentSession(project);
-		expect(await loadCurrentSession()).toEqual({ ...project, id: 'current' });
+		await saveProjectAsCurrent(project);
+		expect(await loadCurrentSession()).toEqual(project);
+		expect(await getProjectsList()).toEqual([project]);
 	});
 
-	it('overwrites the previous session', async () => {
-		await saveCurrentSession(makeProject({ title: 'First' }));
-		await saveCurrentSession(makeProject({ title: 'Second' }));
+	it('stores only a pointer in the session store, not a second copy of the project', async () => {
+		await saveProjectAsCurrent(makeProject({ id: 'proj_7' }));
+		expect(await rawGet('session', 'current')).toEqual({ id: 'current', projectId: 'proj_7' });
+	});
+
+	it('overwrites the previous session and updates the saved project in place', async () => {
+		await saveProjectAsCurrent(makeProject({ title: 'First' }));
+		await saveProjectAsCurrent(makeProject({ title: 'Second' }));
 		expect((await loadCurrentSession())?.title).toBe('Second');
+		expect(await getProjectsList()).toHaveLength(1);
 	});
 
-	it('returns null when the stored session fails validation', async () => {
-		await saveCurrentSession(makeProject());
-		await rawPut('session', { id: 'current', title: 42 });
+	it('switches the session to another saved project', async () => {
+		await saveProject(makeProject({ id: 'a', title: 'A', updatedAt: 100 }));
+		await saveProjectAsCurrent(makeProject({ id: 'b', title: 'B', updatedAt: 200 }));
+		await setCurrentProject('a');
+		expect((await loadCurrentSession())?.title).toBe('A');
+	});
+
+	it('returns null when the current project was deleted', async () => {
+		await saveProjectAsCurrent(makeProject({ id: 'gone' }));
+		await deleteProject('gone');
 		expect(await loadCurrentSession()).toBeNull();
+	});
+
+	it('returns null when the pointer targets a project that was never saved', async () => {
+		await setCurrentProject('missing');
+		expect(await loadCurrentSession()).toBeNull();
+	});
+
+	it('returns null when the stored project fails validation', async () => {
+		await getProjectsList(); // creates the stores first
+		await rawPut('projects', { id: 'broken', title: 42 });
+		await setCurrentProject('broken');
+		expect(await loadCurrentSession()).toBeNull();
+	});
+
+	it('returns null for a malformed pointer', async () => {
+		await saveProjectAsCurrent(makeProject());
+		await rawPut('session', { id: 'current', title: 'old full copy' });
+		expect(await loadCurrentSession()).toBeNull();
+	});
+});
+
+describe('connection', () => {
+	it('opens the database once and reuses the connection', async () => {
+		const factory = new IDBFactory();
+		const open = vi.spyOn(factory, 'open');
+		vi.stubGlobal('indexedDB', factory);
+
+		await saveProjectAsCurrent(makeProject());
+		await loadCurrentSession();
+		await getProjectsList();
+		await deleteProject('proj_1');
+
+		expect(open).toHaveBeenCalledTimes(1);
+	});
+
+	it('uses the new database when the browser factory changes', async () => {
+		await saveProjectAsCurrent(makeProject());
+		vi.stubGlobal('indexedDB', new IDBFactory());
+		expect(await getProjectsList()).toEqual([]);
+	});
+
+	it('reopens after another tab upgrades the database', async () => {
+		const factory = new IDBFactory();
+		const open = vi.spyOn(factory, 'open');
+		vi.stubGlobal('indexedDB', factory);
+
+		await saveProject(makeProject());
+		const db = open.mock.results[0].value.result;
+		db.dispatchEvent(new IDBVersionChangeEvent('versionchange'));
+
+		expect(await getProjectsList()).toHaveLength(1);
+		expect(open).toHaveBeenCalledTimes(2);
 	});
 });
 
@@ -212,8 +296,7 @@ describe('projects', () => {
 describe('clearAllStorage', () => {
 	it('removes settings, projects and the current session', async () => {
 		saveSettings(settings);
-		await saveProject(makeProject());
-		await saveCurrentSession(makeProject());
+		await saveProjectAsCurrent(makeProject());
 
 		await clearAllStorage();
 

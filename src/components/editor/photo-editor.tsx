@@ -55,20 +55,24 @@ import {
 	getProjectsList,
 	loadCurrentSession,
 	loadSettings,
-	saveCurrentSession,
-	saveProject,
+	saveProjectAsCurrent,
+	setCurrentProject,
 	saveSettings,
 } from '@/services/storage.service';
+import { createIdleDebounce, IdleDebounce } from '@/helpers/idle-debounce.helpers';
 import { CanvasStage, CanvasStageHandle } from './canvas-stage';
 import classes from './photo-editor.module.css';
 
 export { buildChordText };
 
+// Wait after the last change, then up to this long for an idle moment before saving
+const AUTOSAVE_DELAY_MS = 800;
+const AUTOSAVE_IDLE_TIMEOUT_MS = 3000;
+
 export function PhotoEditor() {
 	const stageRef = useRef<CanvasStageHandle | null>(null);
 	const fileInputRef = useRef<HTMLInputElement>(null);
 	const isMountedRef = useRef<boolean>(false);
-	const autoSaveTimerRef = useRef<NodeJS.Timeout | null>(null);
 
 	const [isLoading, setIsLoading] = useState<boolean>(true);
 	const [hasCanvas, setHasCanvas] = useState<boolean>(false);
@@ -207,8 +211,8 @@ export function PhotoEditor() {
 			const project = await stage.serializeProject();
 			if (!project) return false;
 			project.countPattern = [...countPatternRef.current];
-			await saveCurrentSession(project);
-			await saveProject(project);
+			//! Проєкт і вказівник на поточну сесію пишуться однією транзакцією (раніше — двічі, двома копіями)
+			await saveProjectAsCurrent(project);
 			saveFailedNotifiedRef.current = false;
 			return true;
 		} catch (error) {
@@ -222,13 +226,28 @@ export function PhotoEditor() {
 		}
 	}, [showToast]);
 
+	//! Автозбереження чекає паузу після останньої зміни, а потім простою браузера, щоб важке кодування й запис
+	//! не потрапляли посеред малювання
+	const autoSaveRef = useRef<IdleDebounce | null>(null);
+	useEffect(() => {
+		const autoSave = createIdleDebounce(
+			() => {
+				void persistProject();
+			},
+			AUTOSAVE_DELAY_MS,
+			AUTOSAVE_IDLE_TIMEOUT_MS,
+		);
+		autoSaveRef.current = autoSave;
+		return () => {
+			autoSave.cancel();
+			autoSaveRef.current = null;
+		};
+	}, [persistProject]);
+
 	// Immediately run the pending debounced autosave (if any)
 	const flushPendingSave = useCallback(() => {
-		if (!autoSaveTimerRef.current) return;
-		clearTimeout(autoSaveTimerRef.current);
-		autoSaveTimerRef.current = null;
-		void persistProject();
-	}, [persistProject]);
+		autoSaveRef.current?.flush();
+	}, []);
 
 	// Reset selection category filter to 'all' if the filtered category is no longer present on canvas
 	useEffect(() => {
@@ -523,12 +542,8 @@ export function PhotoEditor() {
 	);
 
 	const handleContentChange = useCallback(() => {
-		if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
-		autoSaveTimerRef.current = setTimeout(() => {
-			autoSaveTimerRef.current = null;
-			void persistProject();
-		}, 800);
-	}, [persistProject]);
+		autoSaveRef.current?.schedule();
+	}, []);
 
 	const handleSelectMode = useCallback(
 		(mode: ToolMode) => {
@@ -1939,10 +1954,7 @@ export function PhotoEditor() {
 	// Clear all application data (projects database, active session, settings, and canvas)
 	const handleClearAllData = useCallback(async () => {
 		//! Скасовуємо відкладене автозбереження, щоб воно не відновило щойно видалену сесію
-		if (autoSaveTimerRef.current) {
-			clearTimeout(autoSaveTimerRef.current);
-			autoSaveTimerRef.current = null;
-		}
+		autoSaveRef.current?.cancel();
 		try {
 			await clearAllStorage();
 		} catch (error) {
@@ -2117,7 +2129,7 @@ export function PhotoEditor() {
 				}
 				setHasCanvas(true);
 				try {
-					await saveCurrentSession(project);
+					await setCurrentProject(project.id);
 				} catch (error) {
 					console.warn('Failed to save current session:', error);
 				}
