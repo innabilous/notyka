@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { ColorSchemeScript, mantineHtmlProps } from '@mantine/core';
 import { APP_DESCRIPTION, APP_NAME, THEME_COLOR_DARK, THEME_COLOR_LIGHT } from '@/constants/pwa.constants';
+import { ServiceWorkerRegistrar } from '@/components/common/service-worker-registrar';
 import { AppThemeProvider } from '@/theme/app-theme-provider';
 import { APPEARANCE_INIT_SCRIPT } from '@/theme/theme';
 import '@mantine/core/styles.css';
@@ -45,6 +46,7 @@ export default function RootLayout({
 			</head>
 			<body>
 				<AppThemeProvider>{children}</AppThemeProvider>
+				<ServiceWorkerRegistrar />
 			</body>
 		</html>
 	);
