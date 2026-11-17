@@ -1373,6 +1373,9 @@ export function PhotoEditor() {
 					if (event.repeat) return;
 					stage.duplicateActiveStamp();
 					break;
+				case 'fit':
+					stage.fitToScreen();
+					break;
 				case 'size':
 					handleChangeSize(stepToolSize(currentSize, action.delta));
 					break;

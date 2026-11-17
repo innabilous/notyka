@@ -4,6 +4,7 @@ export type HotkeyAction =
 	| { type: 'delete' }
 	| { type: 'escape' }
 	| { type: 'duplicate' }
+	| { type: 'fit' }
 	| { type: 'size'; delta: 1 | -1 }
 	| { type: 'nudge'; dx: number; dy: number };
 
@@ -43,6 +44,7 @@ export function resolveHotkey(event: KeyEventLike): HotkeyAction | null {
 		if (key === 'z') return event.shiftKey ? { type: 'redo' } : { type: 'undo' };
 		if (key === 'y' && !event.shiftKey) return { type: 'redo' };
 		if (key === 'd' && !event.shiftKey) return { type: 'duplicate' };
+		if (key === '0' && !event.shiftKey) return { type: 'fit' };
 		return null;
 	}
 	if (event.altKey) return null;

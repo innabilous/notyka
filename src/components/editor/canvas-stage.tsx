@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Box } from '@mantine/core';
 import clsx from 'clsx';
-import { FilePlus } from 'lucide-react';
+import { FilePlus, Maximize } from 'lucide-react';
 import { BrandLogo } from '@/components/common/brand-logo';
 import {
 	DEFAULT_BLANK_HEIGHT,
@@ -69,6 +69,7 @@ import {
 	getCanvasPixelsPerCssPixel,
 	getUnitCssSize,
 } from '@/helpers/unit-scale.helpers';
+import { clampPan, formatZoomPercent, isDefaultView } from '@/helpers/viewport.helpers';
 import {
 	calculateStampBox,
 	clampStampPosition,
@@ -180,6 +181,7 @@ export interface CanvasStageHandle {
 	getRulersCount: () => number;
 	commitActiveStamp: (save?: boolean) => void;
 	duplicateActiveStamp: () => void;
+	fitToScreen: () => void;
 	nudgeSelection: (dxCss: number, dyCss: number) => void;
 	deleteSelectedStamps: () => void;
 	clearSelection: () => void;
@@ -268,6 +270,9 @@ export function CanvasStage({
 	// Canvas dimensions & scale
 	const uRef = useRef<number>(1);
 	const scaleRef = useRef<number>(1);
+	// The zoom readout is updated through the DOM so a pinch does not re-render the whole stage
+	const zoomButtonRef = useRef<HTMLButtonElement>(null);
+	const zoomLabelRef = useRef<HTMLSpanElement>(null);
 	const panRef = useRef<Point>({ x: 0, y: 0 });
 
 	// Interaction flags
@@ -381,6 +386,22 @@ export function CanvasStage({
 	const applyTransform = useCallback(() => {
 		const canvas = canvasRef.current;
 		if (!canvas) return;
+		//! Панорама обмежена, щоб аркуш неможливо було «загубити» за межами екрана
+		const container = containerRef.current;
+		if (container) {
+			panRef.current = clampPan(
+				panRef.current,
+				scaleRef.current,
+				{ width: canvas.offsetWidth, height: canvas.offsetHeight },
+				{ width: container.clientWidth, height: container.clientHeight },
+			);
+		}
+		if (zoomLabelRef.current) zoomLabelRef.current.textContent = formatZoomPercent(scaleRef.current);
+		if (zoomButtonRef.current) {
+			// A hidden canvas (placeholder screen) has no width
+			zoomButtonRef.current.hidden =
+				canvas.offsetWidth === 0 || isDefaultView(scaleRef.current, panRef.current);
+		}
 		canvas.style.transform = `translate(${panRef.current.x}px, ${panRef.current.y}px) scale(${scaleRef.current})`;
 	}, []);
 
@@ -3278,6 +3299,7 @@ export function CanvasStage({
 			getRulersCount: () => rulersListRef.current.length,
 			commitActiveStamp,
 			duplicateActiveStamp,
+			fitToScreen: resetTransform,
 			nudgeSelection,
 			deleteSelectedStamps,
 			clearSelection,
@@ -3340,6 +3362,7 @@ export function CanvasStage({
 		onNotify,
 		prepareExport,
 		render,
+		resetTransform,
 		rulersAttachContent,
 		saveHistory,
 		serializeProject,
@@ -3752,6 +3775,19 @@ export function CanvasStage({
 			</Box>
 
 			<canvas id="editor-canvas" ref={canvasRef} className={clsx(!hasCanvas && 'hidden')} />
+
+			<button
+				ref={zoomButtonRef}
+				type="button"
+				className={classes.zoomIndicator}
+				onClick={resetTransform}
+				aria-label="Вмістити в екран"
+				title="Вмістити в екран (Ctrl+0)"
+				hidden
+			>
+				<Maximize size={16} aria-hidden="true" />
+				<span ref={zoomLabelRef}>100%</span>
+			</button>
 		</Box>
 	);
 }

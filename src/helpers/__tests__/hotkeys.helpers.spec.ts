@@ -33,6 +33,12 @@ describe('resolveHotkey', () => {
 		expect(resolveHotkey(key('d', { ctrlKey: true, shiftKey: true }))).toBeNull();
 	});
 
+	it('maps Ctrl+0 to fit the sheet to the screen', () => {
+		expect(resolveHotkey(key('0', { ctrlKey: true }))).toEqual({ type: 'fit' });
+		expect(resolveHotkey(key('0', { metaKey: true }))).toEqual({ type: 'fit' });
+		expect(resolveHotkey(key('0'))).toBeNull();
+	});
+
 	it('ignores other Ctrl combinations so browser shortcuts keep working', () => {
 		expect(resolveHotkey(key('c', { ctrlKey: true }))).toBeNull();
 		expect(resolveHotkey(key('s', { metaKey: true }))).toBeNull();
