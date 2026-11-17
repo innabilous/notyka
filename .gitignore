@@ -48,6 +48,6 @@ next-env.d.ts
 .vscode/
 
 # temp folders / files
-*._*
+._*
 ._temp/
 .file-status/
