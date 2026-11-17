@@ -6,6 +6,7 @@ import {
 	SelectionShape,
 	SnapGuide,
 	StampItem,
+	StampMeasureContext,
 } from '@/types/editor.types';
 import { getStampFont } from '@/helpers/stamp.helpers';
 import {
@@ -86,7 +87,7 @@ function getRotatePaths(): Path2D[] {
 export function getStampLines(
 	stamp: StampItem,
 	U: number,
-	ctx: CanvasRenderingContext2D,
+	ctx: StampMeasureContext,
 ): string[] {
 	ctx.save();
 	ctx.font = getStampFont(stamp.size, U);
@@ -127,7 +128,7 @@ export function getStampLines(
 export function calculateStampBox(
 	stamp: StampItem,
 	U: number,
-	ctx: CanvasRenderingContext2D,
+	ctx: StampMeasureContext,
 ): BoundingBox {
 	if (stamp.category === 'shapes' || stamp.shapeType) {
 		const pad = 8 * U;
@@ -218,7 +219,7 @@ export function calculateStampBox(
 export function getStampBoxOffsets(
 	stamp: StampItem,
 	U: number,
-	ctx: CanvasRenderingContext2D,
+	ctx: StampMeasureContext,
 ): { left: number; right: number; top: number; bottom: number } {
 	const bx = calculateStampBox(stamp, U, ctx);
 	return {
@@ -234,7 +235,7 @@ export function clampStampPosition(
 	y: number,
 	stamp: StampItem,
 	U: number,
-	ctx: CanvasRenderingContext2D,
+	ctx: StampMeasureContext,
 ): { x: number; y: number } {
 	const canvasW = ctx.canvas?.width ?? 10000;
 	const canvasH = ctx.canvas?.height ?? 10000;
@@ -325,7 +326,7 @@ export function clampStampPosition(
 export function getHandleCoords(
 	stamp: StampItem,
 	U: number,
-	ctx: CanvasRenderingContext2D,
+	ctx: StampMeasureContext,
 ): { x: number; y: number; radius: number; isFlipped: boolean } {
 	const bx = calculateStampBox(stamp, U, ctx);
 	const canvasH = ctx.canvas?.height ?? 10000;
@@ -348,7 +349,7 @@ export function getHandleCoords(
 export function getDeleteCoords(
 	stamp: StampItem,
 	U: number,
-	ctx: CanvasRenderingContext2D,
+	ctx: StampMeasureContext,
 ): { x: number; y: number; radius: number } {
 	const canvasH = ctx.canvas?.height ?? 10000;
 	const canvasW = ctx.canvas?.width ?? 10000;
@@ -429,7 +430,7 @@ export function getDeleteCoords(
 export function getResizeHandleCoords(
 	stamp: StampItem,
 	U: number,
-	ctx: CanvasRenderingContext2D,
+	ctx: StampMeasureContext,
 ): {
 	left: { x: number; y: number; radius: number; hitRadius: number };
 	right: { x: number; y: number; radius: number; hitRadius: number };
@@ -462,7 +463,7 @@ export function isPointInResizeHandle(
 	p: Point,
 	stamp: StampItem,
 	U: number,
-	ctx: CanvasRenderingContext2D,
+	ctx: StampMeasureContext,
 ): 'left' | 'right' | null {
 	const handles = getResizeHandleCoords(stamp, U, ctx);
 
@@ -506,7 +507,7 @@ export function isPointInRotateHandle(
 	p: Point,
 	stamp: StampItem,
 	U: number,
-	ctx?: CanvasRenderingContext2D | null,
+	ctx?: StampMeasureContext | null,
 ): boolean {
 	if (stamp.category !== 'shapes' || stamp.shapeType === 'arrow') return false;
 	const canvasW = ctx?.canvas?.width ?? 10000;
@@ -522,7 +523,7 @@ export function isPointInStamp(
 	p: Point,
 	stamp: StampItem,
 	U: number,
-	ctx: CanvasRenderingContext2D,
+	ctx: StampMeasureContext,
 ): boolean {
 	if (stamp.category === 'shapes' || stamp.shapeType) {
 		const pad = 12 * U;
@@ -570,7 +571,7 @@ export function isPointInStampBounds(
 	p: Point,
 	stamp: StampItem,
 	U: number,
-	ctx: CanvasRenderingContext2D,
+	ctx: StampMeasureContext,
 ): boolean {
 	if (stamp.category === 'shapes' || stamp.shapeType) {
 		const pad = 10 * U;
@@ -614,7 +615,7 @@ export function isPointInHandle(
 	p: Point,
 	stamp: StampItem,
 	U: number,
-	ctx: CanvasRenderingContext2D,
+	ctx: StampMeasureContext,
 ): boolean {
 	if (stamp.category === 'shapes') return false;
 	const h = getHandleCoords(stamp, U, ctx);
@@ -627,7 +628,7 @@ export function isPointInDelete(
 	p: Point,
 	stamp: StampItem,
 	U: number,
-	ctx: CanvasRenderingContext2D,
+	ctx: StampMeasureContext,
 ): boolean {
 	const d = getDeleteCoords(stamp, U, ctx);
 	const dx = p.x - d.x;
@@ -1070,7 +1071,7 @@ export function getStampItemHorizontalSnap(
 	allStamps: StampItem[],
 	rulers: RulerItem[],
 	U: number,
-	ctx: CanvasRenderingContext2D,
+	ctx: StampMeasureContext,
 ): { snappedX: number; guide: SnapGuide | null } {
 	if (rulers.length < 2) return { snappedX: targetX, guide: null };
 
@@ -1294,7 +1295,7 @@ export function drawRulers(
 export function getStampBoundingPoints(
 	stamp: StampItem,
 	U: number,
-	ctx: CanvasRenderingContext2D,
+	ctx: StampMeasureContext,
 ): Point[] {
 	if (stamp.category === 'shapes' || stamp.shapeType) {
 		const lw = Math.max(1 * U, (stamp.strokeWidth || stamp.size || 2) * U);
@@ -1361,7 +1362,7 @@ export function isStampInSelection(
 	mode: SelectionMode,
 	points: Point[],
 	U: number,
-	ctx: CanvasRenderingContext2D,
+	ctx: StampMeasureContext,
 ): boolean {
 	if (points.length < 2) return false;
 
@@ -1514,7 +1515,7 @@ export function drawAreaSelectionOverlay(
 export function getMultiSelectionBounds(
 	stamps: StampItem[],
 	U: number,
-	ctx: CanvasRenderingContext2D,
+	ctx: StampMeasureContext,
 ): { minX: number; minY: number; maxX: number; maxY: number } | null {
 	if (stamps.length < 2) return null;
 

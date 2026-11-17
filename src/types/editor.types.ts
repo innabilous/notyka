@@ -137,6 +137,25 @@ export interface BoundingBox {
 	h: number;
 }
 
+/**
+ * Minimal canvas context needed for measuring and hit-testing stamps.
+ * `CanvasRenderingContext2D` satisfies it, which also lets unit tests pass a light mock
+ * without type assertions.
+ */
+export interface StampMeasureContext {
+	font: string;
+	textAlign: CanvasTextAlign;
+	textBaseline: CanvasTextBaseline;
+	canvas?: { width: number; height: number } | null;
+	save(): void;
+	restore(): void;
+	measureText(text: string): {
+		width: number;
+		actualBoundingBoxLeft?: number;
+		actualBoundingBoxRight?: number;
+	};
+}
+
 export interface SnapGuide {
 	x: number;
 	y1: number;
