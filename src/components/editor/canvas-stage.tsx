@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Box } from '@mantine/core';
 import clsx from 'clsx';
 import { FilePlus } from 'lucide-react';
@@ -33,6 +33,7 @@ import {
 	ToolMode,
 } from '@/types/editor.types';
 import { ProjectItem, SerializedHistoryItem } from '@/types/storage.types';
+import { HistoryStack } from '@/services/history-stack.service';
 import {
 	clampArrowHead,
 	isPointInCornerResizeHandle,
@@ -309,9 +310,8 @@ export function CanvasStage({
 	const pendingClientRef = useRef<Point | null>(null);
 	const pendingTimerRef = useRef<NodeJS.Timeout | null>(null);
 
-	// History stack
-	const historyStackRef = useRef<HistoryItem[]>([]);
-	const historyStepRef = useRef<number>(-1);
+	//! Стан undo/redo винесено в HistoryStack (раніше два ref + ручна арифметика індексів)
+	const [history] = useState(() => new HistoryStack<HistoryItem>(MAX_HISTORY));
 	const strokeRevisionRef = useRef<number>(0);
 	const lastSavedStrokeRevisionRef = useRef<number>(-1);
 	const cachedLayerSnapshotsRef = useRef<CanvasLayerItem[] | null>(null);
@@ -364,11 +364,9 @@ export function CanvasStage({
 	}, [onAvailableStampCategoriesChange]);
 
 	const updateUndoRedo = useCallback(() => {
-		const canUndo = historyStepRef.current > 0;
-		const canRedo = historyStepRef.current < historyStackRef.current.length - 1;
-		onHistoryChange(canUndo, canRedo);
+		onHistoryChange(history.canUndo, history.canRedo);
 		updateAvailableStampCategories();
-	}, [onHistoryChange, updateAvailableStampCategories]);
+	}, [history, onHistoryChange, updateAvailableStampCategories]);
 
 	useEffect(() => {
 		updateAvailableStampCategories();
@@ -551,8 +549,6 @@ export function CanvasStage({
 		const baseCanvas = baseCanvasRef.current;
 		if (!baseCanvas) return;
 
-		const currentStack = historyStackRef.current.slice(0, historyStepRef.current + 1);
-
 		// Check if stroke layers changed since the last history snapshot
 		const strokesChanged = strokeRevisionRef.current !== lastSavedStrokeRevisionRef.current;
 		let layerSnapshots: CanvasLayerItem[];
@@ -603,21 +599,14 @@ export function CanvasStage({
 			});
 		}
 
-		currentStack.push({
+		history.push({
 			stamps: JSON.parse(JSON.stringify(stampsListRef.current)),
 			rulers: JSON.parse(JSON.stringify(rulersListRef.current)),
 			layers: layerSnapshots,
 		});
-
-		while (currentStack.length > MAX_HISTORY) {
-			currentStack.shift();
-		}
-
-		historyStackRef.current = currentStack;
-		historyStepRef.current = currentStack.length - 1;
 		updateUndoRedo();
 		onContentChange?.();
-	}, [onContentChange, updateUndoRedo]);
+	}, [history, onContentChange, updateUndoRedo]);
 
 	const finalizeDrawingStamp = useCallback(() => {
 		if (drawDebounceTimerRef.current) {
@@ -920,11 +909,10 @@ export function CanvasStage({
 		onInitBlank();
 		render();
 
-		historyStackRef.current = [];
-		historyStepRef.current = -1;
+		history.clear();
 		saveHistory();
 		onNotify('Створено білий аркуш');
-	}, [initCanvas, onInitBlank, onNotify, render, resetTransform, saveHistory]);
+	}, [history, initCanvas, onInitBlank, onNotify, render, resetTransform, saveHistory]);
 
 	const loadImage = useCallback(
 		(fileOrSrc: File | string, title?: string) => {
@@ -1001,8 +989,7 @@ export function CanvasStage({
 					stampsListRef.current = [];
 					activeStampRef.current = null;
 
-					historyStackRef.current = [];
-					historyStepRef.current = -1;
+					history.clear();
 					saveHistory();
 					onNotify('Зображення завантажено');
 				};
@@ -1023,7 +1010,16 @@ export function CanvasStage({
 				reader.readAsDataURL(fileOrSrc);
 			}
 		},
-		[initCanvas, onInitBlank, onNotify, onRulersCountChange, render, resetTransform, saveHistory],
+		[
+			history,
+			initCanvas,
+			onInitBlank,
+			onNotify,
+			onRulersCountChange,
+			render,
+			resetTransform,
+			saveHistory,
+		],
 	);
 
 	// Remove all strokes, stamps and rulers from the current sheet
@@ -1064,17 +1060,15 @@ export function CanvasStage({
 		currentProjectIdRef.current = '';
 		currentProjectTitleRef.current = '';
 		resetTransform();
-		historyStackRef.current = [];
-		historyStepRef.current = -1;
+		history.clear();
 		updateUndoRedo();
 		render();
-	}, [render, resetTransform, updateUndoRedo, wipeSheetContent]);
+	}, [history, render, resetTransform, updateUndoRedo, wipeSheetContent]);
 
 	const restoreHistory = useCallback(
-		(step: number) => {
-			const item = historyStackRef.current[step];
+		(item: HistoryItem) => {
 			const base = baseCanvasRef.current;
-			if (!item || !base) return;
+			if (!base) return;
 
 			// Invalidate stroke cache when stepping through history
 			strokeRevisionRef.current++;
@@ -1152,12 +1146,12 @@ export function CanvasStage({
 		}
 		activeStampRef.current = null;
 		activeOrigRef.current = '';
-		if (historyStepRef.current > 0) {
-			historyStepRef.current -= 1;
-			restoreHistory(historyStepRef.current);
+		const item = history.undo();
+		if (item) {
+			restoreHistory(item);
 			onNotify('Скасовано');
 		}
-	}, [onNotify, restoreHistory]);
+	}, [history, onNotify, restoreHistory]);
 
 	const handleRedo = useCallback(() => {
 		if (drawDebounceTimerRef.current) {
@@ -1167,12 +1161,12 @@ export function CanvasStage({
 		}
 		activeStampRef.current = null;
 		activeOrigRef.current = '';
-		if (historyStepRef.current < historyStackRef.current.length - 1) {
-			historyStepRef.current += 1;
-			restoreHistory(historyStepRef.current);
+		const item = history.redo();
+		if (item) {
+			restoreHistory(item);
 			onNotify('Повернуто');
 		}
-	}, [onNotify, restoreHistory]);
+	}, [history, onNotify, restoreHistory]);
 
 	const getCanvasCoords = useCallback((cx: number, cy: number): Point => {
 		const canvas = canvasRef.current;
@@ -2953,7 +2947,7 @@ export function CanvasStage({
 			const baseDataUrl = compBase.toDataURL('image/png');
 			const bgDataUrl = currentImageRef.current ? bg.toDataURL('image/png') : null;
 
-			const serializedHistory: SerializedHistoryItem[] = historyStackRef.current.map((item) => ({
+			const serializedHistory: SerializedHistoryItem[] = history.items.map((item) => ({
 				stamps: JSON.parse(JSON.stringify(item.stamps || [])),
 				rulers: JSON.parse(JSON.stringify(item.rulers || [])),
 				layers: (item.layers || []).map((l) =>
@@ -2979,7 +2973,7 @@ export function CanvasStage({
 				stamps: currentStamps,
 				rulers: JSON.parse(JSON.stringify(rulersListRef.current)),
 				history: serializedHistory,
-				historyStep: historyStepRef.current,
+				historyStep: history.step,
 				width: canvas.width,
 				height: canvas.height,
 				cssW: parseFloat(canvas.style.width) || canvas.width,
@@ -2991,7 +2985,7 @@ export function CanvasStage({
 			currentProjectTitleRef.current = project.title;
 			return project;
 		},
-		[buildExportCanvas, hasCanvas],
+		[buildExportCanvas, hasCanvas, history],
 	);
 
 	const loadProject = useCallback(
@@ -3077,31 +3071,38 @@ export function CanvasStage({
 
 			// Restore full undo/redo history if present in the project
 			if (project.history && project.history.length > 0) {
-				historyStackRef.current = project.history.map((item) => ({
-					stamps: item.stamps,
-					rulers: item.rulers,
-					layers: item.layers.map((l): CanvasLayerItem => {
-						if (l.type === 'stroke') {
-							return { type: 'stroke', id: l.id, strokeDataUrl: l.strokeDataUrl };
-						}
-						return { type: 'stamp', id: l.id, stamp: l.stamp };
-					}),
-				}));
-				const restoredStep =
-					typeof project.historyStep === 'number' &&
-					project.historyStep >= 0 &&
-					project.historyStep < historyStackRef.current.length
-						? project.historyStep
-						: historyStackRef.current.length - 1;
-				historyStepRef.current = restoredStep;
-				restoreHistory(restoredStep);
+				history.restore(
+					project.history.map(
+						(item): HistoryItem => ({
+							stamps: item.stamps,
+							rulers: item.rulers,
+							layers: item.layers.map((l): CanvasLayerItem => {
+								if (l.type === 'stroke') {
+									return { type: 'stroke', id: l.id, strokeDataUrl: l.strokeDataUrl };
+								}
+								return { type: 'stamp', id: l.id, stamp: l.stamp };
+							}),
+						}),
+					),
+					project.historyStep ?? -1,
+				);
+				const current = history.current;
+				if (current) restoreHistory(current);
 			} else {
-				historyStackRef.current = [];
-				historyStepRef.current = -1;
+				history.clear();
 				saveHistory();
 			}
 		},
-		[initCanvas, onInitBlank, onRulersCountChange, render, resetTransform, restoreHistory, saveHistory],
+		[
+			history,
+			initCanvas,
+			onInitBlank,
+			onRulersCountChange,
+			render,
+			resetTransform,
+			restoreHistory,
+			saveHistory,
+		],
 	);
 
 	const distributeRulers = useCallback(
