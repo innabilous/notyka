@@ -55,7 +55,9 @@ import {
 	parseChordText,
 	toggleChordPart,
 } from '@/helpers/chord.helpers';
+import { findNextAutoCountStep } from '@/helpers/auto-count.helpers';
 import { getRememberedStampSize } from '@/helpers/stamp-size.helpers';
+import { pickFallbackItem, toggleVisibility } from '@/helpers/visibility.helpers';
 import { getStampCategory } from '@/helpers/stamp.helpers';
 import {
 	clearAllStorage,
@@ -767,37 +769,29 @@ export function PhotoEditor() {
 		[applyChordChange, selectedChordBassAccidental],
 	);
 
+	//! Побічні ефекти (тост, вибір кроку) більше не викликаються всередині функції-апдейтера setState:
+	//! апдейтер має бути чистим, інакше у StrictMode ефекти подвоюються
 	const handleToggleAutoCount = useCallback(() => {
-		setIsAutoCountMode((prev) => {
-			const next = !prev;
-			if (next) {
-				const len = countPattern.length;
-				let found = -1;
-				for (let i = 0; i < len; i++) {
-					const idx = (autoCountIndex + i) % len;
-					if (countPattern[idx] && countPattern[idx].trim()) {
-						found = idx;
-						break;
-					}
-				}
-				if (found !== -1) {
-					setAutoCountIndex(found);
-					setSelectedStepIndex(found);
-					setActiveStampText(countPattern[found]);
-					showToast(`Авторахунок: крок ${found + 1} «${countPattern[found]}»`);
-				} else {
-					showToast('Авторахунок увімкнено (патерн порожній)');
-				}
-			} else {
-				const countItem = COUNT_ITEMS.includes(selectedCount)
-					? selectedCount
-					: COUNT_ITEMS[0];
-				setActiveStampText(countItem);
-				showToast('Звичайний режим рахунку');
-			}
-			return next;
-		});
-	}, [autoCountIndex, countPattern, selectedCount, showToast]);
+		const next = !isAutoCountMode;
+		setIsAutoCountMode(next);
+
+		if (!next) {
+			const countItem = COUNT_ITEMS.includes(selectedCount) ? selectedCount : COUNT_ITEMS[0];
+			setActiveStampText(countItem);
+			showToast('Звичайний режим рахунку');
+			return;
+		}
+
+		const found = findNextAutoCountStep(countPattern, autoCountIndex);
+		if (found === -1) {
+			showToast('Авторахунок увімкнено (патерн порожній)');
+			return;
+		}
+		setAutoCountIndex(found);
+		setSelectedStepIndex(found);
+		setActiveStampText(countPattern[found]);
+		showToast(`Авторахунок: крок ${found + 1} «${countPattern[found]}»`);
+	}, [autoCountIndex, countPattern, isAutoCountMode, selectedCount, showToast]);
 
 	const handleSelectStep = useCallback(
 		(index: number) => {
@@ -873,25 +867,18 @@ export function PhotoEditor() {
 	}, [countPattern.length, showToast]);
 
 	const handleAdvanceAutoCount = useCallback(() => {
-		setAutoCountIndex((prevIdx) => {
-			const len = countPattern.length;
-			if (len === 0) return prevIdx;
-			let nextIdx = prevIdx;
-			for (let i = 1; i <= len; i++) {
-				const candidate = (prevIdx + i) % len;
-				if (countPattern[candidate] && countPattern[candidate].trim()) {
-					nextIdx = candidate;
-					break;
-				}
-			}
-			const nextText = countPattern[nextIdx] || '';
-			if (nextText) {
-				setActiveStampText(nextText);
-			}
-			setSelectedStepIndex(prevIdx); // Mark the newly placed stamp step as current
-			return nextIdx;
-		});
-	}, [countPattern]);
+		const len = countPattern.length;
+		if (len === 0) return;
+		// The next filled step after the current one; the current step again when it is the only one
+		const found = findNextAutoCountStep(countPattern, (autoCountIndex + 1) % len);
+		const nextIdx = found === -1 ? autoCountIndex : found;
+		const nextText = countPattern[nextIdx] || '';
+		if (nextText) {
+			setActiveStampText(nextText);
+		}
+		setSelectedStepIndex(autoCountIndex); // Mark the newly placed stamp step as current
+		setAutoCountIndex(nextIdx);
+	}, [autoCountIndex, countPattern]);
 
 	// Switch active stamp category
 	const handleChangeStampCategory = useCallback(
@@ -1042,22 +1029,20 @@ export function PhotoEditor() {
 
 	const handleDeleteCustomStamp = useCallback(
 		(text: string) => {
-			setCustomStamps((prev) => {
-				const next = prev.filter((item) => item !== text);
-				if (activeStampText === text) {
-					if (next.length > 0) {
-						setSelectedCustom(next[0]);
-						handleSelectStampText(next[0]);
-					} else {
-						setSelectedCustom('');
-						setActiveStampText('');
-					}
+			const next = customStamps.filter((item) => item !== text);
+			setCustomStamps(next);
+			if (activeStampText === text) {
+				if (next.length > 0) {
+					setSelectedCustom(next[0]);
+					handleSelectStampText(next[0]);
+				} else {
+					setSelectedCustom('');
+					setActiveStampText('');
 				}
-				return next;
-			});
+			}
 			showToast(`Видалено штамп «${text}»`);
 		},
-		[activeStampText, handleSelectStampText, showToast],
+		[activeStampText, customStamps, handleSelectStampText, showToast],
 	);
 
 	const handleChangeSize = useCallback(
@@ -1112,19 +1097,25 @@ export function PhotoEditor() {
 	const handleToggleLock = useCallback(
 		(e: React.MouseEvent) => {
 			e.stopPropagation();
-			setSizeLocked((prev) => {
-				const next = !prev;
-				if (!next) {
-					setNoteSizes((s) => ({
-						...s,
-						[getStampKey(selectedNote, selectedAccidental, activeStampText)]: toolSizes.stamp,
-					}));
-				}
-				showToast(next ? 'Розмір спільний для всіх нот' : 'Кожна нота має власний розмір');
-				return next;
-			});
+			const next = !sizeLocked;
+			setSizeLocked(next);
+			if (!next) {
+				setNoteSizes((prev) => ({
+					...prev,
+					[getStampKey(selectedNote, selectedAccidental, activeStampText)]: toolSizes.stamp,
+				}));
+			}
+			showToast(next ? 'Розмір спільний для всіх нот' : 'Кожна нота має власний розмір');
 		},
-		[activeStampText, getStampKey, selectedAccidental, selectedNote, showToast, toolSizes.stamp],
+		[
+			activeStampText,
+			getStampKey,
+			selectedAccidental,
+			selectedNote,
+			showToast,
+			sizeLocked,
+			toolSizes.stamp,
+		],
 	);
 
 	const handleChangeMainColor = useCallback(
@@ -1298,72 +1289,40 @@ export function PhotoEditor() {
 	);
 
 	const handleToggleRulersVisible = useCallback(() => {
-		setRulersVisible((prev) => {
-			const next = !prev;
-			showToast(next ? 'Лінійки відображено' : 'Лінійки приховано');
-			return next;
-		});
-	}, [showToast]);
+		const next = !rulersVisible;
+		setRulersVisible(next);
+		showToast(next ? 'Лінійки відображено' : 'Лінійки приховано');
+	}, [rulersVisible, showToast]);
 
 	const handleToggleRulersSnap = useCallback(() => {
-		setRulersSnap((prev) => {
-			const next = !prev;
-			showToast(
-				next
-					? "Прив'язку до лінійок увімкнено"
-					: "Прив'язку до лінійок вимкнено",
-			);
-			return next;
-		});
-	}, [showToast]);
+		const next = !rulersSnap;
+		setRulersSnap(next);
+		showToast(next ? "Прив'язку до лінійок увімкнено" : "Прив'язку до лінійок вимкнено");
+	}, [rulersSnap, showToast]);
 
 	const handleToggleRulersSnapItems = useCallback(() => {
-		setRulersSnapItems((prev) => {
-			const next = !prev;
-			showToast(
-				next
-					? 'Снеп нот між лінійками увімкнено'
-					: 'Снеп нот між лінійками вимкнено',
-			);
-			return next;
-		});
-	}, [showToast]);
+		const next = !rulersSnapItems;
+		setRulersSnapItems(next);
+		showToast(next ? 'Снеп нот між лінійками увімкнено' : 'Снеп нот між лінійками вимкнено');
+	}, [rulersSnapItems, showToast]);
 
 	const handleToggleRulersAttachContent = useCallback(() => {
-		setRulersAttachContent((prev) => {
-			const next = !prev;
-			showToast(
-				next
-					? 'Увімкнено спільний рух нот з лінійкою'
-					: 'Вимкнено спільний рух (рухається тільки лінійка)',
-			);
-			return next;
-		});
-	}, [showToast]);
+		const next = !rulersAttachContent;
+		setRulersAttachContent(next);
+		showToast(next ? 'Увімкнено спільний рух нот з лінійкою' : 'Вимкнено спільний рух (рухається тільки лінійка)');
+	}, [rulersAttachContent, showToast]);
 
 	const handleToggleRulersShowDistance = useCallback(() => {
-		setRulersShowDistance((prev) => {
-			const next = !prev;
-			showToast(
-				next
-					? 'Відображення відстані між лінійками увімкнено'
-					: 'Відображення відстаней приховано',
-			);
-			return next;
-		});
-	}, [showToast]);
+		const next = !rulersShowDistance;
+		setRulersShowDistance(next);
+		showToast(next ? 'Відображення відстані між лінійками увімкнено' : 'Відображення відстаней приховано');
+	}, [rulersShowDistance, showToast]);
 
 	const handleToggleRulersLockEqualDistance = useCallback(() => {
-		setRulersLockEqualDistance((prev) => {
-			const next = !prev;
-			showToast(
-				next
-					? 'Рівновіддаленість лінійок зафіксовано'
-					: 'Фіксацію рівної відстані вимкнено',
-			);
-			return next;
-		});
-	}, [showToast]);
+		const next = !rulersLockEqualDistance;
+		setRulersLockEqualDistance(next);
+		showToast(next ? 'Рівновіддаленість лінійок зафіксовано' : 'Фіксацію рівної відстані вимкнено');
+	}, [rulersLockEqualDistance, showToast]);
 
 	const handleClearRulers = useCallback(() => {
 		if (rulersCount > 0) {
@@ -1379,16 +1338,14 @@ export function PhotoEditor() {
 	}, []);
 
 	const handleToggleCompactRulers = useCallback(() => {
-		setCompactRulers((prev) => {
-			const next = !prev;
-			showToast(
-				next
-					? 'Увімкнено компактний вигляд лінійок у топбарі'
-					: 'Увімкнено основний вигляд лінійок знизу',
-			);
-			return next;
-		});
-	}, [showToast]);
+		const next = !compactRulers;
+		setCompactRulers(next);
+		showToast(
+			next
+				? 'Увімкнено компактний вигляд лінійок у топбарі'
+				: 'Увімкнено основний вигляд лінійок знизу',
+		);
+	}, [compactRulers, showToast]);
 
 	// Synchronize sizes of all stamps in the active category
 	const handleSyncCategorySizes = useCallback(() => {
@@ -1500,63 +1457,43 @@ export function PhotoEditor() {
 	}, [countPattern]);
 
 	const handleToggleDeleteBtn = useCallback(() => {
-		setDeleteBtnOn((prev) => {
-			const next = !prev;
-			showToast(next ? 'Кошик на штампі увімкнено' : 'Кошик на штампі вимкнено');
-			return next;
-		});
-	}, [showToast]);
+		const next = !deleteBtnOn;
+		setDeleteBtnOn(next);
+		showToast(next ? 'Кошик на штампі увімкнено' : 'Кошик на штампі вимкнено');
+	}, [deleteBtnOn, showToast]);
 
 	const handleToggleResizeHandles = useCallback(() => {
-		setResizeHandlesOn((prev) => {
-			const next = !prev;
-			showToast(next ? 'Хендли зміни розміру увімкнено' : 'Хендли зміни розміру вимкнено');
-			return next;
-		});
-	}, [showToast]);
+		const next = !resizeHandlesOn;
+		setResizeHandlesOn(next);
+		showToast(next ? 'Хендли зміни розміру увімкнено' : 'Хендли зміни розміру вимкнено');
+	}, [resizeHandlesOn, showToast]);
 
 	const handleToggleTool = useCallback(
 		(tool: ToolMode) => {
-			setVisibleTools((prev) => {
-				const isCurrentlyEnabled = prev[tool] ?? true;
-				const currentlyEnabledCount = Object.values(prev).filter(Boolean).length;
-				if (isCurrentlyEnabled && currentlyEnabledCount <= 1) {
-					showToast('Щонайменше один інструмент має бути активним');
-					return prev;
-				}
-				const next = { ...prev, [tool]: !isCurrentlyEnabled };
-				if (!next[currentMode]) {
-					const firstAvailable = TOOL_MODES.find((t) => next[t]);
-					if (firstAvailable) {
-						handleSelectMode(firstAvailable);
-					}
-				}
-				return next;
-			});
+			const result = toggleVisibility(visibleTools, tool);
+			if (result.blocked) {
+				showToast('Щонайменше один інструмент має бути активним');
+				return;
+			}
+			setVisibleTools(result.next);
+			const fallback = pickFallbackItem(TOOL_MODES, result.next, currentMode);
+			if (fallback) handleSelectMode(fallback);
 		},
-		[currentMode, handleSelectMode, showToast],
+		[currentMode, handleSelectMode, showToast, visibleTools],
 	);
 
 	const handleToggleStampCategory = useCallback(
 		(category: StampCategory) => {
-			setVisibleStampCategories((prev) => {
-				const isCurrentlyEnabled = prev[category] ?? true;
-				const currentlyEnabledCount = Object.values(prev).filter(Boolean).length;
-				if (isCurrentlyEnabled && currentlyEnabledCount <= 1) {
-					showToast('Щонайменше один розділ має бути активним');
-					return prev;
-				}
-				const next = { ...prev, [category]: !isCurrentlyEnabled };
-				if (!next[stampCategory]) {
-					const firstAvailable = STAMP_CATEGORY_IDS.find((c) => next[c]);
-					if (firstAvailable) {
-						handleChangeStampCategory(firstAvailable);
-					}
-				}
-				return next;
-			});
+			const result = toggleVisibility(visibleStampCategories, category);
+			if (result.blocked) {
+				showToast('Щонайменше один розділ має бути активним');
+				return;
+			}
+			setVisibleStampCategories(result.next);
+			const fallback = pickFallbackItem(STAMP_CATEGORY_IDS, result.next, stampCategory);
+			if (fallback) handleChangeStampCategory(fallback);
 		},
-		[handleChangeStampCategory, showToast, stampCategory],
+		[handleChangeStampCategory, showToast, stampCategory, visibleStampCategories],
 	);
 
 	// Reset only editor settings without deleting saved projects or clearing the active canvas
@@ -1760,28 +1697,30 @@ export function PhotoEditor() {
 		setCropImageSrc(null);
 	}, []);
 
-	const handleToggleMenu = useCallback((e: React.MouseEvent) => {
-		e.stopPropagation();
-		setIsMenuOpen((prev) => {
-			const next = !prev;
+	const handleToggleMenu = useCallback(
+		(e: React.MouseEvent) => {
+			e.stopPropagation();
+			const next = !isMenuOpen;
+			setIsMenuOpen(next);
 			if (next) {
 				setIsPaletteOpen(false);
 				stageRef.current?.prepareExport();
 			}
-			return next;
-		});
-	}, []);
+		},
+		[isMenuOpen],
+	);
 
-	const handleTogglePalette = useCallback((e: React.MouseEvent) => {
-		e.stopPropagation();
-		setIsPaletteOpen((prev) => {
-			const next = !prev;
+	const handleTogglePalette = useCallback(
+		(e: React.MouseEvent) => {
+			e.stopPropagation();
+			const next = !isPaletteOpen;
+			setIsPaletteOpen(next);
 			if (next) {
 				setIsMenuOpen(false);
 			}
-			return next;
-		});
-	}, []);
+		},
+		[isPaletteOpen],
+	);
 
 	const handleOpenHistory = useCallback(async () => {
 		setIsMenuOpen(false);
