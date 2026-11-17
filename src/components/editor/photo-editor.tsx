@@ -69,7 +69,9 @@ import {
 	setCurrentProject,
 	saveSettings,
 } from '@/services/storage.service';
+import { toSavedRulerSettings } from '@/helpers/ruler-settings.helpers';
 import { useProjectPersistence } from '@/hooks/use-project-persistence';
+import { useRulerSettings } from '@/hooks/use-ruler-settings';
 import { useToast } from '@/hooks/use-toast';
 import { CanvasStage, CanvasStageHandle } from './canvas-stage';
 import classes from './photo-editor.module.css';
@@ -167,12 +169,27 @@ export function PhotoEditor() {
 	const [resizeHandlesOn, setResizeHandlesOn] = useState<boolean>(true);
 	const [isSideSliderOpen, setIsSideSliderOpen] = useState<boolean>(false);
 	const [canvasScale, setCanvasScale] = useState<number>(1);
-	const [rulersVisible, setRulersVisible] = useState<boolean>(true);
-	const [rulersSnap, setRulersSnap] = useState<boolean>(true);
-	const [rulersSnapItems, setRulersSnapItems] = useState<boolean>(true); // Default enabled: snap stamps to items on other rulers
-	const [rulersAttachContent, setRulersAttachContent] = useState<boolean>(true); // Default enabled: move attached stamps with ruler
-	const [rulersShowDistance, setRulersShowDistance] = useState<boolean>(false);
-	const [rulersLockEqualDistance, setRulersLockEqualDistance] = useState<boolean>(false);
+	//! Перемикачі лінійок — один стан у хуку: значення, стабільні тогли, відновлення зі збережених і скидання
+	const rulerSettings = useRulerSettings();
+	const {
+		visible: rulersVisible,
+		snap: rulersSnap,
+		snapItems: rulersSnapItems,
+		attachContent: rulersAttachContent,
+		showDistance: rulersShowDistance,
+		lockEqualDistance: rulersLockEqualDistance,
+		compact: compactRulers,
+	} = rulerSettings.values;
+	const {
+		visible: handleToggleRulersVisible,
+		snap: handleToggleRulersSnap,
+		snapItems: handleToggleRulersSnapItems,
+		attachContent: handleToggleRulersAttachContent,
+		showDistance: handleToggleRulersShowDistance,
+		lockEqualDistance: handleToggleRulersLockEqualDistance,
+		compact: handleToggleCompactRulers,
+	} = rulerSettings.toggles;
+	const { restore: restoreRulerSettings, reset: resetRulerSettings } = rulerSettings;
 	const [areaSelectEnabled, setAreaSelectEnabled] = useState<boolean>(false);
 	const [selectionShape, setSelectionShape] = useState<SelectionShape>('rect');
 	const [selectionMode, setSelectionMode] = useState<SelectionMode>('inside');
@@ -180,7 +197,6 @@ export function PhotoEditor() {
 	const [availableStampCategories, setAvailableStampCategories] = useState<StampCategory[]>([]);
 	const [selectedStampsCount, setSelectedStampsCount] = useState<number>(0);
 	const [rulersCount, setRulersCount] = useState<number>(0);
-	const [compactRulers, setCompactRulers] = useState<boolean>(false); // Compact ruler controls in top toolbar
 	const [visibleTools, setVisibleTools] =
 		useState<Record<ToolMode, boolean>>(DEFAULT_VISIBLE_TOOLS);
 	const [visibleStampCategories, setVisibleStampCategories] =
@@ -282,20 +298,7 @@ export function PhotoEditor() {
 				setVisibleTools((prev) => ({ ...prev, ...savedSettings.visibleTools }));
 			if (savedSettings.visibleStampCategories)
 				setVisibleStampCategories((prev) => ({ ...prev, ...savedSettings.visibleStampCategories }));
-			if (savedSettings.rulersVisible !== undefined)
-				setRulersVisible(savedSettings.rulersVisible);
-			if (savedSettings.rulersSnap !== undefined)
-				setRulersSnap(savedSettings.rulersSnap);
-			if (savedSettings.rulersSnapItems !== undefined)
-				setRulersSnapItems(savedSettings.rulersSnapItems);
-			if (savedSettings.rulersAttachContent !== undefined)
-				setRulersAttachContent(savedSettings.rulersAttachContent);
-			if (savedSettings.rulersShowDistance !== undefined)
-				setRulersShowDistance(savedSettings.rulersShowDistance);
-			if (savedSettings.rulersLockEqualDistance !== undefined)
-				setRulersLockEqualDistance(savedSettings.rulersLockEqualDistance);
-			if (savedSettings.compactRulers !== undefined)
-				setCompactRulers(savedSettings.compactRulers);
+			restoreRulerSettings(savedSettings);
 			if (savedSettings.areaSelectEnabled !== undefined)
 				setAreaSelectEnabled(savedSettings.areaSelectEnabled);
 			if (savedSettings.selectionShape) setSelectionShape(savedSettings.selectionShape);
@@ -346,7 +349,7 @@ export function PhotoEditor() {
 			});
 
 		isMountedRef.current = true;
-	}, [showToast]);
+	}, [restoreRulerSettings, showToast]);
 
 	// Persist settings changes to localStorage
 	useEffect(() => {
@@ -374,13 +377,7 @@ export function PhotoEditor() {
 			resizeHandlesOn,
 			visibleTools,
 			visibleStampCategories,
-			rulersVisible,
-			rulersSnap,
-			rulersSnapItems,
-			rulersAttachContent,
-			rulersShowDistance,
-			rulersLockEqualDistance,
-			compactRulers,
+			...toSavedRulerSettings(rulerSettings.values),
 			areaSelectEnabled,
 			selectionShape,
 			selectionMode,
@@ -397,10 +394,10 @@ export function PhotoEditor() {
 		});
 	}, [
 		activeStampText,
+		rulerSettings.values,
 		areaSelectEnabled,
 		autoCountSequence,
 		categoryColors,
-		compactRulers,
 		countPattern,
 		currentMode,
 		customStamps,
@@ -410,12 +407,6 @@ export function PhotoEditor() {
 		isAutoCountMode,
 		noteSizes,
 		resizeHandlesOn,
-		rulersAttachContent,
-		rulersLockEqualDistance,
-		rulersShowDistance,
-		rulersSnap,
-		rulersSnapItems,
-		rulersVisible,
 		selectedAccidental,
 		selectedChordAccidental,
 		selectedChordBassAccidental,
@@ -1216,30 +1207,6 @@ export function PhotoEditor() {
 		],
 	);
 
-	const handleToggleRulersVisible = useCallback(() => {
-		setRulersVisible((prev) => !prev);
-	}, []);
-
-	const handleToggleRulersSnap = useCallback(() => {
-		setRulersSnap((prev) => !prev);
-	}, []);
-
-	const handleToggleRulersSnapItems = useCallback(() => {
-		setRulersSnapItems((prev) => !prev);
-	}, []);
-
-	const handleToggleRulersAttachContent = useCallback(() => {
-		setRulersAttachContent((prev) => !prev);
-	}, []);
-
-	const handleToggleRulersShowDistance = useCallback(() => {
-		setRulersShowDistance((prev) => !prev);
-	}, []);
-
-	const handleToggleRulersLockEqualDistance = useCallback(() => {
-		setRulersLockEqualDistance((prev) => !prev);
-	}, []);
-
 	const handleClearRulers = useCallback(() => {
 		if (rulersCount > 0) {
 			stageRef.current?.clearRulers();
@@ -1304,10 +1271,6 @@ export function PhotoEditor() {
 		window.addEventListener('keydown', onKeyDown);
 		return () => window.removeEventListener('keydown', onKeyDown);
 	}, [currentSize, handleChangeSize, hasCanvas]);
-
-	const handleToggleCompactRulers = useCallback(() => {
-		setCompactRulers((prev) => !prev);
-	}, []);
 
 	// Synchronize sizes of all stamps in the active category
 	const handleSyncCategorySizes = useCallback(() => {
@@ -1505,17 +1468,11 @@ export function PhotoEditor() {
 		setAutoCountIndex(0);
 		setSizeLocked(true);
 		setNoteSizes({});
-		setRulersVisible(true);
-		setRulersSnap(true);
-		setRulersSnapItems(true);
-		setRulersAttachContent(true);
-		setRulersShowDistance(false);
-		setRulersLockEqualDistance(false);
+		resetRulerSettings();
 		setAreaSelectEnabled(false);
 		setSelectionShape('rect');
 		setSelectionMode('inside');
 		setSelectedStampsCount(0);
-		setCompactRulers(false);
 		setCustomText('Текст');
 		setIsAutoCountMode(false);
 		setCountPattern(DEFAULT_COUNT_PATTERN);
@@ -1527,7 +1484,7 @@ export function PhotoEditor() {
 		}
 		showToast('Налаштування скинуто до початкових');
 		setIsSettingsOpen(false);
-	}, [showToast]);
+	}, [resetRulerSettings, showToast]);
 
 	// Clear all application data (projects database, active session, settings, and canvas)
 	const handleClearAllData = useCallback(async () => {
