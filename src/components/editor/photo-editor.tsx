@@ -47,7 +47,14 @@ import {
 	isStampCategory,
 } from '@/types/editor.types';
 import { ProjectItem } from '@/types/storage.types';
-import { buildChordText } from '@/helpers/chord.helpers';
+import {
+	buildChordFromParts,
+	buildChordText,
+	ChordParts,
+	getNextChordRoot,
+	toggleChordPart,
+} from '@/helpers/chord.helpers';
+import { getRememberedStampSize } from '@/helpers/stamp-size.helpers';
 import { getStampCategory } from '@/helpers/stamp.helpers';
 import {
 	clearAllStorage,
@@ -591,96 +598,9 @@ export function PhotoEditor() {
 		],
 	);
 
-	const handleSelectNote = useCallback(
-		(note: string) => {
-			if (!sizeLocked && currentMode === 'stamp') {
-				setNoteSizes((prev) => ({
-					...prev,
-					[getStampKey(selectedNote, selectedAccidental, activeStampText)]: toolSizes.stamp,
-				}));
-			}
-
-			setSelectedNote(note);
-			const fullNoteText = `${note}${selectedAccidental}`;
-			setActiveStampText(fullNoteText);
-
-			const key = getStampKey(note, selectedAccidental, fullNoteText);
-			const newSize = !sizeLocked && noteSizes[key] != null ? noteSizes[key] : toolSizes.stamp;
-			if (!sizeLocked && noteSizes[key] != null) {
-				setToolSizes((prev) => ({
-					...prev,
-					stamp: newSize,
-				}));
-			}
-
-			stageRef.current?.updateActiveStampProps(
-				newSize,
-				fullNoteText,
-				currentMainColor,
-				currentStrokeColor,
-			);
-		},
-		[
-			activeStampText,
-			currentMainColor,
-			currentMode,
-			currentStrokeColor,
-			getStampKey,
-			noteSizes,
-			selectedAccidental,
-			selectedNote,
-			sizeLocked,
-			stampCategory,
-			toolSizes.stamp,
-		],
-	);
-
-	const handleSelectAccidental = useCallback(
-		(acc: string) => {
-			if (!sizeLocked && currentMode === 'stamp') {
-				setNoteSizes((prev) => ({
-					...prev,
-					[getStampKey(selectedNote, selectedAccidental, activeStampText)]: toolSizes.stamp,
-				}));
-			}
-
-			const nextAcc = selectedAccidental === acc ? '' : acc;
-			setSelectedAccidental(nextAcc);
-			const fullNoteText = `${selectedNote}${nextAcc}`;
-			setActiveStampText(fullNoteText);
-
-			const key = getStampKey(selectedNote, nextAcc, fullNoteText);
-			const newSize = !sizeLocked && noteSizes[key] != null ? noteSizes[key] : toolSizes.stamp;
-			if (!sizeLocked && noteSizes[key] != null) {
-				setToolSizes((prev) => ({
-					...prev,
-					stamp: newSize,
-				}));
-			}
-
-			stageRef.current?.updateActiveStampProps(
-				newSize,
-				fullNoteText,
-				currentMainColor,
-				currentStrokeColor,
-			);
-		},
-		[
-			activeStampText,
-			currentMainColor,
-			currentMode,
-			currentStrokeColor,
-			getStampKey,
-			noteSizes,
-			selectedAccidental,
-			selectedNote,
-			sizeLocked,
-			stampCategory,
-			toolSizes.stamp,
-		],
-	);
-
-	const handleSelectStampText = useCallback(
+	//! Єдина точка зміни тексту штампа: раніше ті самі ~25 рядків були скопійовані в дев'яти обробниках.
+	//! Запамʼятовує розмір поточного штампа, виставляє новий текст і підхоплює збережений розмір цього тексту
+	const applyStampText = useCallback(
 		(text: string) => {
 			if (!sizeLocked && currentMode === 'stamp') {
 				setNoteSizes((prev) => ({
@@ -691,19 +611,10 @@ export function PhotoEditor() {
 
 			setActiveStampText(text);
 
-			if (stampCategory === 'count') {
-				setSelectedCount(text);
-			} else if (stampCategory === 'custom') {
-				setSelectedCustom(text);
-			}
-
-			const key = text;
-			const newSize = !sizeLocked && noteSizes[key] != null ? noteSizes[key] : toolSizes.stamp;
-			if (!sizeLocked && noteSizes[key] != null) {
-				setToolSizes((prev) => ({
-					...prev,
-					stamp: newSize,
-				}));
+			const remembered = getRememberedStampSize(noteSizes, text, sizeLocked);
+			const newSize = remembered ?? toolSizes.stamp;
+			if (remembered !== null) {
+				setToolSizes((prev) => ({ ...prev, stamp: newSize }));
 			}
 
 			stageRef.current?.updateActiveStampProps(
@@ -723,371 +634,118 @@ export function PhotoEditor() {
 			selectedAccidental,
 			selectedNote,
 			sizeLocked,
-			stampCategory,
 			toolSizes.stamp,
+		],
+	);
+
+	const handleSelectNote = useCallback(
+		(note: string) => {
+			setSelectedNote(note);
+			applyStampText(`${note}${selectedAccidental}`);
+		},
+		[applyStampText, selectedAccidental],
+	);
+
+	const handleSelectAccidental = useCallback(
+		(acc: string) => {
+			const nextAcc = toggleChordPart(selectedAccidental, acc);
+			setSelectedAccidental(nextAcc);
+			applyStampText(`${selectedNote}${nextAcc}`);
+		},
+		[applyStampText, selectedAccidental, selectedNote],
+	);
+
+	const handleSelectStampText = useCallback(
+		(text: string) => {
+			if (stampCategory === 'count') {
+				setSelectedCount(text);
+			} else if (stampCategory === 'custom') {
+				setSelectedCustom(text);
+			}
+			applyStampText(text);
+		},
+		[applyStampText, stampCategory],
+	);
+
+	// Applies a change to any part of the chord and rebuilds the stamp text
+	const applyChordChange = useCallback(
+		(changes: Partial<ChordParts>) => {
+			const next: ChordParts = {
+				root: selectedChordRoot,
+				accidental: selectedChordAccidental,
+				modifier: selectedChordModifier,
+				hasSlash: selectedChordSlash,
+				bassRoot: selectedChordBassRoot,
+				bassAccidental: selectedChordBassAccidental,
+				...changes,
+			};
+			setSelectedChordRoot(next.root);
+			setSelectedChordAccidental(next.accidental);
+			setSelectedChordModifier(next.modifier);
+			setSelectedChordSlash(next.hasSlash);
+			setSelectedChordBassRoot(next.bassRoot);
+			setSelectedChordBassAccidental(next.bassAccidental);
+			applyStampText(buildChordFromParts(next));
+		},
+		[
+			applyStampText,
+			selectedChordAccidental,
+			selectedChordBassAccidental,
+			selectedChordBassRoot,
+			selectedChordModifier,
+			selectedChordRoot,
+			selectedChordSlash,
 		],
 	);
 
 	// Select chord root note (A B C D E F G)
 	const handleSelectChordRoot = useCallback(
 		(root: string) => {
-			if (!sizeLocked && currentMode === 'stamp') {
-				setNoteSizes((prev) => ({
-					...prev,
-					[getStampKey(selectedNote, selectedAccidental, activeStampText)]: toolSizes.stamp,
-				}));
-			}
-
-			const nextRoot = selectedChordRoot === root && selectedChordModifier !== '' ? '' : root;
-			setSelectedChordRoot(nextRoot);
-
-			const fullChord = buildChordText(
-				nextRoot,
-				selectedChordAccidental,
-				selectedChordModifier,
-				selectedChordSlash,
-				selectedChordBassRoot,
-				selectedChordBassAccidental,
-			);
-			setActiveStampText(fullChord);
-
-			const key = fullChord;
-			const newSize = !sizeLocked && noteSizes[key] != null ? noteSizes[key] : toolSizes.stamp;
-			if (!sizeLocked && noteSizes[key] != null) {
-				setToolSizes((prev) => ({
-					...prev,
-					stamp: newSize,
-				}));
-			}
-
-			stageRef.current?.updateActiveStampProps(
-				newSize,
-				fullChord,
-				currentMainColor,
-				currentStrokeColor,
-			);
+			applyChordChange({
+				root: getNextChordRoot(selectedChordRoot, root, selectedChordModifier),
+			});
 		},
-		[
-			activeStampText,
-			buildChordText,
-			currentMainColor,
-			currentMode,
-			currentStrokeColor,
-			getStampKey,
-			noteSizes,
-			selectedAccidental,
-			selectedChordAccidental,
-			selectedChordBassAccidental,
-			selectedChordBassRoot,
-			selectedChordModifier,
-			selectedChordRoot,
-			selectedChordSlash,
-			selectedNote,
-			sizeLocked,
-			stampCategory,
-			toolSizes.stamp,
-		],
+		[applyChordChange, selectedChordModifier, selectedChordRoot],
 	);
 
 	// Select chord accidental (#, b)
 	const handleSelectChordAccidental = useCallback(
 		(acc: string) => {
-			if (!sizeLocked && currentMode === 'stamp') {
-				setNoteSizes((prev) => ({
-					...prev,
-					[getStampKey(selectedNote, selectedAccidental, activeStampText)]: toolSizes.stamp,
-				}));
-			}
-
-			const nextAcc = selectedChordAccidental === acc ? '' : acc;
-			setSelectedChordAccidental(nextAcc);
-
-			const fullChord = buildChordText(
-				selectedChordRoot,
-				nextAcc,
-				selectedChordModifier,
-				selectedChordSlash,
-				selectedChordBassRoot,
-				selectedChordBassAccidental,
-			);
-			setActiveStampText(fullChord);
-
-			const key = fullChord;
-			const newSize = !sizeLocked && noteSizes[key] != null ? noteSizes[key] : toolSizes.stamp;
-			if (!sizeLocked && noteSizes[key] != null) {
-				setToolSizes((prev) => ({
-					...prev,
-					stamp: newSize,
-				}));
-			}
-
-			stageRef.current?.updateActiveStampProps(
-				newSize,
-				fullChord,
-				currentMainColor,
-				currentStrokeColor,
-			);
+			applyChordChange({ accidental: toggleChordPart(selectedChordAccidental, acc) });
 		},
-		[
-			activeStampText,
-			buildChordText,
-			currentMainColor,
-			currentMode,
-			currentStrokeColor,
-			getStampKey,
-			noteSizes,
-			selectedAccidental,
-			selectedChordAccidental,
-			selectedChordBassAccidental,
-			selectedChordBassRoot,
-			selectedChordModifier,
-			selectedChordRoot,
-			selectedChordSlash,
-			selectedNote,
-			sizeLocked,
-			stampCategory,
-			toolSizes.stamp,
-		],
+		[applyChordChange, selectedChordAccidental],
 	);
 
 	// Select chord quality/extension modifier (m, 7, maj7, sus4, etc.)
 	const handleSelectChordModifier = useCallback(
 		(modifier: string) => {
-			if (!sizeLocked && currentMode === 'stamp') {
-				setNoteSizes((prev) => ({
-					...prev,
-					[getStampKey(selectedNote, selectedAccidental, activeStampText)]: toolSizes.stamp,
-				}));
-			}
-
-			const nextMod = selectedChordModifier === modifier ? '' : modifier;
-			setSelectedChordModifier(nextMod);
-
-			const fullChord = buildChordText(
-				selectedChordRoot,
-				selectedChordAccidental,
-				nextMod,
-				selectedChordSlash,
-				selectedChordBassRoot,
-				selectedChordBassAccidental,
-			);
-			setActiveStampText(fullChord);
-
-			const key = fullChord;
-			const newSize = !sizeLocked && noteSizes[key] != null ? noteSizes[key] : toolSizes.stamp;
-			if (!sizeLocked && noteSizes[key] != null) {
-				setToolSizes((prev) => ({
-					...prev,
-					stamp: newSize,
-				}));
-			}
-
-			stageRef.current?.updateActiveStampProps(
-				newSize,
-				fullChord,
-				currentMainColor,
-				currentStrokeColor,
-			);
+			applyChordChange({ modifier: toggleChordPart(selectedChordModifier, modifier) });
 		},
-		[
-			activeStampText,
-			buildChordText,
-			currentMainColor,
-			currentMode,
-			currentStrokeColor,
-			getStampKey,
-			noteSizes,
-			selectedAccidental,
-			selectedChordAccidental,
-			selectedChordBassAccidental,
-			selectedChordBassRoot,
-			selectedChordModifier,
-			selectedChordRoot,
-			selectedChordSlash,
-			selectedNote,
-			sizeLocked,
-			stampCategory,
-			toolSizes.stamp,
-		],
+		[applyChordChange, selectedChordModifier],
 	);
 
 	// Toggle slash chord mode (bass note)
 	const handleToggleChordSlash = useCallback(() => {
-		if (!sizeLocked && currentMode === 'stamp') {
-			setNoteSizes((prev) => ({
-				...prev,
-				[getStampKey(selectedNote, selectedAccidental, activeStampText)]: toolSizes.stamp,
-			}));
-		}
+		applyChordChange({ hasSlash: !selectedChordSlash });
+	}, [applyChordChange, selectedChordSlash]);
 
-		const nextSlash = !selectedChordSlash;
-		setSelectedChordSlash(nextSlash);
-
-		const fullChord = buildChordText(
-			selectedChordRoot,
-			selectedChordAccidental,
-			selectedChordModifier,
-			nextSlash,
-			selectedChordBassRoot,
-			selectedChordBassAccidental,
-		);
-		setActiveStampText(fullChord);
-
-		const key = fullChord;
-		const newSize = !sizeLocked && noteSizes[key] != null ? noteSizes[key] : toolSizes.stamp;
-		if (!sizeLocked && noteSizes[key] != null) {
-			setToolSizes((prev) => ({
-				...prev,
-				stamp: newSize,
-			}));
-		}
-
-		stageRef.current?.updateActiveStampProps(
-			newSize,
-			fullChord,
-			currentMainColor,
-			currentStrokeColor,
-		);
-	}, [
-		activeStampText,
-		buildChordText,
-		currentMainColor,
-		currentMode,
-		currentStrokeColor,
-		getStampKey,
-		noteSizes,
-		selectedAccidental,
-		selectedChordAccidental,
-		selectedChordBassAccidental,
-		selectedChordBassRoot,
-		selectedChordModifier,
-		selectedChordRoot,
-		selectedChordSlash,
-		selectedNote,
-		selectionMode,
-		selectionShape,
-		sizeLocked,
-		toolSizes.stamp,
-	]);
-
-	// Select slash chord bass root (/B, /F, etc.)
+	// Select slash chord bass root (/B, /F, etc.); choosing a bass note implies slash mode
 	const handleSelectChordBassRoot = useCallback(
 		(root: string) => {
-			if (!sizeLocked && currentMode === 'stamp') {
-				setNoteSizes((prev) => ({
-					...prev,
-					[getStampKey(selectedNote, selectedAccidental, activeStampText)]: toolSizes.stamp,
-				}));
-			}
-
-			const nextBassRoot = selectedChordBassRoot === root ? '' : root;
-			setSelectedChordBassRoot(nextBassRoot);
-
-			const fullChord = buildChordText(
-				selectedChordRoot,
-				selectedChordAccidental,
-				selectedChordModifier,
-				true,
-				nextBassRoot,
-				selectedChordBassAccidental,
-			);
-			setActiveStampText(fullChord);
-
-			const key = fullChord;
-			const newSize = !sizeLocked && noteSizes[key] != null ? noteSizes[key] : toolSizes.stamp;
-			if (!sizeLocked && noteSizes[key] != null) {
-				setToolSizes((prev) => ({
-					...prev,
-					stamp: newSize,
-				}));
-			}
-
-			stageRef.current?.updateActiveStampProps(
-				newSize,
-				fullChord,
-				currentMainColor,
-				currentStrokeColor,
-			);
+			applyChordChange({ bassRoot: toggleChordPart(selectedChordBassRoot, root), hasSlash: true });
 		},
-		[
-			activeStampText,
-			buildChordText,
-			currentMainColor,
-			currentMode,
-			currentStrokeColor,
-			getStampKey,
-			noteSizes,
-			selectedAccidental,
-			selectedChordAccidental,
-			selectedChordBassAccidental,
-			selectedChordBassRoot,
-			selectedChordModifier,
-			selectedChordRoot,
-			selectedNote,
-			sizeLocked,
-			stampCategory,
-			toolSizes.stamp,
-		],
+		[applyChordChange, selectedChordBassRoot],
 	);
 
 	// Select slash chord bass accidental (#, b)
 	const handleSelectChordBassAccidental = useCallback(
 		(acc: string) => {
-			if (!sizeLocked && currentMode === 'stamp') {
-				setNoteSizes((prev) => ({
-					...prev,
-					[getStampKey(selectedNote, selectedAccidental, activeStampText)]: toolSizes.stamp,
-				}));
-			}
-
-			const nextBassAcc = selectedChordBassAccidental === acc ? '' : acc;
-			setSelectedChordBassAccidental(nextBassAcc);
-
-			const fullChord = buildChordText(
-				selectedChordRoot,
-				selectedChordAccidental,
-				selectedChordModifier,
-				true,
-				selectedChordBassRoot,
-				nextBassAcc,
-			);
-			setActiveStampText(fullChord);
-
-			const key = fullChord;
-			const newSize = !sizeLocked && noteSizes[key] != null ? noteSizes[key] : toolSizes.stamp;
-			if (!sizeLocked && noteSizes[key] != null) {
-				setToolSizes((prev) => ({
-					...prev,
-					stamp: newSize,
-				}));
-			}
-
-			stageRef.current?.updateActiveStampProps(
-				newSize,
-				fullChord,
-				currentMainColor,
-				currentStrokeColor,
-			);
+			applyChordChange({
+				bassAccidental: toggleChordPart(selectedChordBassAccidental, acc),
+				hasSlash: true,
+			});
 		},
-		[
-			activeStampText,
-			buildChordText,
-			currentMainColor,
-			currentMode,
-			currentStrokeColor,
-			getStampKey,
-			noteSizes,
-			selectedAccidental,
-			selectedChordAccidental,
-			selectedChordBassAccidental,
-			selectedChordBassRoot,
-			selectedChordModifier,
-			selectedChordRoot,
-			selectedNote,
-			sizeLocked,
-			stampCategory,
-			toolSizes.stamp,
-		],
+		[applyChordChange, selectedChordBassAccidental],
 	);
 
 	const handleToggleAutoCount = useCallback(() => {
