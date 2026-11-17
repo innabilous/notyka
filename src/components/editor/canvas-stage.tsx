@@ -45,6 +45,12 @@ import {
 } from '@/helpers/ruler.helpers';
 import { getStampCategory } from '@/helpers/stamp.helpers';
 import {
+	computeUnitScale,
+	getCanvasPixelsPerCssPixel,
+	getUnitCssSize,
+	resolveProjectUnitScale,
+} from '@/helpers/unit-scale.helpers';
+import {
 	calculateStampBox,
 	clampStampPosition,
 	drawAreaSelectionOverlay,
@@ -324,12 +330,25 @@ export function CanvasStage({
 		canvas.style.transform = `translate(${panRef.current.x}px, ${panRef.current.y}px) scale(${scaleRef.current})`;
 	}, []);
 
+	// Canvas pixels per CSS pixel of the displayed canvas at zoom 1
+	const getPixelsPerCssPixel = useCallback((): number => {
+		const canvas = canvasRef.current;
+		if (!canvas) return 1;
+		return getCanvasPixelsPerCssPixel(canvas.width, parseFloat(canvas.style.width) || canvas.width);
+	}, []);
+
+	//! U більше не дорівнює canvas.width / cssW, тому на екран передаємо «ефективний» масштаб:
+	//! zoom * (CSS-розмір однієї одиниці штампа), щоб превʼю слайдера лишалося 1:1
+	const reportScale = useCallback(() => {
+		onScaleChange?.(scaleRef.current * getUnitCssSize(uRef.current, getPixelsPerCssPixel()));
+	}, [getPixelsPerCssPixel, onScaleChange]);
+
 	const resetTransform = useCallback(() => {
 		scaleRef.current = 1;
 		panRef.current = { x: 0, y: 0 };
 		applyTransform();
-		onScaleChange?.(1);
-	}, [applyTransform, onScaleChange]);
+		reportScale();
+	}, [applyTransform, reportScale]);
 
 	const prevAvailableCategoriesKeyRef = useRef<string>('');
 
@@ -495,7 +514,7 @@ export function CanvasStage({
 
 		if (cursorPosRef.current && currentMode === 'eraser') {
 			const r = currentSize * 0.75 * uRef.current;
-			const lw = (1.5 * uRef.current) / scaleRef.current;
+			const lw = (1.5 * getPixelsPerCssPixel()) / scaleRef.current;
 			ctx.save();
 			ctx.beginPath();
 			ctx.arc(cursorPosRef.current.x, cursorPosRef.current.y, r, 0, Math.PI * 2);
@@ -511,6 +530,7 @@ export function CanvasStage({
 		currentMode,
 		currentSize,
 		deleteBtnOn,
+		getPixelsPerCssPixel,
 		mainColor,
 		resizeHandlesOn,
 		rulersLockEqualDistance,
@@ -825,35 +845,40 @@ export function CanvasStage({
 		[clampStampPosition, onNotify, render, saveHistory],
 	);
 
-	const initCanvas = useCallback((w: number, h: number, cssW: number, cssH: number) => {
-		if (!baseCanvasRef.current) baseCanvasRef.current = document.createElement('canvas');
-		if (!bgCanvasRef.current) bgCanvasRef.current = document.createElement('canvas');
+	const initCanvas = useCallback(
+		(w: number, h: number, cssW: number, cssH: number, unitScale: number) => {
+			if (!baseCanvasRef.current) baseCanvasRef.current = document.createElement('canvas');
+			if (!bgCanvasRef.current) bgCanvasRef.current = document.createElement('canvas');
 
-		const canvas = canvasRef.current;
-		const base = baseCanvasRef.current;
-		const bg = bgCanvasRef.current;
-		if (!canvas || !base || !bg) return;
+			const canvas = canvasRef.current;
+			const base = baseCanvasRef.current;
+			const bg = bgCanvasRef.current;
+			if (!canvas || !base || !bg) return;
 
-		canvas.width = base.width = bg.width = w;
-		canvas.height = base.height = bg.height = h;
-		canvas.style.width = `${cssW}px`;
-		canvas.style.height = `${cssH}px`;
-		uRef.current = w / cssW;
+			canvas.width = base.width = bg.width = w;
+			canvas.height = base.height = bg.height = h;
+			canvas.style.width = `${cssW}px`;
+			canvas.style.height = `${cssH}px`;
+			//! Було w / cssW: розмір штампів залежав від екрана. Тепер одиницю задає полотно/проєкт
+			uRef.current = unitScale;
 
-		layersRef.current = [{ type: 'stroke', id: 'base', canvas: base }];
-		activeStrokeCanvasRef.current = base;
+			layersRef.current = [{ type: 'stroke', id: 'base', canvas: base }];
+			activeStrokeCanvasRef.current = base;
 
-		const bctx = base.getContext('2d');
-		if (bctx) {
-			bctx.imageSmoothingEnabled = true;
-			bctx.imageSmoothingQuality = 'high';
-		}
-		const bgctx = bg.getContext('2d');
-		if (bgctx) {
-			bgctx.imageSmoothingEnabled = true;
-			bgctx.imageSmoothingQuality = 'high';
-		}
-	}, []);
+			const bctx = base.getContext('2d');
+			if (bctx) {
+				bctx.imageSmoothingEnabled = true;
+				bctx.imageSmoothingQuality = 'high';
+			}
+			const bgctx = bg.getContext('2d');
+			if (bgctx) {
+				bgctx.imageSmoothingEnabled = true;
+				bgctx.imageSmoothingQuality = 'high';
+			}
+			reportScale();
+		},
+		[reportScale],
+	);
 
 	const createBlank = useCallback(() => {
 		const container = containerRef.current;
@@ -886,7 +911,13 @@ export function CanvasStage({
 		}
 
 		// Standardized A4 buffer (1240 x 1754 px) for crisp rendering and balanced memory usage
-		initCanvas(DEFAULT_BLANK_WIDTH, DEFAULT_BLANK_HEIGHT, cssW, cssH);
+		initCanvas(
+			DEFAULT_BLANK_WIDTH,
+			DEFAULT_BLANK_HEIGHT,
+			cssW,
+			cssH,
+			computeUnitScale(DEFAULT_BLANK_WIDTH, DEFAULT_BLANK_HEIGHT),
+		);
 		onInitBlank();
 		render();
 
@@ -947,7 +978,7 @@ export function CanvasStage({
 					const cssW = Math.round(canvasW * fit);
 					const cssH = Math.round(canvasH * fit);
 
-					initCanvas(canvasW, canvasH, cssW, cssH);
+					initCanvas(canvasW, canvasH, cssW, cssH, computeUnitScale(canvasW, canvasH));
 
 					const bg = bgCanvasRef.current;
 					if (bg) {
@@ -2060,7 +2091,9 @@ export function CanvasStage({
 				const start = dragStartPtRef.current;
 				if (
 					start &&
-					(Math.hypot(pt.x - start.x, pt.y - start.y) * scaleRef.current) / uRef.current <
+					//! Поріг у екранних px: canvas px ділимо на canvas px per CSS px (а не на U)
+					(Math.hypot(pt.x - start.x, pt.y - start.y) * scaleRef.current) /
+						getPixelsPerCssPixel() <
 						DRAG_SLOP
 				) {
 					return;
@@ -2178,7 +2211,7 @@ export function CanvasStage({
 				}
 			}
 		},
-		[onChangeSize, render, rulersSnap, rulersSnapItems],
+		[getPixelsPerCssPixel, onChangeSize, render, rulersSnap, rulersSnapItems],
 	);
 
 	const pointerDown = useCallback(
@@ -2952,6 +2985,7 @@ export function CanvasStage({
 				height: canvas.height,
 				cssW: parseFloat(canvas.style.width) || canvas.width,
 				cssH: parseFloat(canvas.style.height) || canvas.height,
+				unitScale: uRef.current,
 			};
 
 			currentProjectIdRef.current = project.id;
@@ -2980,7 +3014,14 @@ export function CanvasStage({
 				targetCssH = Math.max(200, Math.round(targetCssH * fitScale));
 			}
 
-			initCanvas(project.width, project.height, targetCssW, targetCssH);
+			//! CSS-розмір підлаштовуємо під екран, а одиницю штампів беремо з проєкту — розмітка не «їде»
+			initCanvas(
+				project.width,
+				project.height,
+				targetCssW,
+				targetCssH,
+				resolveProjectUnitScale(project),
+			);
 			const canvas = canvasRef.current;
 			const base = baseCanvasRef.current;
 			const bg = bgCanvasRef.current;
@@ -3357,7 +3398,7 @@ export function CanvasStage({
 					};
 					scaleRef.current = ns;
 					applyTransform();
-					onScaleChange?.(ns);
+					reportScale();
 				}
 			} else if (e.touches.length === 1 && !isMultiTouchRef.current) {
 				const t = e.touches[0];
@@ -3548,7 +3589,7 @@ export function CanvasStage({
 			};
 			scaleRef.current = ns;
 			applyTransform();
-			onScaleChange?.(ns);
+			reportScale();
 
 			if (currentMode === 'eraser' && !isDrawingRef.current) {
 				cursorPosRef.current = getCanvasCoords(e.clientX, e.clientY);
@@ -3603,6 +3644,7 @@ export function CanvasStage({
 		pointerMove,
 		pointerUp,
 		render,
+		reportScale,
 	]);
 
 	return (
