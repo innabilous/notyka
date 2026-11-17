@@ -196,6 +196,38 @@ export function PhotoEditor() {
 		}, 1800);
 	}, []);
 
+	//! Єдина точка збереження проєкту: раніше було 3 копії без обробки помилок
+	const saveFailedNotifiedRef = useRef<boolean>(false);
+	const persistProject = useCallback(async (): Promise<boolean> => {
+		const stage = stageRef.current;
+		if (!stage) return false;
+		try {
+			const project = await stage.serializeProject();
+			if (!project) return false;
+			project.countPattern = [...countPatternRef.current];
+			await saveCurrentSession(project);
+			await saveProject(project);
+			saveFailedNotifiedRef.current = false;
+			return true;
+		} catch (error) {
+			console.warn('Failed to persist project:', error);
+			//! Показуємо тост один раз, щоб не спамити при кожному автозбереженні
+			if (!saveFailedNotifiedRef.current) {
+				saveFailedNotifiedRef.current = true;
+				showToast('Не вдалося зберегти проєкт. Експортуйте зображення вручну');
+			}
+			return false;
+		}
+	}, [showToast]);
+
+	// Immediately run the pending debounced autosave (if any)
+	const flushPendingSave = useCallback(() => {
+		if (!autoSaveTimerRef.current) return;
+		clearTimeout(autoSaveTimerRef.current);
+		autoSaveTimerRef.current = null;
+		void persistProject();
+	}, [persistProject]);
+
 	// Reset selection category filter to 'all' if the filtered category is no longer present on canvas
 	useEffect(() => {
 		if (
@@ -229,26 +261,21 @@ export function PhotoEditor() {
 			}
 		};
 
-		const handleBeforeUnload = () => {
-			if (autoSaveTimerRef.current && stageRef.current) {
-				clearTimeout(autoSaveTimerRef.current);
-				stageRef.current.serializeProject().then((project) => {
-					if (project) {
-						project.countPattern = [...countPatternRef.current];
-						saveCurrentSession(project);
-						saveProject(project);
-					}
-				});
-			}
+		//! beforeunload не спрацьовує на мобільних браузерах (iOS) — використовуємо
+		//! visibilitychange + pagehide, щоб скинути відкладене автозбереження
+		const handleVisibilityChange = () => {
+			if (document.visibilityState === 'hidden') flushPendingSave();
 		};
 
 		document.addEventListener('click', handleDocClick);
-		window.addEventListener('beforeunload', handleBeforeUnload);
+		document.addEventListener('visibilitychange', handleVisibilityChange);
+		window.addEventListener('pagehide', flushPendingSave);
 		return () => {
 			document.removeEventListener('click', handleDocClick);
-			window.removeEventListener('beforeunload', handleBeforeUnload);
+			document.removeEventListener('visibilitychange', handleVisibilityChange);
+			window.removeEventListener('pagehide', flushPendingSave);
 		};
-	}, []);
+	}, [flushPendingSave]);
 
 	// Initial restore from localStorage & IndexedDB
 	useEffect(() => {
@@ -336,6 +363,11 @@ export function PhotoEditor() {
 					setHasCanvas(true);
 				}
 			})
+			.catch((error: unknown) => {
+				//! Помилка читання сесії не повинна ламати запуск: просто стартуємо з порожнього стану
+				console.warn('Failed to restore the last session:', error);
+				showToast('Не вдалося відновити попередню сесію');
+			})
 			.finally(() => {
 				setTimeout(() => {
 					setIsLoading(false);
@@ -343,7 +375,7 @@ export function PhotoEditor() {
 			});
 
 		isMountedRef.current = true;
-	}, []);
+	}, [showToast]);
 
 	// Persist settings changes to localStorage
 	useEffect(() => {
@@ -490,16 +522,11 @@ export function PhotoEditor() {
 
 	const handleContentChange = useCallback(() => {
 		if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
-		autoSaveTimerRef.current = setTimeout(async () => {
-			if (!stageRef.current) return;
-			const project = await stageRef.current.serializeProject();
-			if (project) {
-				project.countPattern = [...countPatternRef.current];
-				await saveCurrentSession(project);
-				await saveProject(project);
-			}
+		autoSaveTimerRef.current = setTimeout(() => {
+			autoSaveTimerRef.current = null;
+			void persistProject();
 		}, 800);
-	}, []);
+	}, [persistProject]);
 
 	const handleSelectMode = useCallback(
 		(mode: ToolMode) => {
@@ -507,16 +534,7 @@ export function PhotoEditor() {
 				stageRef.current?.commitActiveStamp();
 			}
 
-			if (autoSaveTimerRef.current && stageRef.current) {
-				clearTimeout(autoSaveTimerRef.current);
-				stageRef.current.serializeProject().then((project) => {
-					if (project) {
-						project.countPattern = [...countPatternRef.current];
-						saveCurrentSession(project);
-						saveProject(project);
-					}
-				});
-			}
+			flushPendingSave();
 
 			if (!sizeLocked && currentMode === 'stamp') {
 				setNoteSizes((prev) => ({
@@ -546,12 +564,12 @@ export function PhotoEditor() {
 		[
 			activeStampText,
 			currentMode,
+			flushPendingSave,
 			getStampKey,
 			noteSizes,
 			selectedAccidental,
 			selectedNote,
 			sizeLocked,
-			stampCategory,
 			toolSizes.stamp,
 		],
 	);
@@ -1959,11 +1977,9 @@ export function PhotoEditor() {
 			return;
 		}
 
-		// Also persist project to history in IndexedDB
-		const project = await stageRef.current.serializeProject();
-		if (project) {
-			await saveProject(project);
-		}
+		//! Зберігаємо проєкт через єдиний persistProject (раніше тут губився countPattern);
+		//! помилка збереження не має блокувати експорт зображення
+		await persistProject();
 
 		const blob = await stageRef.current.getExportBlob();
 		if (!blob) {
@@ -1979,7 +1995,7 @@ export function PhotoEditor() {
 
 		downloadBlob(blob);
 		showToast('Зображення збережено!');
-	}, [downloadBlob, hasCanvas, shareBlob, showToast]);
+	}, [downloadBlob, hasCanvas, persistProject, shareBlob, showToast]);
 
 	const handleShare = useCallback(async () => {
 		setIsMenuOpen(false);
@@ -2061,17 +2077,18 @@ export function PhotoEditor() {
 
 	const handleOpenHistory = useCallback(async () => {
 		setIsMenuOpen(false);
-		if (hasCanvas && stageRef.current) {
-			const current = await stageRef.current.serializeProject();
-			if (current) {
-				current.countPattern = [...countPatternRef.current];
-				await saveProject(current);
-			}
+		if (hasCanvas) {
+			await persistProject();
 		}
-		const list = await getProjectsList();
-		setProjectsList(list);
-		setIsHistoryOpen(true);
-	}, [hasCanvas]);
+		try {
+			const list = await getProjectsList();
+			setProjectsList(list);
+			setIsHistoryOpen(true);
+		} catch (error) {
+			console.warn('Failed to load projects list:', error);
+			showToast('Не вдалося відкрити історію проєктів');
+		}
+	}, [hasCanvas, persistProject, showToast]);
 
 	const handleSelectProject = useCallback(
 		async (project: ProjectItem) => {
@@ -2086,7 +2103,11 @@ export function PhotoEditor() {
 					setCountPattern(project.countPattern.slice(0, MAX_COUNT_PATTERN_LENGTH));
 				}
 				setHasCanvas(true);
-				await saveCurrentSession(project);
+				try {
+					await saveCurrentSession(project);
+				} catch (error) {
+					console.warn('Failed to save current session:', error);
+				}
 				showToast('Проект відкрито');
 			}
 		},
@@ -2096,7 +2117,13 @@ export function PhotoEditor() {
 	const handleDeleteProject = useCallback(
 		async (id: string, e: React.MouseEvent) => {
 			e.stopPropagation();
-			await deleteProject(id);
+			try {
+				await deleteProject(id);
+			} catch (error) {
+				console.warn('Failed to delete project:', error);
+				showToast('Не вдалося видалити проєкт');
+				return;
+			}
 			setProjectsList((prev) => prev.filter((p) => p.id !== id));
 			showToast('Проект видалено');
 		},
