@@ -73,6 +73,35 @@ export const ProjectLayerSchema = z.discriminatedUnion('type', [
 	}),
 ]);
 
+const StrokeRefSchema = z.number().int().nonnegative();
+
+export const ProjectHistoryEntrySchema = z.object({
+	rulers: z.array(RulerItemSchema),
+	erasers: z.array(StrokeRefSchema),
+	layers: z.array(
+		z.discriminatedUnion('type', [
+			z.object({
+				type: z.literal('stroke'),
+				id: z.string(),
+				strokes: z.array(StrokeRefSchema),
+			}),
+			z.object({
+				type: z.literal('stamp'),
+				id: z.string(),
+				stamp: StampItemSchema,
+			}),
+		]),
+	),
+});
+
+export const ProjectHistorySchema = z
+	.object({
+		strokes: z.array(StrokeItemSchema),
+		entries: z.array(ProjectHistoryEntrySchema).min(1),
+		step: z.number().int().nonnegative(),
+	})
+	.refine((history) => history.step < history.entries.length, 'Step must point to an entry');
+
 export const ProjectItemSchema = z.object({
 	id: z.string(),
 	title: z.string(),
@@ -82,6 +111,7 @@ export const ProjectItemSchema = z.object({
 	bgDataUrl: z.string().nullable(),
 	layers: z.array(ProjectLayerSchema),
 	erasers: z.array(StrokeItemSchema),
+	history: ProjectHistorySchema,
 	rulers: z.array(RulerItemSchema),
 	width: z.number(),
 	height: z.number(),

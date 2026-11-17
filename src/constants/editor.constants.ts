@@ -24,7 +24,9 @@ export const DEFAULT_BLANK_HEIGHT = 1754;
 export const REFERENCE_SHORT_SIDE = 360;
 export const DRAG_SLOP = 8;
 export const SMOOTH = 0.35;
-export const MAX_HISTORY = 150;
+// Undo steps kept in a session and saved with a project. A step is just references to immutable strokes
+// plus cloned stamps and rulers, so even this many steps stay small
+export const MAX_HISTORY = 500;
 
 export const DEFAULT_VISIBLE_TOOLS: Record<ToolMode, boolean> = {
 	select: true,

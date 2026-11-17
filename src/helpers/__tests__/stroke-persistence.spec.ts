@@ -71,6 +71,11 @@ function makeProject(layers: ProjectItem['layers'], erasers: StrokeItem[]): Proj
 		bgDataUrl: null,
 		layers,
 		erasers,
+		history: {
+			strokes: [],
+			entries: [{ rulers: [], erasers: [], layers: [{ type: 'stroke', id: 'base', strokes: [] }] }],
+			step: 0,
+		},
 		rulers: [],
 		width: 100,
 		height: 100,

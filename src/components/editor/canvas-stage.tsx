@@ -49,6 +49,11 @@ import {
 import { getStampCategory } from '@/helpers/stamp.helpers';
 import { getNextStrokeSeq, roundPoints, lerpPoint, midPoint } from '@/helpers/stroke.helpers';
 import {
+	deserializeHistory,
+	isSameHistoryState,
+	serializeHistory,
+} from '@/helpers/project-history.helpers';
+import {
 	buildProjectLayers,
 	commitEraserStroke,
 	commitPencilStroke,
@@ -2975,6 +2980,7 @@ export function CanvasStage({
 				bgDataUrl,
 				layers,
 				erasers: [...erasersRef.current],
+				history: serializeHistory(history.items, history.step),
 				rulers: JSON.parse(JSON.stringify(rulersListRef.current)),
 				width: canvas.width,
 				height: canvas.height,
@@ -2987,7 +2993,7 @@ export function CanvasStage({
 			currentProjectTitleRef.current = project.title;
 			return project;
 		},
-		[buildExportCanvas, hasCanvas],
+		[buildExportCanvas, hasCanvas, history],
 	);
 
 	const loadProject = useCallback(
@@ -3041,12 +3047,24 @@ export function CanvasStage({
 				currentImageRef.current = null;
 			}
 
+			//! Історію відновлюємо з проєкту. Якщо її поточний крок збігається зі збереженим станом, живий стан беремо
+			//! з нього, щоб шари ділили масиви штрихів з історією і undo не перемальовував їх зайвий раз
+			const savedState: HistoryItem = {
+				rulers: project.rulers,
+				erasers: project.erasers,
+				layers: project.layers,
+			};
+			const savedHistory = deserializeHistory(project.history);
+			const savedStep = savedHistory ? savedHistory.items[savedHistory.step] : null;
+			const isHistoryCurrent = !!savedStep && isSameHistoryState(savedStep, savedState);
+			const source: HistoryItem = isHistoryCurrent && savedStep ? savedStep : savedState;
+
 			//! Растр штрихів відновлюємо з даних: кожен шар перемальовується один раз при відкритті
 			const restoredLayers: EditorLayer[] = [];
-			if (!project.layers.some((l) => l.type === 'stroke' && l.id === 'base')) {
-				restoredLayers.push(createStrokeLayer('base', base, [], project.erasers));
+			if (!source.layers.some((l) => l.type === 'stroke' && l.id === 'base')) {
+				restoredLayers.push(createStrokeLayer('base', base, [], source.erasers));
 			}
-			for (const l of project.layers) {
+			for (const l of source.layers) {
 				if (l.type === 'stamp') {
 					restoredLayers.push({
 						type: 'stamp',
@@ -3058,14 +3076,14 @@ export function CanvasStage({
 				const layerCanvas = l.id === 'base' ? base : createLayerCanvas(base.width, base.height);
 				const layerCtx = layerCanvas.getContext('2d');
 				if (layerCtx) {
-					replayStrokes(layerCtx, layerCanvas.width, layerCanvas.height, l.strokes, project.erasers);
+					replayStrokes(layerCtx, layerCanvas.width, layerCanvas.height, l.strokes, source.erasers);
 				}
-				restoredLayers.push(createStrokeLayer(l.id, layerCanvas, l.strokes, project.erasers));
+				restoredLayers.push(createStrokeLayer(l.id, layerCanvas, l.strokes, source.erasers));
 			}
 			layersRef.current = restoredLayers;
-			erasersRef.current = project.erasers;
+			erasersRef.current = source.erasers;
 			strokeSeqRef.current = getNextStrokeSeq(
-				project.erasers,
+				source.erasers,
 				...restoredLayers.flatMap((l) => (l.type === 'stroke' ? [l.strokes] : [])),
 			);
 			stampsListRef.current = restoredLayers
@@ -3073,7 +3091,7 @@ export function CanvasStage({
 				.map((l) => l.stamp);
 
 			activeStrokeCanvasRef.current = base;
-			rulersListRef.current = project.rulers ? JSON.parse(JSON.stringify(project.rulers)) : [];
+			rulersListRef.current = JSON.parse(JSON.stringify(source.rulers));
 			activeStampRef.current = null;
 			activeRulerIdRef.current = null;
 			activeOrigRef.current = '';
@@ -3083,11 +3101,26 @@ export function CanvasStage({
 			render();
 			onRulersCountChange?.(rulersListRef.current.length);
 
-			//! Історію undo більше не зберігаємо в проєкті: після відкриття початковий стан = збережений
-			history.clear();
-			saveHistory();
+			if (savedHistory) {
+				history.restore(savedHistory.items, savedHistory.step);
+				// Autosave caught a change that was not a history step yet (e.g. a stamp being placed)
+				if (!isHistoryCurrent) saveHistory();
+				else updateUndoRedo();
+			} else {
+				history.clear();
+				saveHistory();
+			}
 		},
-		[history, initCanvas, onInitBlank, onRulersCountChange, render, resetTransform, saveHistory],
+		[
+			history,
+			initCanvas,
+			onInitBlank,
+			onRulersCountChange,
+			render,
+			resetTransform,
+			saveHistory,
+			updateUndoRedo,
+		],
 	);
 
 	const distributeRulers = useCallback(

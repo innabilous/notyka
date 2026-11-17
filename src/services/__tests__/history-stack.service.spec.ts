@@ -70,4 +70,47 @@ describe('HistoryStack', () => {
 		expect(stack.step).toBe(-1);
 		expect(stack.canUndo).toBe(false);
 	});
+
+	describe('restore', () => {
+		it('replaces the stack and places the cursor on the given step', () => {
+			const stack = filled(10, 'x');
+			stack.restore(['a', 'b', 'c'], 1);
+			expect(stack.items).toEqual(['a', 'b', 'c']);
+			expect(stack.step).toBe(1);
+			expect(stack.canUndo).toBe(true);
+			expect(stack.canRedo).toBe(true);
+			expect(stack.undo()).toBe('a');
+			expect(stack.redo()).toBe('b');
+		});
+
+		it('clamps the cursor into range', () => {
+			const stack = filled(10);
+			stack.restore(['a', 'b'], 9);
+			expect(stack.step).toBe(1);
+			stack.restore(['a', 'b'], -3);
+			expect(stack.step).toBe(0);
+		});
+
+		it('keeps only the newest entries within the limit and the cursor on the same entry', () => {
+			const stack = filled(3);
+			stack.restore(['a', 'b', 'c', 'd', 'e'], 3);
+			expect(stack.items).toEqual(['c', 'd', 'e']);
+			expect(stack.items[stack.step]).toBe('d');
+		});
+
+		it('empties the stack for no items', () => {
+			const stack = filled(10, 'a');
+			stack.restore([], 0);
+			expect(stack.length).toBe(0);
+			expect(stack.step).toBe(-1);
+		});
+
+		it('lets new pushes drop the redo branch of a restored history', () => {
+			const stack = filled(10);
+			stack.restore(['a', 'b', 'c'], 0);
+			stack.push('x');
+			expect(stack.items).toEqual(['a', 'x']);
+			expect(stack.canRedo).toBe(false);
+		});
+	});
 });

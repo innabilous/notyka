@@ -4,6 +4,7 @@ import {
 	RulerItem,
 	SelectionMode,
 	SelectionShape,
+	StampItem,
 	StampCategory,
 	StrokeItem,
 	ToolMode,
@@ -48,6 +49,29 @@ export interface EditorSettings {
 	autoCountSequence?: AutoCountItem[];
 }
 
+/** Layer of a saved history step: strokes are indices into the shared `ProjectHistory.strokes` pool */
+export type ProjectHistoryLayer =
+	| { type: 'stroke'; id: string; strokes: number[] }
+	| { type: 'stamp'; id: string; stamp: StampItem };
+
+export interface ProjectHistoryEntry {
+	rulers: RulerItem[];
+	// Indices into `ProjectHistory.strokes`
+	erasers: number[];
+	layers: ProjectHistoryLayer[];
+}
+
+/**
+ * Undo history of a project. Every stroke is stored once in `strokes`; steps only reference it by
+ * index, so many steps cost little more than the strokes themselves.
+ */
+export interface ProjectHistory {
+	strokes: StrokeItem[];
+	entries: ProjectHistoryEntry[];
+	// Index of the current entry in `entries`
+	step: number;
+}
+
 export interface ProjectItem {
 	id: string;
 	title: string;
@@ -58,6 +82,7 @@ export interface ProjectItem {
 	// Strokes and stamps in z-order; strokes are stored as data, not as pixels
 	layers: CanvasLayerItem[];
 	erasers: StrokeItem[];
+	history: ProjectHistory;
 	rulers: RulerItem[];
 	width: number;
 	height: number;

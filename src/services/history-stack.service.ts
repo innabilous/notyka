@@ -59,6 +59,16 @@ export class HistoryStack<T> {
 		return this.entries[this.cursor];
 	}
 
+	/**
+	 * Replaces the whole stack, e.g. with a history saved in a project.
+	 * The cursor is clamped into range; only the newest entries that fit the limit are kept.
+	 */
+	restore(items: readonly T[], step: number): void {
+		const overflow = Math.max(0, items.length - this.limit);
+		this.entries = items.slice(overflow);
+		this.cursor = this.entries.length === 0 ? -1 : Math.min(Math.max(0, step - overflow), this.entries.length - 1);
+	}
+
 	clear(): void {
 		this.entries = [];
 		this.cursor = -1;

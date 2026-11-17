@@ -44,6 +44,11 @@ function makeProject(overrides: Partial<ProjectItem> = {}): ProjectItem {
 		bgDataUrl: null,
 		layers: [{ type: 'stroke', id: 'base', strokes: [] }],
 		erasers: [],
+		history: {
+			strokes: [],
+			entries: [{ rulers: [], erasers: [], layers: [{ type: 'stroke', id: 'base', strokes: [] }] }],
+			step: 0,
+		},
 		rulers: [],
 		width: 1240,
 		height: 1754,
