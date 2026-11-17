@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Box } from '@mantine/core';
 import clsx from 'clsx';
 import { AppPreloader } from '@/components/common/app-preloader';
@@ -63,6 +63,12 @@ import {
 	saveSettings,
 } from '@/services/storage.service';
 import { toSavedRulerSettings } from '@/helpers/ruler-settings.helpers';
+import {
+	ToolStyleState,
+	resolveMainColor,
+	resolveStrokeColor,
+	resolveToolSize,
+} from '@/helpers/tool-style.helpers';
 import { useAutoCount } from '@/hooks/use-auto-count';
 import { useProjectPersistence } from '@/hooks/use-project-persistence';
 import { useRulerSettings } from '@/hooks/use-ruler-settings';
@@ -419,63 +425,20 @@ export function PhotoEditor() {
 		visibleTools,
 	]);
 
-	const currentSize = useMemo(() => {
-		if ((currentMode === 'stamp' || currentMode === 'select') && stampCategory === 'shapes') {
-			return shapeSizes[selectedShape] ?? 2;
-		}
-		if (currentMode === 'select') {
-			return toolSizes.stamp ?? 24;
-		}
-		return toolSizes[currentMode] ?? 24;
-	}, [currentMode, selectedShape, shapeSizes, stampCategory, toolSizes]);
-
-	const currentMainColor = useMemo(() => {
-		if (currentMode !== 'stamp' && currentMode !== 'select') return toolColors.pencil.main;
-		if (stampCategory === 'shapes') {
-			if (selectedShape === 'arrow') {
-				const arrowColor =
-					shapeColors.arrow.stroke && shapeColors.arrow.stroke !== 'transparent'
-						? shapeColors.arrow.stroke
-						: shapeColors.arrow.main && shapeColors.arrow.main !== 'transparent'
-							? shapeColors.arrow.main
-							: '#ef4444';
-				return arrowColor;
-			}
-			return shapeColors[selectedShape]?.main ?? 'transparent';
-		}
-		return categoryColors[stampCategory]?.main ?? '#ef4444';
-	}, [
-		categoryColors,
+	//! Розмір і кольори поточного інструмента — чисті функції від стану (tool-style.helpers.ts), а не три копії логіки
+	const toolStyle: ToolStyleState = {
 		currentMode,
-		selectedShape,
-		shapeColors,
 		stampCategory,
-		toolColors.pencil.main,
-	]);
-
-	const currentStrokeColor = useMemo(() => {
-		if (currentMode !== 'stamp' && currentMode !== 'select') return toolColors.pencil.stroke;
-		if (stampCategory === 'shapes') {
-			if (selectedShape === 'arrow') {
-				const arrowColor =
-					shapeColors.arrow.stroke && shapeColors.arrow.stroke !== 'transparent'
-						? shapeColors.arrow.stroke
-						: shapeColors.arrow.main && shapeColors.arrow.main !== 'transparent'
-							? shapeColors.arrow.main
-							: '#ef4444';
-				return arrowColor;
-			}
-			return shapeColors[selectedShape]?.stroke ?? '#ef4444';
-		}
-		return categoryColors[stampCategory]?.stroke ?? 'transparent';
-	}, [
+		selectedShape,
+		toolSizes,
+		toolColors,
 		categoryColors,
-		currentMode,
-		selectedShape,
+		shapeSizes,
 		shapeColors,
-		stampCategory,
-		toolColors.pencil.stroke,
-	]);
+	};
+	const currentSize = resolveToolSize(toolStyle);
+	const currentMainColor = resolveMainColor(toolStyle);
+	const currentStrokeColor = resolveStrokeColor(toolStyle);
 
 	const getStampKey = useCallback(
 		(note: string, acc: string, customText?: string) => customText || `${note}${acc}`,
