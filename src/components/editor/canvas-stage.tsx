@@ -731,11 +731,9 @@ export function CanvasStage({
 		saveHistory();
 		render();
 		onSelectStamp(newStamp);
-		onNotify('Малюнок створено');
 	}, [
 		currentSize,
 		mainColor,
-		onNotify,
 		onSelectStamp,
 		render,
 		rulersSnap,
@@ -957,8 +955,7 @@ export function CanvasStage({
 
 		history.clear();
 		saveHistory();
-		onNotify('Створено білий аркуш');
-	}, [history, initCanvas, onInitBlank, onNotify, render, resetTransform, saveHistory]);
+	}, [history, initCanvas, onInitBlank, render, resetTransform, saveHistory]);
 
 	const loadImage = useCallback(
 		(fileOrSrc: File | string, title?: string) => {
@@ -1038,7 +1035,6 @@ export function CanvasStage({
 
 					history.clear();
 					saveHistory();
-					onNotify('Зображення завантажено');
 				};
 				img.src = src;
 			};
@@ -1061,7 +1057,6 @@ export function CanvasStage({
 			history,
 			initCanvas,
 			onInitBlank,
-			onNotify,
 			onRulersCountChange,
 			render,
 			resetTransform,
@@ -1097,8 +1092,7 @@ export function CanvasStage({
 		wipeSheetContent();
 		render();
 		saveHistory();
-		onNotify('Аркуш очищено');
-	}, [onNotify, render, saveHistory, wipeSheetContent]);
+	}, [render, saveHistory, wipeSheetContent]);
 
 	// Full reset to the empty state (placeholder screen) without creating history or autosave
 	const resetCanvas = useCallback(() => {
@@ -1205,8 +1199,7 @@ export function CanvasStage({
 		const item = history.undo();
 		if (!item) return;
 		restoreHistory(item);
-		onNotify('Скасовано');
-	}, [flushPendingNudge, history, onNotify, restoreHistory]);
+	}, [flushPendingNudge, history, restoreHistory]);
 
 	const handleRedo = useCallback(() => {
 		flushPendingNudge();
@@ -1220,8 +1213,7 @@ export function CanvasStage({
 		const item = history.redo();
 		if (!item) return;
 		restoreHistory(item);
-		onNotify('Повернуто');
-	}, [flushPendingNudge, history, onNotify, restoreHistory]);
+	}, [flushPendingNudge, history, restoreHistory]);
 
 	const getCanvasCoords = useCallback((cx: number, cy: number): Point => {
 		const canvas = canvasRef.current;
@@ -1257,7 +1249,7 @@ export function CanvasStage({
 		onSelectedCountChange?.(0);
 		render();
 		saveHistory();
-		onNotify(ids.size > 1 ? `Видалено ${ids.size} виділених об'єктів` : 'Штамп видалено');
+		if (ids.size > 1) onNotify(`Видалено ${ids.size} виділених об'єктів`);
 	}, [onNotify, onSelectedCountChange, render, saveHistory]);
 
 	const clearSelection = useCallback(() => {
@@ -1315,8 +1307,7 @@ export function CanvasStage({
 		saveHistory();
 		render();
 		onSelectStamp(cloned);
-		onNotify('Елемент продубльовано');
-	}, [onNotify, onSelectStamp, render, saveHistory]);
+	}, [onSelectStamp, render, saveHistory]);
 
 	// Moves the active stamp, or the selected group, by a few CSS pixels (arrow keys)
 	const nudgeSelection = useCallback(
@@ -1558,7 +1549,6 @@ export function CanvasStage({
 						isDraggingStampRef.current = true;
 						dragOffsetRef.current = { x: pt.x - selected.x, y: pt.y - selected.y };
 						render();
-						onNotify('Штамп виділено');
 						return;
 					}
 				}
@@ -1646,7 +1636,6 @@ export function CanvasStage({
 					saveHistory();
 					render();
 					onSelectStamp(cloned);
-					onNotify('Елемент продубльовано');
 					return;
 				}
 
@@ -2324,7 +2313,6 @@ export function CanvasStage({
 						saveHistory();
 						scheduleRender();
 						onRulersCountChange?.(rulersListRef.current.length);
-						onNotify('Лінійку видалено');
 						return;
 					}
 				}
@@ -2382,7 +2370,6 @@ export function CanvasStage({
 				onRulersCountChange?.(rulersListRef.current.length);
 				saveHistory();
 				scheduleRender();
-				onNotify('Лінійку створено');
 				return;
 			}
 
@@ -2892,7 +2879,6 @@ export function CanvasStage({
 				saveHistory();
 				render();
 				onSelectStamp(active);
-				onNotify('Фігуру створено');
 			}
 			shapeStartPtRef.current = null;
 			return;
@@ -3250,7 +3236,6 @@ export function CanvasStage({
 			onContentChange?.();
 			onRulersCountChange?.(rulersListRef.current.length);
 			if (notify) {
-				onNotify('Лінійки вирівняно рівновіддалено');
 			}
 		},
 		[onContentChange, onNotify, onRulersCountChange, render, rulersAttachContent, saveHistory, scheduleRender],
@@ -3267,8 +3252,7 @@ export function CanvasStage({
 		scheduleRender();
 		onContentChange?.();
 		onRulersCountChange?.(0);
-		onNotify('Всі лінійки очищено');
-	}, [onContentChange, onNotify, onRulersCountChange, render, saveHistory, scheduleRender]);
+	}, [onContentChange, onRulersCountChange, render, saveHistory, scheduleRender]);
 
 	useEffect(() => {
 		if (rulersLockEqualDistance && rulersListRef.current.length >= 3) {

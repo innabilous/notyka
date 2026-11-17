@@ -1106,14 +1106,12 @@ export function PhotoEditor() {
 					[getStampKey(selectedNote, selectedAccidental, activeStampText)]: toolSizes.stamp,
 				}));
 			}
-			showToast(next ? 'Розмір спільний для всіх нот' : 'Кожна нота має власний розмір');
 		},
 		[
 			activeStampText,
 			getStampKey,
 			selectedAccidental,
 			selectedNote,
-			showToast,
 			sizeLocked,
 			toolSizes.stamp,
 		],
@@ -1290,45 +1288,32 @@ export function PhotoEditor() {
 	);
 
 	const handleToggleRulersVisible = useCallback(() => {
-		const next = !rulersVisible;
-		setRulersVisible(next);
-		showToast(next ? 'Лінійки відображено' : 'Лінійки приховано');
-	}, [rulersVisible, showToast]);
+		setRulersVisible((prev) => !prev);
+	}, []);
 
 	const handleToggleRulersSnap = useCallback(() => {
-		const next = !rulersSnap;
-		setRulersSnap(next);
-		showToast(next ? "Прив'язку до лінійок увімкнено" : "Прив'язку до лінійок вимкнено");
-	}, [rulersSnap, showToast]);
+		setRulersSnap((prev) => !prev);
+	}, []);
 
 	const handleToggleRulersSnapItems = useCallback(() => {
-		const next = !rulersSnapItems;
-		setRulersSnapItems(next);
-		showToast(next ? 'Снеп нот між лінійками увімкнено' : 'Снеп нот між лінійками вимкнено');
-	}, [rulersSnapItems, showToast]);
+		setRulersSnapItems((prev) => !prev);
+	}, []);
 
 	const handleToggleRulersAttachContent = useCallback(() => {
-		const next = !rulersAttachContent;
-		setRulersAttachContent(next);
-		showToast(next ? 'Увімкнено спільний рух нот з лінійкою' : 'Вимкнено спільний рух (рухається тільки лінійка)');
-	}, [rulersAttachContent, showToast]);
+		setRulersAttachContent((prev) => !prev);
+	}, []);
 
 	const handleToggleRulersShowDistance = useCallback(() => {
-		const next = !rulersShowDistance;
-		setRulersShowDistance(next);
-		showToast(next ? 'Відображення відстані між лінійками увімкнено' : 'Відображення відстаней приховано');
-	}, [rulersShowDistance, showToast]);
+		setRulersShowDistance((prev) => !prev);
+	}, []);
 
 	const handleToggleRulersLockEqualDistance = useCallback(() => {
-		const next = !rulersLockEqualDistance;
-		setRulersLockEqualDistance(next);
-		showToast(next ? 'Рівновіддаленість лінійок зафіксовано' : 'Фіксацію рівної відстані вимкнено');
-	}, [rulersLockEqualDistance, showToast]);
+		setRulersLockEqualDistance((prev) => !prev);
+	}, []);
 
 	const handleClearRulers = useCallback(() => {
 		if (rulersCount > 0) {
 			stageRef.current?.clearRulers();
-			showToast('Усі лінійки очищено');
 		} else {
 			showToast('Немає лінійок для очищення');
 		}
@@ -1392,14 +1377,8 @@ export function PhotoEditor() {
 	}, [currentSize, handleChangeSize, hasCanvas]);
 
 	const handleToggleCompactRulers = useCallback(() => {
-		const next = !compactRulers;
-		setCompactRulers(next);
-		showToast(
-			next
-				? 'Увімкнено компактний вигляд лінійок у топбарі'
-				: 'Увімкнено основний вигляд лінійок знизу',
-		);
-	}, [compactRulers, showToast]);
+		setCompactRulers((prev) => !prev);
+	}, []);
 
 	// Synchronize sizes of all stamps in the active category
 	const handleSyncCategorySizes = useCallback(() => {
@@ -1511,16 +1490,12 @@ export function PhotoEditor() {
 	}, [countPattern]);
 
 	const handleToggleDeleteBtn = useCallback(() => {
-		const next = !deleteBtnOn;
-		setDeleteBtnOn(next);
-		showToast(next ? 'Кошик на штампі увімкнено' : 'Кошик на штампі вимкнено');
-	}, [deleteBtnOn, showToast]);
+		setDeleteBtnOn((prev) => !prev);
+	}, []);
 
 	const handleToggleResizeHandles = useCallback(() => {
-		const next = !resizeHandlesOn;
-		setResizeHandlesOn(next);
-		showToast(next ? 'Хендли зміни розміру увімкнено' : 'Хендли зміни розміру вимкнено');
-	}, [resizeHandlesOn, showToast]);
+		setResizeHandlesOn((prev) => !prev);
+	}, []);
 
 	const handleToggleTool = useCallback(
 		(tool: ToolMode) => {
@@ -1809,10 +1784,9 @@ export function PhotoEditor() {
 				} catch (error) {
 					console.warn('Failed to save current session:', error);
 				}
-				showToast('Проект відкрито');
 			}
 		},
-		[showToast],
+		[],
 	);
 
 	const handleDeleteProject = useCallback(
@@ -2121,7 +2095,7 @@ export function PhotoEditor() {
 				</Box>
 			)}
 
-			<Box id="toast" className={clsx(toastText && 'show')}>
+			<Box id="toast" className={clsx(toastText && 'show')} role="status" aria-live="polite" aria-atomic="true">
 				{toastText}
 			</Box>
 		</Box>
