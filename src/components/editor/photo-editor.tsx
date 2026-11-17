@@ -5,6 +5,7 @@ import { Box } from '@mantine/core';
 import clsx from 'clsx';
 import { AppPreloader } from '@/components/common/app-preloader';
 import { ColorPaletteModal } from '@/components/modals/color-palette-modal';
+import { ConfirmModal } from '@/components/modals/confirm-modal';
 import { CustomStampModal } from '@/components/modals/custom-stamp-modal';
 import { ImageCropModal } from '@/components/modals/image-crop-modal';
 import { ImageMenuModal } from '@/components/modals/image-menu-modal';
@@ -177,6 +178,7 @@ export function PhotoEditor() {
 	const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
 	const [isPaletteOpen, setIsPaletteOpen] = useState<boolean>(false);
 	const [isHistoryOpen, setIsHistoryOpen] = useState<boolean>(false);
+	const [isClearConfirmOpen, setIsClearConfirmOpen] = useState<boolean>(false);
 	const [projectsList, setProjectsList] = useState<ProjectItem[]>([]);
 
 	// Image crop & edit modal state
@@ -1936,10 +1938,21 @@ export function PhotoEditor() {
 
 	// Clear all application data (projects database, active session, settings, and canvas)
 	const handleClearAllData = useCallback(async () => {
-		await clearAllStorage();
+		//! Скасовуємо відкладене автозбереження, щоб воно не відновило щойно видалену сесію
+		if (autoSaveTimerRef.current) {
+			clearTimeout(autoSaveTimerRef.current);
+			autoSaveTimerRef.current = null;
+		}
+		try {
+			await clearAllStorage();
+		} catch (error) {
+			console.warn('Failed to clear storage:', error);
+			showToast('Не вдалося очистити сховище');
+			return;
+		}
 		setProjectsList([]);
 		handleResetSettingsOnly();
-		stageRef.current?.clear();
+		stageRef.current?.reset();
 		setHasCanvas(false);
 		showToast('Всі дані додатку очищено');
 		setIsSettingsOpen(false);
@@ -2218,7 +2231,6 @@ export function PhotoEditor() {
 				onRulersCountChange={setRulersCount}
 				onNotify={showToast}
 				onInitBlank={() => setHasCanvas(true)}
-				onResetCanvas={() => setHasCanvas(false)}
 				onContentChange={handleContentChange}
 				stageRef={stageRef}
 			/>
@@ -2251,7 +2263,11 @@ export function PhotoEditor() {
 				}}
 				onClear={() => {
 					setIsMenuOpen(false);
-					stageRef.current?.clear();
+					if (!hasCanvas) {
+						showToast('Немає аркуша для очищення');
+						return;
+					}
+					setIsClearConfirmOpen(true);
 				}}
 				onSave={handleSave}
 				onShare={handleShare}
@@ -2313,6 +2329,18 @@ export function PhotoEditor() {
 				onChangeMainColor={handleChangeMainColor}
 				onChangeStrokeColor={handleChangeStrokeColor}
 				onToggleBadgeMode={handleToggleBadgeMode}
+			/>
+
+			<ConfirmModal
+				opened={isClearConfirmOpen}
+				title="Очистити аркуш?"
+				message="Усі штрихи, штампи та лінійки буде видалено. Цю дію можна скасувати кнопкою «Скасувати дію»."
+				confirmLabel="Очистити"
+				onConfirm={() => {
+					setIsClearConfirmOpen(false);
+					stageRef.current?.clear();
+				}}
+				onCancel={() => setIsClearConfirmOpen(false)}
 			/>
 
 			<CustomStampModal

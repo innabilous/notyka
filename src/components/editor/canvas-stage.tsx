@@ -105,7 +105,6 @@ interface CanvasStageProps {
 	onRulersCountChange?: (count: number) => void;
 	onNotify: (message: string) => void;
 	onInitBlank: () => void;
-	onResetCanvas: () => void;
 	onContentChange?: () => void;
 	stageRef: React.MutableRefObject<CanvasStageHandle | null>;
 }
@@ -114,6 +113,7 @@ export interface CanvasStageHandle {
 	createBlank: () => void;
 	loadImage: (fileOrSrc: File | string, title?: string) => void;
 	clear: () => void;
+	reset: () => void;
 	clearRulers: () => void;
 	undo: () => void;
 	redo: () => void;
@@ -175,7 +175,6 @@ export function CanvasStage({
 	onAvailableStampCategoriesChange,
 	onNotify,
 	onInitBlank,
-	onResetCanvas,
 	onContentChange,
 	stageRef,
 }: CanvasStageProps) {
@@ -997,12 +996,15 @@ export function CanvasStage({
 		[initCanvas, onInitBlank, onNotify, onRulersCountChange, render, resetTransform, saveHistory],
 	);
 
-	const clearCanvas = useCallback(() => {
+	// Remove all strokes, stamps and rulers from the current sheet
+	const wipeSheetContent = useCallback(() => {
 		activeStampRef.current = null;
 		activeOrigRef.current = '';
 		stampsListRef.current = [];
 		rulersListRef.current = [];
 		activeRulerIdRef.current = null;
+		selectedStampIdsRef.current = [];
+		onSelectedCountChange?.(0);
 		onRulersCountChange?.(0);
 
 		const base = baseCanvasRef.current;
@@ -1014,29 +1016,29 @@ export function CanvasStage({
 			strokeRevisionRef.current++;
 			cachedLayerSnapshotsRef.current = null;
 		}
+	}, [onRulersCountChange, onSelectedCountChange]);
 
-		if (currentImageRef.current) {
-			render();
-			saveHistory();
-		} else {
-			onResetCanvas();
-			resetTransform();
-			historyStackRef.current = [];
-			historyStepRef.current = -1;
-			updateUndoRedo();
-			onContentChange?.();
-		}
-		onNotify('Очищено');
-	}, [
-		onContentChange,
-		onNotify,
-		onResetCanvas,
-		onRulersCountChange,
-		render,
-		resetTransform,
-		saveHistory,
-		updateUndoRedo,
-	]);
+	//! Було: на білому аркуші історія обнулялась і полотно ховалось (без undo), а з фото — ні.
+	//! Тепер завжди лишаємо аркуш і додаємо крок історії, тож Ctrl+Z/Undo повертає вміст
+	const clearCanvas = useCallback(() => {
+		wipeSheetContent();
+		render();
+		saveHistory();
+		onNotify('Аркуш очищено');
+	}, [onNotify, render, saveHistory, wipeSheetContent]);
+
+	// Full reset to the empty state (placeholder screen) without creating history or autosave
+	const resetCanvas = useCallback(() => {
+		wipeSheetContent();
+		currentImageRef.current = null;
+		currentProjectIdRef.current = '';
+		currentProjectTitleRef.current = '';
+		resetTransform();
+		historyStackRef.current = [];
+		historyStepRef.current = -1;
+		updateUndoRedo();
+		render();
+	}, [render, resetTransform, updateUndoRedo, wipeSheetContent]);
 
 	const restoreHistory = useCallback(
 		(step: number) => {
@@ -3144,6 +3146,7 @@ export function CanvasStage({
 			createBlank,
 			loadImage,
 			clear: clearCanvas,
+			reset: resetCanvas,
 			clearRulers,
 			undo: handleUndo,
 			redo: handleRedo,
@@ -3195,6 +3198,7 @@ export function CanvasStage({
 	}, [
 		buildExportCanvas,
 		clearCanvas,
+		resetCanvas,
 		clearRulers,
 		clearSelection,
 		commitActiveStamp,
