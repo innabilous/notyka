@@ -365,6 +365,12 @@ export function PhotoEditor() {
 			if (savedSettings.selectionShape) setSelectionShape(savedSettings.selectionShape);
 			if (savedSettings.selectionMode) setSelectionMode(savedSettings.selectionMode);
 			if (savedSettings.customText) setCustomText(savedSettings.customText);
+			setSelectedShape(savedSettings.selectedShape);
+			setShapeSizes(savedSettings.shapeSizes);
+			setShapeColors(savedSettings.shapeColors);
+			setSelectedCount(savedSettings.selectedCount);
+			setSelectedCustom(savedSettings.selectedCustom);
+			setDrawDuplicateMode(savedSettings.drawDuplicateMode);
 			if (savedSettings.isAutoCountMode !== undefined)
 				setIsAutoCountMode(savedSettings.isAutoCountMode);
 			if (savedSettings.countPattern && Array.isArray(savedSettings.countPattern)) {
@@ -443,6 +449,12 @@ export function PhotoEditor() {
 			selectionShape,
 			selectionMode,
 			customText,
+			selectedShape,
+			shapeSizes,
+			shapeColors,
+			selectedCount,
+			selectedCustom,
+			drawDuplicateMode,
 			isAutoCountMode,
 			countPattern: [...countPattern],
 			autoCountSequence,
@@ -458,6 +470,7 @@ export function PhotoEditor() {
 		customStamps,
 		customText,
 		deleteBtnOn,
+		drawDuplicateMode,
 		isAutoCountMode,
 		noteSizes,
 		resizeHandlesOn,
@@ -474,9 +487,14 @@ export function PhotoEditor() {
 		selectedChordModifier,
 		selectedChordRoot,
 		selectedChordSlash,
+		selectedCount,
+		selectedCustom,
 		selectedNote,
+		selectedShape,
 		selectionMode,
 		selectionShape,
+		shapeColors,
+		shapeSizes,
 		sizeLocked,
 		stampBadgeMode,
 		stampCategory,

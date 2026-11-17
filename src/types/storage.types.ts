@@ -4,6 +4,7 @@ import {
 	RulerItem,
 	SelectionMode,
 	SelectionShape,
+	ShapeType,
 	StampItem,
 	StampCategory,
 	StrokeItem,
@@ -44,6 +45,12 @@ export interface EditorSettings {
 	selectionShape?: SelectionShape;
 	selectionMode?: SelectionMode;
 	customText?: string;
+	selectedShape: ShapeType;
+	shapeSizes: Record<ShapeType, number>;
+	shapeColors: Record<ShapeType, { main: string; stroke: string }>;
+	selectedCount: string;
+	selectedCustom: string;
+	drawDuplicateMode: boolean;
 	isAutoCountMode?: boolean;
 	countPattern?: string[];
 	autoCountSequence?: AutoCountItem[];

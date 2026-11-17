@@ -72,6 +72,16 @@ const settings: EditorSettings = {
 	sizeLocked: false,
 	noteSizes: { Ре: 14 },
 	deleteBtnOn: true,
+	selectedShape: 'arrow',
+	shapeSizes: { rect: 2, circle: 3, arrow: 4 },
+	shapeColors: {
+		rect: { main: 'transparent', stroke: '#ef4444' },
+		circle: { main: '#3b82f6', stroke: '#000000' },
+		arrow: { main: '#ef4444', stroke: '#ef4444' },
+	},
+	selectedCount: '3',
+	selectedCustom: 'rit.',
+	drawDuplicateMode: true,
 };
 
 // Reads a record bypassing the service

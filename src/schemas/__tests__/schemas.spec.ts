@@ -48,6 +48,16 @@ describe('Zod schemas boundary validation', () => {
 			sizeLocked: false,
 			noteSizes: { До: 28 },
 			deleteBtnOn: true,
+			selectedShape: 'rect',
+			shapeSizes: { rect: 2, circle: 2, arrow: 2 },
+			shapeColors: {
+				rect: { main: 'transparent', stroke: '#ef4444' },
+				circle: { main: 'transparent', stroke: '#ef4444' },
+				arrow: { main: '#ef4444', stroke: '#ef4444' },
+			},
+			selectedCount: '1',
+			selectedCustom: '',
+			drawDuplicateMode: false,
 		};
 		const result = EditorSettingsSchema.safeParse(validSettings);
 		expect(result.success).toBe(true);
@@ -115,6 +125,16 @@ describe('Zod schemas negative cases', () => {
 		sizeLocked: true,
 		noteSizes: {},
 		deleteBtnOn: true,
+		selectedShape: 'rect',
+		shapeSizes: { rect: 2, circle: 2, arrow: 2 },
+		shapeColors: {
+			rect: { main: 'transparent', stroke: '#ef4444' },
+			circle: { main: 'transparent', stroke: '#ef4444' },
+			arrow: { main: '#ef4444', stroke: '#ef4444' },
+		},
+		selectedCount: '1',
+		selectedCustom: '',
+		drawDuplicateMode: false,
 	};
 
 	it('validates a minimal stamp and rejects broken ones', () => {
@@ -215,6 +235,30 @@ describe('Zod schemas negative cases', () => {
 			delete withoutErasers.erasers;
 			expect(ProjectItemSchema.safeParse(withoutErasers).success).toBe(false);
 		});
+	});
+
+	it('requires the shape, count, custom and duplicate settings and validates them', () => {
+		const without = (key: keyof typeof validSettings): Record<string, unknown> => {
+			const copy: Record<string, unknown> = { ...validSettings };
+			delete copy[key];
+			return copy;
+		};
+		for (const key of [
+			'selectedShape',
+			'shapeSizes',
+			'shapeColors',
+			'selectedCount',
+			'selectedCustom',
+			'drawDuplicateMode',
+		] as const) {
+			expect(EditorSettingsSchema.safeParse(without(key)).success).toBe(false);
+		}
+		expect(EditorSettingsSchema.safeParse({ ...validSettings, selectedShape: 'triangle' }).success).toBe(
+			false,
+		);
+		expect(
+			EditorSettingsSchema.safeParse({ ...validSettings, shapeSizes: { rect: 2, circle: 2 } }).success,
+		).toBe(false);
 	});
 
 	it('rejects editor settings with an unknown tool or missing tool size', () => {

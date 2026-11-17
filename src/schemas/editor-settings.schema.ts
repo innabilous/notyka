@@ -22,6 +22,9 @@ export const AutoCountItemSchema = z.object({
 	enabled: z.boolean(),
 });
 
+const ShapeValuesSchema = <T extends z.ZodType>(value: T) =>
+	z.object({ rect: value, circle: value, arrow: value });
+
 const ColorPairSchema = z.object({
 	main: z.string(),
 	stroke: z.string(),
@@ -88,6 +91,12 @@ export const EditorSettingsSchema = z.object({
 	selectionShape: SelectionShapeSchema.optional(),
 	selectionMode: SelectionModeSchema.optional(),
 	customText: z.string().optional(),
+	selectedShape: ShapeTypeSchema,
+	shapeSizes: ShapeValuesSchema(z.number()),
+	shapeColors: ShapeValuesSchema(ColorPairSchema),
+	selectedCount: z.string(),
+	selectedCustom: z.string(),
+	drawDuplicateMode: z.boolean(),
 	isAutoCountMode: z.boolean().optional(),
 	countPattern: z.array(z.string()).optional(),
 	autoCountSequence: z.array(AutoCountItemSchema).optional(),
