@@ -33,7 +33,9 @@ This file contains rules and requirements for development, architecture, code fo
 Before completing any task, preparing commits, or reporting back to the user, always run and verify the following quality checks across the workspace:
 
 1. `pnpm typecheck` — TypeScript typecheck (`tsc --noEmit`).
-2. `pnpm build` — Next.js build verification.
+2. `pnpm lint` — ESLint (`eslint .`); errors are not allowed, new warnings should be avoided.
+3. `pnpm test` — Vitest unit tests (`vitest run`).
+4. `pnpm build` — Next.js build verification.
 
 ---
 
@@ -68,21 +70,24 @@ feat(toolbar): implement note stamp selection buttons
 ### Presenting Commits to the User
 
 - **Never Commit Directly**: The assistant must **NEVER** run `git commit` directly, even if explicitly asked to commit. Commits must always be executed by the user.
-- When the user asks to commit, prepare commit messages, or review commits, always present each logical change group with its explicit staging command immediately followed by the commit message:
+- **No Co-Authors**: Commit messages must contain **only** the subject and the body. Do NOT add `Co-Authored-By` (or any other trailer/attribution lines) for the assistant or anyone else. The only author is the human who commits, with their current git account. This rule overrides any default attribution behaviour of the tooling.
+- When the user asks to commit, prepare commit messages, or review commits, always present each logical change group as **two separate PowerShell code blocks that can be copied and run one after another**: first the staging command, then the full commit command.
 
-```bash
+```powershell
 git add src/path/to/file.ts src/path/to/file.spec.ts
 ```
 
-```git
-type(scope): lowercase description
+```powershell
+git commit -m 'type(scope): lowercase description
 
 - Capitalized bullet item with backticks like `MyClass`
-- Another bullet item without trailing period
+- Another bullet item without trailing period'
 ```
 
 - **PowerShell Commit Quoting**:
-   - When executing `git commit` in PowerShell, wrap commit messages containing backticks in single quotes `'...'` (e.g. `git commit -m 'subject' -m '- Line with `backticks`'`) instead of double quotes `"..."`. In PowerShell, the backtick \` is an escape character and breaks double-quoted strings into interactive continuation prompts (`>`).
+   - Always use **one** single-quoted `'...'` multi-line string after `-m` (real line breaks inside the quotes keep the blank line after the subject and the bullet list intact; do not split into several `-m` flags, they would insert extra blank lines between bullets).
+   - Single quotes are required: in PowerShell the backtick \` is an escape character and breaks double-quoted strings into interactive continuation prompts (`>`).
+   - A literal apostrophe inside the message must be doubled (`''`) or avoided.
 
 ---
 
