@@ -110,8 +110,8 @@ export type CanvasLayerItem =
 	| {
 			type: 'stroke';
 			id: string;
-			imageData?: ImageData;
-			strokeDataUrl?: string;
+			// PNG snapshot of the layer, encoded asynchronously (null = encoding failed)
+			pixels: Promise<Blob | null>;
 	  }
 	| {
 			type: 'stamp';
