@@ -48,63 +48,36 @@ describe('Zod schemas boundary validation', () => {
 		expect(result.success).toBe(true);
 	});
 
+	const validProject = {
+		id: 'proj_123',
+		title: 'Test Song',
+		updatedAt: 1700000000000,
+		thumbnail: 'data:image/png;base64,aaa',
+		hasImage: false,
+		bgDataUrl: null,
+		baseDataUrl: null,
+		stamps: [],
+		rulers: [],
+		width: 1240,
+		height: 1754,
+		cssW: 600,
+		cssH: 800,
+		unitScale: 3.44,
+	};
+
 	it('validates ProjectItemSchema correctly with valid properties', () => {
-		const validProject = {
-			id: 'proj_123',
-			title: 'Test Song',
-			updatedAt: 1700000000000,
-			thumbnail: 'data:image/png;base64,aaa',
-			hasImage: false,
-			bgDataUrl: null,
-			baseDataUrl: null,
-			stamps: [],
-			rulers: [],
-			width: 1240,
-			height: 1754,
-			cssW: 600,
-			cssH: 800,
-		};
 		const result = ProjectItemSchema.safeParse(validProject);
 		expect(result.success).toBe(true);
 	});
 
-	it('accepts ProjectItemSchema with and without unitScale', () => {
-		const base = {
-			id: 'proj_1',
-			title: 'Song',
-			updatedAt: 1,
-			thumbnail: '',
-			hasImage: false,
-			bgDataUrl: null,
-			baseDataUrl: null,
-			stamps: [],
-			rulers: [],
-			width: 1240,
-			height: 1754,
-			cssW: 600,
-			cssH: 800,
-		};
-		expect(ProjectItemSchema.safeParse(base).success).toBe(true);
-		expect(ProjectItemSchema.safeParse({ ...base, unitScale: 3.4 }).success).toBe(true);
+	it('rejects ProjectItemSchema without unitScale', () => {
+		const withoutUnitScale: Record<string, unknown> = { ...validProject };
+		delete withoutUnitScale.unitScale;
+		expect(ProjectItemSchema.safeParse(withoutUnitScale).success).toBe(false);
 	});
 
 	it('rejects ProjectItemSchema with non-positive unitScale', () => {
-		const base = {
-			id: 'proj_1',
-			title: 'Song',
-			updatedAt: 1,
-			thumbnail: '',
-			hasImage: false,
-			bgDataUrl: null,
-			baseDataUrl: null,
-			stamps: [],
-			rulers: [],
-			width: 1240,
-			height: 1754,
-			cssW: 600,
-			cssH: 800,
-		};
-		expect(ProjectItemSchema.safeParse({ ...base, unitScale: 0 }).success).toBe(false);
-		expect(ProjectItemSchema.safeParse({ ...base, unitScale: -2 }).success).toBe(false);
+		expect(ProjectItemSchema.safeParse({ ...validProject, unitScale: 0 }).success).toBe(false);
+		expect(ProjectItemSchema.safeParse({ ...validProject, unitScale: -2 }).success).toBe(false);
 	});
 });

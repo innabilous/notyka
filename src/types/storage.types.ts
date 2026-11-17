@@ -79,7 +79,7 @@ export interface ProjectItem {
 	height: number;
 	cssW: number;
 	cssH: number;
-	unitScale?: number;
+	unitScale: number;
 	countPattern?: string[];
 	history?: SerializedHistoryItem[];
 	historyStep?: number;

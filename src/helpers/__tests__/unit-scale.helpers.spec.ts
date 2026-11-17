@@ -4,7 +4,6 @@ import {
 	computeUnitScale,
 	getCanvasPixelsPerCssPixel,
 	getUnitCssSize,
-	resolveProjectUnitScale,
 } from '@/helpers/unit-scale.helpers';
 
 describe('unit-scale.helpers', () => {
@@ -22,30 +21,6 @@ describe('unit-scale.helpers', () => {
 			expect(computeUnitScale(0, 100)).toBe(1);
 			expect(computeUnitScale(-5, 100)).toBe(1);
 			expect(computeUnitScale(Number.NaN, 100)).toBe(1);
-		});
-	});
-
-	describe('resolveProjectUnitScale', () => {
-		it('prefers the stored unitScale', () => {
-			expect(resolveProjectUnitScale({ unitScale: 2.5, width: 1000, height: 1400, cssW: 500 })).toBe(
-				2.5,
-			);
-		});
-
-		it('restores legacy scale from width and cssW when unitScale is missing', () => {
-			expect(resolveProjectUnitScale({ width: 1240, height: 1754, cssW: 340 })).toBeCloseTo(
-				1240 / 340,
-			);
-		});
-
-		it('ignores invalid stored unitScale', () => {
-			expect(resolveProjectUnitScale({ unitScale: 0, width: 1000, height: 1400, cssW: 500 })).toBe(2);
-		});
-
-		it('falls back to canvas based scale when css width is unusable', () => {
-			expect(resolveProjectUnitScale({ width: 720, height: 1000, cssW: 0 })).toBe(
-				computeUnitScale(720, 1000),
-			);
 		});
 	});
 

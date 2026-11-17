@@ -48,7 +48,6 @@ import {
 	computeUnitScale,
 	getCanvasPixelsPerCssPixel,
 	getUnitCssSize,
-	resolveProjectUnitScale,
 } from '@/helpers/unit-scale.helpers';
 import {
 	calculateStampBox,
@@ -3015,13 +3014,7 @@ export function CanvasStage({
 			}
 
 			//! CSS-розмір підлаштовуємо під екран, а одиницю штампів беремо з проєкту — розмітка не «їде»
-			initCanvas(
-				project.width,
-				project.height,
-				targetCssW,
-				targetCssH,
-				resolveProjectUnitScale(project),
-			);
+			initCanvas(project.width, project.height, targetCssW, targetCssH, project.unitScale);
 			const canvas = canvasRef.current;
 			const base = baseCanvasRef.current;
 			const bg = bgCanvasRef.current;
