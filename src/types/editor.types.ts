@@ -125,12 +125,13 @@ export interface StrokeItem {
 	seq: number;
 }
 
+/** Sheet content in z-order: a run of pencil strokes (one raster cache layer) or a single stamp */
 export type CanvasLayerItem =
 	| {
 			type: 'stroke';
 			id: string;
-			// PNG snapshot of the layer, encoded asynchronously (null = encoding failed)
-			pixels: Promise<Blob | null>;
+			// Never mutated in place: a new array is created on every change so history can share it
+			strokes: readonly StrokeItem[];
 	  }
 	| {
 			type: 'stamp';
@@ -139,8 +140,9 @@ export type CanvasLayerItem =
 	  };
 
 export interface HistoryItem {
-	stamps: StampItem[];
 	rulers: RulerItem[];
+	// Erasers act on all stroke layers, so they are stored once for the whole sheet
+	erasers: readonly StrokeItem[];
 	layers: CanvasLayerItem[];
 }
 

@@ -17,6 +17,7 @@ import {
 import { Clock, Trash2 } from 'lucide-react';
 import { ProjectItem } from '@/types/storage.types';
 import { formatDate, formatElementsCount } from '@/helpers/format.helpers';
+import { getProjectStampCount } from '@/helpers/project.helpers';
 import classes from './projects-history-modal.module.css';
 
 interface ProjectsHistoryModalProps {
@@ -99,7 +100,7 @@ export function ProjectsHistoryModal({
 												</Text>
 												<Text size="xs" c="dimmed">
 													{formatDate(item.updatedAt)} •{' '}
-													{formatElementsCount(item.stamps.length)}
+													{formatElementsCount(getProjectStampCount(item))}
 												</Text>
 											</Stack>
 										</Group>

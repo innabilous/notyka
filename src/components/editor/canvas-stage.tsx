@@ -30,16 +30,13 @@ import {
 	StampCategory,
 	StampDrawingPath,
 	StampItem,
+	StrokeItem,
+	StrokeKind,
 	ToolMode,
 } from '@/types/editor.types';
 import { ProjectItem } from '@/types/storage.types';
-import {
-	CanvasPixels,
-	createCanvasFromPng,
-	encodeCanvasToPng,
-} from '@/services/canvas-snapshot.service';
-import { DirtySnapshotCache } from '@/services/dirty-snapshot-cache.service';
 import { HistoryStack } from '@/services/history-stack.service';
+import { replayStrokes } from '@/services/stroke-renderer.service';
 import {
 	clampArrowHead,
 	isPointInCornerResizeHandle,
@@ -51,6 +48,7 @@ import {
 	isStampAttachedToRuler,
 } from '@/helpers/ruler.helpers';
 import { getStampCategory } from '@/helpers/stamp.helpers';
+import { getNextStrokeSeq, roundPoints, lerpPoint, midPoint } from '@/helpers/stroke.helpers';
 import {
 	computeUnitScale,
 	getCanvasPixelsPerCssPixel,
@@ -78,6 +76,55 @@ import {
 	isStampInSelection,
 } from '@/services/canvas-renderer.service';
 import classes from './canvas-stage.module.css';
+
+// What a stroke layer canvas currently shows; lets history restore skip an identical replay
+interface RenderedStrokes {
+	strokes: readonly StrokeItem[];
+	erasers: readonly StrokeItem[];
+}
+
+// The canvas is only a raster cache: `strokes` (plus the sheet erasers) is the source of truth
+interface StrokeLayer {
+	type: 'stroke';
+	id: string;
+	canvas: HTMLCanvasElement;
+	strokes: readonly StrokeItem[];
+	rendered: RenderedStrokes;
+}
+
+interface StampLayer {
+	type: 'stamp';
+	id: string;
+	stamp: StampItem;
+}
+
+type EditorLayer = StrokeLayer | StampLayer;
+
+// A stroke that is being drawn right now; becomes a StrokeItem on pointer up
+interface StrokeDraft {
+	id: string;
+	kind: StrokeKind;
+	color: string;
+	width: number;
+	seq: number;
+	points: number[];
+}
+
+function createStrokeLayer(
+	id: string,
+	canvas: HTMLCanvasElement,
+	strokes: readonly StrokeItem[] = [],
+	erasers: readonly StrokeItem[] = [],
+): StrokeLayer {
+	return { type: 'stroke', id, canvas, strokes, rendered: { strokes, erasers } };
+}
+
+function createLayerCanvas(width: number, height: number): HTMLCanvasElement {
+	const canvas = document.createElement('canvas');
+	canvas.width = width;
+	canvas.height = height;
+	return canvas;
+}
 
 interface CanvasStageProps {
 	currentMode: ToolMode;
@@ -196,12 +243,11 @@ export function CanvasStage({
 	// Offscreen canvas layers
 	const baseCanvasRef = useRef<HTMLCanvasElement | null>(null);
 	const bgCanvasRef = useRef<HTMLCanvasElement | null>(null);
-	const layersRef = useRef<
-		Array<
-			| { type: 'stroke'; id: string; canvas: HTMLCanvasElement }
-			| { type: 'stamp'; id: string; stamp: StampItem }
-		>
-	>([]);
+	const layersRef = useRef<EditorLayer[]>([]);
+	// Erasers act on every stroke layer, so they live at the sheet level (immutable array)
+	const erasersRef = useRef<readonly StrokeItem[]>([]);
+	const strokeSeqRef = useRef<number>(0);
+	const strokeDraftRef = useRef<StrokeDraft | null>(null);
 	const activeStrokeCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
 	// Editor state refs
@@ -318,13 +364,9 @@ export function CanvasStage({
 
 	//! Стан undo/redo винесено в HistoryStack (раніше два ref + ручна арифметика індексів)
 	const [history] = useState(() => new HistoryStack<HistoryItem>(MAX_HISTORY));
-	// PNG snapshot per stroke layer, re-encoded only after the layer was drawn on
-	const [snapshotCache] = useState(
-		() => new DirtySnapshotCache<HTMLCanvasElement, CanvasPixels>(),
-	);
-	// Incremented on every restore, so a slower older restore can never overwrite a newer one
-	const restoreTokenRef = useRef<number>(0);
-	const isRestoringRef = useRef<boolean>(false);
+
+	// PNG of the background photo, encoded once because the background never changes after loading
+	const bgDataUrlRef = useRef<string | null>(null);
 
 	// Export cache
 	const exportBlobRef = useRef<Blob | null>(null);
@@ -559,30 +601,54 @@ export function CanvasStage({
 		const baseCanvas = baseCanvasRef.current;
 		if (!baseCanvas) return;
 
-		//! Було: getImageData + синхронний toDataURL для КОЖНОГО шару на кожен крок (≈9 МБ на крок).
-		//! Тепер: асинхронний PNG лише для шарів, у які малювали після попереднього знімка
+		//! Штрихи — незмінні дані, тож знімок лише посилається на масив штрихів шару (без копіювання
+		//! пікселів): крок історії коштує кілька десятків байтів замість мегабайтів
 		const layerSnapshots: CanvasLayerItem[] = layersRef.current.map((layer) =>
 			layer.type === 'stroke'
-				? {
-						type: 'stroke',
-						id: layer.id,
-						pixels: snapshotCache.resolve(layer.canvas, encodeCanvasToPng),
-					}
-				: {
-						type: 'stamp',
-						id: layer.id,
-						stamp: JSON.parse(JSON.stringify(layer.stamp)),
-					},
+				? { type: 'stroke', id: layer.id, strokes: layer.strokes }
+				: { type: 'stamp', id: layer.id, stamp: JSON.parse(JSON.stringify(layer.stamp)) },
 		);
 
 		history.push({
-			stamps: JSON.parse(JSON.stringify(stampsListRef.current)),
 			rulers: JSON.parse(JSON.stringify(rulersListRef.current)),
+			erasers: erasersRef.current,
 			layers: layerSnapshots,
 		});
 		updateUndoRedo();
 		onContentChange?.();
-	}, [history, onContentChange, snapshotCache, updateUndoRedo]);
+	}, [history, onContentChange, updateUndoRedo]);
+
+	// Turns the stroke that was just drawn into data. The canvas already shows it (drawn live),
+	// so the layer's `rendered` marker is moved forward and a later restore can skip the replay
+	const commitStrokeDraft = useCallback(() => {
+		const draft = strokeDraftRef.current;
+		strokeDraftRef.current = null;
+		if (!draft) return;
+
+		const stroke: StrokeItem = { ...draft, points: roundPoints(draft.points) };
+
+		if (stroke.kind === 'eraser') {
+			const strokeLayers = layersRef.current.filter((l): l is StrokeLayer => l.type === 'stroke');
+			// Nothing was drawn yet, so this eraser cannot change any pixel and is not worth keeping
+			if (strokeLayers.every((l) => l.strokes.length === 0)) return;
+
+			const erasers = [...erasersRef.current, stroke];
+			erasersRef.current = erasers;
+			// The eraser was already applied to every layer canvas while drawing
+			strokeLayers.forEach((l) => {
+				l.rendered = { strokes: l.strokes, erasers };
+			});
+			return;
+		}
+
+		const layer = layersRef.current.find(
+			(l): l is StrokeLayer => l.type === 'stroke' && l.canvas === activeStrokeCanvasRef.current,
+		);
+		if (!layer) return;
+		const strokes = [...layer.strokes, stroke];
+		layer.strokes = strokes;
+		layer.rendered = { strokes, erasers: erasersRef.current };
+	}, []);
 
 	const finalizeDrawingStamp = useCallback(() => {
 		if (drawDebounceTimerRef.current) {
@@ -826,10 +892,13 @@ export function CanvasStage({
 			//! Було w / cssW: розмір штампів залежав від екрана. Тепер одиницю задає полотно/проєкт
 			uRef.current = unitScale;
 
-			layersRef.current = [{ type: 'stroke', id: 'base', canvas: base }];
+			// Resizing a canvas clears it, so the sheet starts with an empty base stroke layer
+			layersRef.current = [createStrokeLayer('base', base)];
+			erasersRef.current = [];
+			strokeSeqRef.current = 0;
+			strokeDraftRef.current = null;
+			bgDataUrlRef.current = null;
 			activeStrokeCanvasRef.current = base;
-			// Resizing a canvas clears it, so any cached snapshot of the base layer is outdated
-			snapshotCache.markDirty(base);
 
 			const bctx = base.getContext('2d');
 			if (bctx) {
@@ -843,7 +912,7 @@ export function CanvasStage({
 			}
 			reportScale();
 		},
-		[reportScale, snapshotCache],
+		[reportScale],
 	);
 
 	const createBlank = useCallback(() => {
@@ -961,7 +1030,8 @@ export function CanvasStage({
 
 					const base = baseCanvasRef.current;
 					if (base) {
-						layersRef.current = [{ type: 'stroke', id: 'base', canvas: base }];
+						layersRef.current = [createStrokeLayer('base', base)];
+						erasersRef.current = [];
 						activeStrokeCanvasRef.current = base;
 					}
 					stampsListRef.current = [];
@@ -1015,11 +1085,12 @@ export function CanvasStage({
 		if (base) {
 			const bctx = base.getContext('2d');
 			if (bctx) bctx.clearRect(0, 0, base.width, base.height);
-			layersRef.current = [{ type: 'stroke', id: 'base', canvas: base }];
+			layersRef.current = [createStrokeLayer('base', base)];
+			erasersRef.current = [];
+			strokeDraftRef.current = null;
 			activeStrokeCanvasRef.current = base;
-			snapshotCache.markDirty(base);
 		}
-	}, [onRulersCountChange, onSelectedCountChange, snapshotCache]);
+	}, [onRulersCountChange, onSelectedCountChange]);
 
 	//! Було: на білому аркуші історія обнулялась і полотно ховалось (без undo), а з фото — ні.
 	//! Тепер завжди лишаємо аркуш і додаємо крок історії, тож Ctrl+Z/Undo повертає вміст
@@ -1043,38 +1114,21 @@ export function CanvasStage({
 	}, [history, render, resetTransform, updateUndoRedo, wipeSheetContent]);
 
 	/**
-	 * Restores a history entry. Stroke layers are decoded from PNG snapshots asynchronously,
-	 * and the state is applied only after all of them are ready, so a failed decode leaves
-	 * the canvas untouched. Returns false when the entry could not be restored.
+	 * Restores a history entry. A stroke layer canvas is only a cache of its strokes, so it is
+	 * reused as is when its strokes and the sheet erasers did not change, and replayed from the
+	 * stroke data otherwise (reusing the same canvas object to avoid allocating a new bitmap).
 	 */
 	const restoreHistory = useCallback(
-		async (item: HistoryItem): Promise<boolean> => {
+		(item: HistoryItem) => {
 			const base = baseCanvasRef.current;
-			if (!base) return false;
+			if (!base) return;
 
-			const token = ++restoreTokenRef.current;
-			isRestoringRef.current = true;
+			const previousStrokeLayers = new Map<string, StrokeLayer>();
+			layersRef.current.forEach((layer) => {
+				if (layer.type === 'stroke') previousStrokeLayers.set(layer.id, layer);
+			});
 
-			const strokeCanvases = new Map<string, HTMLCanvasElement>();
-			try {
-				await Promise.all(
-					item.layers.map(async (l) => {
-						if (l.type !== 'stroke') return;
-						const blob = await l.pixels;
-						if (!blob) throw new Error('Stroke snapshot is not available');
-						strokeCanvases.set(l.id, await createCanvasFromPng(blob, base.width, base.height));
-					}),
-				);
-			} catch (error) {
-				console.warn('Failed to restore history snapshot:', error);
-				if (token === restoreTokenRef.current) isRestoringRef.current = false;
-				return false;
-			}
-
-			// A newer restore started while decoding: it will apply the latest state itself
-			if (token !== restoreTokenRef.current) return true;
-
-			const restoredLayers: typeof layersRef.current = [];
+			const restoredLayers: EditorLayer[] = [];
 			for (const l of item.layers) {
 				if (l.type === 'stamp') {
 					restoredLayers.push({
@@ -1084,22 +1138,30 @@ export function CanvasStage({
 					});
 					continue;
 				}
-				const canvas = strokeCanvases.get(l.id);
-				if (!canvas) continue;
-				// The canvas matches this snapshot, so the next history step can reuse it
-				snapshotCache.seed(canvas, l.pixels);
-				restoredLayers.push({ type: 'stroke', id: l.id, canvas });
+
+				const previous = previousStrokeLayers.get(l.id);
+				const canvas = previous?.canvas ?? createLayerCanvas(base.width, base.height);
+				const isUpToDate =
+					previous !== undefined &&
+					previous.rendered.strokes === l.strokes &&
+					previous.rendered.erasers === item.erasers;
+				if (!isUpToDate) {
+					const ctx = canvas.getContext('2d');
+					if (ctx) replayStrokes(ctx, canvas.width, canvas.height, l.strokes, item.erasers);
+				}
+				restoredLayers.push(createStrokeLayer(l.id, canvas, l.strokes, item.erasers));
 			}
 			layersRef.current = restoredLayers;
+			erasersRef.current = item.erasers;
+			strokeDraftRef.current = null;
 
-			const firstStroke = layersRef.current.find(
-				(l): l is { type: 'stroke'; id: string; canvas: HTMLCanvasElement } =>
-					l.type === 'stroke',
+			const firstStroke = restoredLayers.find(
+				(l): l is StrokeLayer => l.type === 'stroke',
 			);
 			if (firstStroke) {
 				baseCanvasRef.current = firstStroke.canvas;
 			}
-			const lastLayer = layersRef.current[layersRef.current.length - 1];
+			const lastLayer = restoredLayers[restoredLayers.length - 1];
 			activeStrokeCanvasRef.current =
 				lastLayer && lastLayer.type === 'stroke'
 					? lastLayer.canvas
@@ -1107,28 +1169,23 @@ export function CanvasStage({
 						? firstStroke.canvas
 						: base;
 
-			stampsListRef.current = layersRef.current
-				.filter(
-					(l): l is { type: 'stamp'; id: string; stamp: StampItem } =>
-						l.type === 'stamp',
-				)
+			stampsListRef.current = restoredLayers
+				.filter((l): l is StampLayer => l.type === 'stamp')
 				.map((l) => l.stamp);
 
 			rulersListRef.current = JSON.parse(JSON.stringify(item.rulers));
 			activeStampRef.current = null;
 			activeRulerIdRef.current = null;
 			activeOrigRef.current = '';
-			isRestoringRef.current = false;
 			render();
 			updateUndoRedo();
 			onContentChange?.();
 			onRulersCountChange?.(rulersListRef.current.length);
-			return true;
 		},
-		[onContentChange, onRulersCountChange, render, snapshotCache, updateUndoRedo],
+		[onContentChange, onRulersCountChange, render, updateUndoRedo],
 	);
 
-	const handleUndo = useCallback(async () => {
+	const handleUndo = useCallback(() => {
 		if (drawDebounceTimerRef.current) {
 			clearTimeout(drawDebounceTimerRef.current);
 			drawDebounceTimerRef.current = null;
@@ -1138,17 +1195,11 @@ export function CanvasStage({
 		activeOrigRef.current = '';
 		const item = history.undo();
 		if (!item) return;
-		if (await restoreHistory(item)) {
-			onNotify('Скасовано');
-		} else {
-			//! Не вдалося декодувати знімок: повертаємо курсор історії, щоб він збігався з полотном
-			history.redo();
-			updateUndoRedo();
-			onNotify('Не вдалося скасувати дію');
-		}
-	}, [history, onNotify, restoreHistory, updateUndoRedo]);
+		restoreHistory(item);
+		onNotify('Скасовано');
+	}, [history, onNotify, restoreHistory]);
 
-	const handleRedo = useCallback(async () => {
+	const handleRedo = useCallback(() => {
 		if (drawDebounceTimerRef.current) {
 			clearTimeout(drawDebounceTimerRef.current);
 			drawDebounceTimerRef.current = null;
@@ -1158,14 +1209,9 @@ export function CanvasStage({
 		activeOrigRef.current = '';
 		const item = history.redo();
 		if (!item) return;
-		if (await restoreHistory(item)) {
-			onNotify('Повернуто');
-		} else {
-			history.undo();
-			updateUndoRedo();
-			onNotify('Не вдалося повернути дію');
-		}
-	}, [history, onNotify, restoreHistory, updateUndoRedo]);
+		restoreHistory(item);
+		onNotify('Повернуто');
+	}, [history, onNotify, restoreHistory]);
 
 	const getCanvasCoords = useCallback((cx: number, cy: number): Point => {
 		const canvas = canvasRef.current;
@@ -1748,7 +1794,6 @@ export function CanvasStage({
 			if (!targetCanvas) return;
 			const bctx = targetCanvas.getContext('2d');
 			if (!bctx) return;
-			snapshotCache.markDirty(targetCanvas);
 
 			bctx.save();
 			bctx.lineCap = 'round';
@@ -1763,8 +1808,6 @@ export function CanvasStage({
 					if (layer.type === 'stroke') {
 						const lctx = layer.canvas.getContext('2d');
 						if (lctx) {
-							// The eraser changes every stroke layer, so all their snapshots become outdated
-							snapshotCache.markDirty(layer.canvas);
 							lctx.save();
 							lctx.lineCap = 'round';
 							lctx.lineJoin = 'round';
@@ -1814,7 +1857,7 @@ export function CanvasStage({
 			bctx.restore();
 			scheduleRender();
 		},
-		[currentMode, currentSize, mainColor, scheduleRender, snapshotCache],
+		[currentMode, currentSize, mainColor, scheduleRender],
 	);
 
 	const quadSegment = useCallback(
@@ -1823,7 +1866,6 @@ export function CanvasStage({
 			if (!targetCanvas) return;
 			const bctx = targetCanvas.getContext('2d');
 			if (!bctx) return;
-			snapshotCache.markDirty(targetCanvas);
 
 			bctx.save();
 			bctx.lineCap = 'round';
@@ -1837,7 +1879,7 @@ export function CanvasStage({
 			bctx.restore();
 			scheduleRender();
 		},
-		[currentSize, mainColor, scheduleRender, snapshotCache],
+		[currentSize, mainColor, scheduleRender],
 	);
 
 	const strokeSmooth = useCallback(
@@ -1845,16 +1887,12 @@ export function CanvasStage({
 			const prev = smoothPosRef.current;
 			if (!prev || !lastMidRef.current) return;
 
-			const newSmooth = {
-				x: prev.x + (c.x - prev.x) * SMOOTH,
-				y: prev.y + (c.y - prev.y) * SMOOTH,
-			};
+			//! Та сама формула, що в getStrokeShape: збережені точки відтворюють цей штрих без відмінностей
+			const newSmooth = lerpPoint(prev, c, SMOOTH);
 			smoothPosRef.current = newSmooth;
+			strokeDraftRef.current?.points.push(newSmooth.x, newSmooth.y);
 
-			const mid = {
-				x: (prev.x + newSmooth.x) / 2,
-				y: (prev.y + newSmooth.y) / 2,
-			};
+			const mid = midPoint(prev, newSmooth);
 			quadSegment(lastMidRef.current, prev, mid);
 			lastMidRef.current = mid;
 		},
@@ -2210,8 +2248,6 @@ export function CanvasStage({
 
 	const pointerDown = useCallback(
 		(pt: Point) => {
-			//! Поки декодується знімок undo/redo, нові дії ігноруємо, щоб вони не змішались зі старим станом
-			if (isRestoringRef.current) return;
 			if (currentMode === 'ruler') {
 				// Block ruler creation and editing when ruler visibility is disabled
 				if (!rulersVisible) {
@@ -2304,45 +2340,58 @@ export function CanvasStage({
 			isDrawingRef.current = true;
 			lastCoordsRef.current = pt;
 
-			// Ensure a stroke layer exists above any previously placed stamps
-			const lastLayer = layersRef.current[layersRef.current.length - 1];
-			let currentStrokeCanvas: HTMLCanvasElement;
-			if (lastLayer && lastLayer.type === 'stroke') {
-				currentStrokeCanvas = lastLayer.canvas;
-			} else {
-				const canvas = canvasRef.current;
-				const newCanvas = document.createElement('canvas');
-				if (canvas) {
-					newCanvas.width = canvas.width;
-					newCanvas.height = canvas.height;
+			// A pencil stroke needs a stroke layer above any previously placed stamps.
+			// The eraser works on all layers, so it never creates an (empty) one
+			if (currentMode === 'pencil') {
+				const lastLayer = layersRef.current[layersRef.current.length - 1];
+				if (lastLayer && lastLayer.type === 'stroke') {
+					activeStrokeCanvasRef.current = lastLayer.canvas;
+				} else {
+					const canvas = canvasRef.current;
+					const newCanvas = createLayerCanvas(canvas?.width ?? 0, canvas?.height ?? 0);
+					layersRef.current.push(
+						createStrokeLayer(
+							`stroke_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+							newCanvas,
+							[],
+							erasersRef.current,
+						),
+					);
+					activeStrokeCanvasRef.current = newCanvas;
 				}
-				currentStrokeCanvas = newCanvas;
-				layersRef.current.push({
-					type: 'stroke',
-					id: `stroke_${Date.now()}`,
-					canvas: newCanvas,
-				});
 			}
-			activeStrokeCanvasRef.current = currentStrokeCanvas;
 
 			const snapY = rulersSnap
 				? getClosestRulerY(pt.y, rulersListRef.current, 14 * uRef.current)
 				: null;
 			const finalPt = snapY !== null ? { x: pt.x, y: snapY } : pt;
 
-			if (currentMode === 'eraser') {
+			const isEraser = currentMode === 'eraser';
+			if (isEraser) {
 				cursorPosRef.current = finalPt;
-			}
-			if (currentMode === 'pencil') {
+			} else {
 				smoothPosRef.current = { ...finalPt };
 				lastMidRef.current = { ...finalPt };
 			}
+
+			// Start recording the stroke as data; the canvas keeps being drawn incrementally for speed
+			strokeDraftRef.current = {
+				id: `stroke_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+				kind: isEraser ? 'eraser' : 'pencil',
+				color: mainColor,
+				width: (isEraser ? currentSize * 1.5 : currentSize) * uRef.current,
+				seq: strokeSeqRef.current++,
+				points: [finalPt.x, finalPt.y],
+			};
+
 			drawPencilStroke(finalPt.x, finalPt.y, finalPt.x, finalPt.y);
 		},
 		[
 			commitActiveStamp,
 			currentMode,
+			currentSize,
 			drawPencilStroke,
+			mainColor,
 			onNotify,
 			placeStamp,
 			rulersAttachContent,
@@ -2500,6 +2549,7 @@ export function CanvasStage({
 						finalPt.x,
 						finalPt.y,
 					);
+					strokeDraftRef.current?.points.push(finalPt.x, finalPt.y);
 				}
 				lastCoordsRef.current = finalPt;
 			} else if (currentMode === 'stamp' || currentMode === 'select') {
@@ -2817,12 +2867,15 @@ export function CanvasStage({
 				lastMidRef.current
 			) {
 				quadSegment(lastMidRef.current, smoothPosRef.current, lastCoordsRef.current);
+				// The last raw pointer position closes the curve, as in `getStrokeShape`
+				strokeDraftRef.current?.points.push(lastCoordsRef.current.x, lastCoordsRef.current.y);
 			}
 			isDrawingRef.current = false;
 			lastCoordsRef.current = null;
 			smoothPosRef.current = null;
 			lastMidRef.current = null;
 			dragMovedRef.current = false;
+			commitStrokeDraft();
 			saveHistory();
 		} else if (dragMovedRef.current) {
 			dragMovedRef.current = false;
@@ -2839,6 +2892,7 @@ export function CanvasStage({
 		}
 	}, [
 		commitActiveStamp,
+		commitStrokeDraft,
 		currentMode,
 		currentSize,
 		finalizeDrawingStamp,
@@ -2916,9 +2970,15 @@ export function CanvasStage({
 			const bg = bgCanvasRef.current;
 			if (!canvas || !base || !bg || !hasCanvas) return null;
 
-			const currentStamps = [...stampsListRef.current];
-			if (activeStampRef.current) {
-				currentStamps.push({ ...activeStampRef.current });
+			//! Шари зберігаємо в порядку z-order: штрихи як дані, штампи як обʼєкти (без растра штрихів)
+			const layers: CanvasLayerItem[] = layersRef.current.map((layer) =>
+				layer.type === 'stroke'
+					? { type: 'stroke', id: layer.id, strokes: layer.strokes }
+					: { type: 'stamp', id: layer.id, stamp: JSON.parse(JSON.stringify(layer.stamp)) },
+			);
+			const activeStamp = activeStampRef.current;
+			if (activeStamp && !layersRef.current.some((l) => l.type === 'stamp' && l.id === activeStamp.id)) {
+				layers.push({ type: 'stamp', id: activeStamp.id, stamp: JSON.parse(JSON.stringify(activeStamp)) });
 			}
 
 			let thumbnail = '';
@@ -2936,19 +2996,11 @@ export function CanvasStage({
 				}
 			}
 
-			const compBase = document.createElement('canvas');
-			compBase.width = canvas.width;
-			compBase.height = canvas.height;
-			const bctx = compBase.getContext('2d');
-			if (bctx) {
-				layersRef.current.forEach((layer) => {
-					if (layer.type === 'stroke') {
-						bctx.drawImage(layer.canvas, 0, 0);
-					}
-				});
+			//! Фон не змінюється після завантаження, тож кодуємо його один раз, а не на кожне автозбереження
+			if (currentImageRef.current && !bgDataUrlRef.current) {
+				bgDataUrlRef.current = bg.toDataURL('image/png');
 			}
-			const baseDataUrl = compBase.toDataURL('image/png');
-			const bgDataUrl = currentImageRef.current ? bg.toDataURL('image/png') : null;
+			const bgDataUrl = currentImageRef.current ? bgDataUrlRef.current : null;
 
 			const project: ProjectItem = {
 				id:
@@ -2962,8 +3014,8 @@ export function CanvasStage({
 				thumbnail,
 				hasImage: !!currentImageRef.current,
 				bgDataUrl,
-				baseDataUrl,
-				stamps: currentStamps,
+				layers,
+				erasers: [...erasersRef.current],
 				rulers: JSON.parse(JSON.stringify(rulersListRef.current)),
 				width: canvas.width,
 				height: canvas.height,
@@ -3005,11 +3057,9 @@ export function CanvasStage({
 			const bg = bgCanvasRef.current;
 			if (!canvas || !base || !bg) return;
 
-			const bctx = base.getContext('2d');
 			const bgctx = bg.getContext('2d');
-			if (!bctx || !bgctx) return;
+			if (!bgctx) return;
 
-			bctx.clearRect(0, 0, base.width, base.height);
 			bgctx.clearRect(0, 0, bg.width, bg.height);
 
 			const loadDataUrlImage = (src: string): Promise<HTMLImageElement | null> =>
@@ -3025,28 +3075,42 @@ export function CanvasStage({
 				if (bgImg) {
 					currentImageRef.current = bgImg;
 					bgctx.drawImage(bgImg, 0, 0);
+					// Already encoded: no need to encode the background again on the next autosave
+					bgDataUrlRef.current = project.bgDataUrl;
 				}
 			} else {
 				currentImageRef.current = null;
 			}
 
-			if (project.baseDataUrl) {
-				const baseImg = await loadDataUrlImage(project.baseDataUrl);
-				if (baseImg) {
-					bctx.drawImage(baseImg, 0, 0);
-				}
+			//! Растр штрихів відновлюємо з даних: кожен шар перемальовується один раз при відкритті
+			const restoredLayers: EditorLayer[] = [];
+			if (!project.layers.some((l) => l.type === 'stroke' && l.id === 'base')) {
+				restoredLayers.push(createStrokeLayer('base', base, [], project.erasers));
 			}
-
-			layersRef.current = [{ type: 'stroke', id: 'base', canvas: base }];
-			(project.stamps || []).forEach((st) => {
-				layersRef.current.push({
-					type: 'stamp',
-					id: st.id,
-					stamp: JSON.parse(JSON.stringify(st)),
-				});
-			});
-			stampsListRef.current = layersRef.current
-				.filter((l): l is { type: 'stamp'; id: string; stamp: StampItem } => l.type === 'stamp')
+			for (const l of project.layers) {
+				if (l.type === 'stamp') {
+					restoredLayers.push({
+						type: 'stamp',
+						id: l.id,
+						stamp: JSON.parse(JSON.stringify(l.stamp)),
+					});
+					continue;
+				}
+				const layerCanvas = l.id === 'base' ? base : createLayerCanvas(base.width, base.height);
+				const layerCtx = layerCanvas.getContext('2d');
+				if (layerCtx) {
+					replayStrokes(layerCtx, layerCanvas.width, layerCanvas.height, l.strokes, project.erasers);
+				}
+				restoredLayers.push(createStrokeLayer(l.id, layerCanvas, l.strokes, project.erasers));
+			}
+			layersRef.current = restoredLayers;
+			erasersRef.current = project.erasers;
+			strokeSeqRef.current = getNextStrokeSeq(
+				project.erasers,
+				...restoredLayers.flatMap((l) => (l.type === 'stroke' ? [l.strokes] : [])),
+			);
+			stampsListRef.current = restoredLayers
+				.filter((l): l is StampLayer => l.type === 'stamp')
 				.map((l) => l.stamp);
 
 			activeStrokeCanvasRef.current = base;
@@ -3060,22 +3124,11 @@ export function CanvasStage({
 			render();
 			onRulersCountChange?.(rulersListRef.current.length);
 
-			// The saved strokes were drawn into the base layer above, so its snapshot must be re-encoded
-			snapshotCache.markDirty(base);
 			//! Історію undo більше не зберігаємо в проєкті: після відкриття початковий стан = збережений
 			history.clear();
 			saveHistory();
 		},
-		[
-			history,
-			initCanvas,
-			onInitBlank,
-			onRulersCountChange,
-			render,
-			resetTransform,
-			saveHistory,
-			snapshotCache,
-		],
+		[history, initCanvas, onInitBlank, onRulersCountChange, render, resetTransform, saveHistory],
 	);
 
 	const distributeRulers = useCallback(

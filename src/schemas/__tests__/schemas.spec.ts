@@ -60,8 +60,8 @@ describe('Zod schemas boundary validation', () => {
 		thumbnail: 'data:image/png;base64,aaa',
 		hasImage: false,
 		bgDataUrl: null,
-		baseDataUrl: null,
-		stamps: [],
+		layers: [{ type: 'stroke', id: 'base', strokes: [] }],
+		erasers: [],
 		rulers: [],
 		width: 1240,
 		height: 1754,
@@ -134,6 +134,77 @@ describe('Zod schemas negative cases', () => {
 		expect(StampItemSchema.safeParse({ ...drawing, paths: [{ points: [{ x: 0 }] }] }).success).toBe(
 			false,
 		);
+	});
+
+	describe('strokes in projects', () => {
+		const validStroke = {
+			id: 'stroke_1',
+			kind: 'pencil',
+			color: '#ef4444',
+			width: 4,
+			points: [0, 0, 5, 5],
+			seq: 0,
+		};
+
+		const projectWith = (layers: unknown[], erasers: unknown[] = []) => ({
+			id: 'p',
+			title: 'T',
+			updatedAt: 1,
+			thumbnail: '',
+			hasImage: false,
+			bgDataUrl: null,
+			layers,
+			erasers,
+			rulers: [],
+			width: 1240,
+			height: 1754,
+			cssW: 340,
+			cssH: 480,
+			unitScale: 3.4,
+		});
+
+		it('accepts stroke and stamp layers with erasers', () => {
+			const project = projectWith(
+				[
+					{ type: 'stroke', id: 'base', strokes: [validStroke] },
+					{ type: 'stamp', id: 'st1', stamp: validStamp },
+				],
+				[{ ...validStroke, id: 'e1', kind: 'eraser', seq: 1 }],
+			);
+			expect(ProjectItemSchema.safeParse(project).success).toBe(true);
+		});
+
+		it('rejects strokes with an odd number of coordinates', () => {
+			const broken = { ...validStroke, points: [0, 0, 5] };
+			expect(
+				ProjectItemSchema.safeParse(projectWith([{ type: 'stroke', id: 'base', strokes: [broken] }]))
+					.success,
+			).toBe(false);
+		});
+
+		it('rejects non-finite coordinates, bad widths, unknown kinds and negative sequence', () => {
+			const parse = (overrides: Record<string, unknown>) =>
+				ProjectItemSchema.safeParse(
+					projectWith([{ type: 'stroke', id: 'base', strokes: [{ ...validStroke, ...overrides }] }]),
+				).success;
+
+			expect(parse({ points: [0, Number.POSITIVE_INFINITY] })).toBe(false);
+			expect(parse({ points: [0, Number.NaN] })).toBe(false);
+			expect(parse({ width: 0 })).toBe(false);
+			expect(parse({ kind: 'marker' })).toBe(false);
+			expect(parse({ seq: -1 })).toBe(false);
+			expect(parse({ seq: 1.5 })).toBe(false);
+			expect(parse({})).toBe(true);
+		});
+
+		it('rejects layers of unknown type and projects without erasers', () => {
+			expect(ProjectItemSchema.safeParse(projectWith([{ type: 'image', id: 'x' }])).success).toBe(
+				false,
+			);
+			const withoutErasers: Record<string, unknown> = { ...projectWith([]) };
+			delete withoutErasers.erasers;
+			expect(ProjectItemSchema.safeParse(withoutErasers).success).toBe(false);
+		});
 	});
 
 	it('rejects editor settings with an unknown tool or missing tool size', () => {

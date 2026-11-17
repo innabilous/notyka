@@ -46,6 +46,33 @@ export const StampItemSchema = z.object({
 	rotation: z.number().optional(),
 });
 
+export const StrokeKindSchema = z.enum(['pencil', 'eraser']);
+
+export const StrokeItemSchema = z.object({
+	id: z.string(),
+	kind: StrokeKindSchema,
+	color: z.string(),
+	width: z.number().positive(),
+	// Flat x, y pairs: an odd length or a non-finite value means a corrupted stroke
+	points: z
+		.array(z.number().refine(Number.isFinite, 'Coordinates must be finite'))
+		.refine((points) => points.length % 2 === 0, 'Points must come in x, y pairs'),
+	seq: z.number().int().nonnegative(),
+});
+
+export const ProjectLayerSchema = z.discriminatedUnion('type', [
+	z.object({
+		type: z.literal('stroke'),
+		id: z.string(),
+		strokes: z.array(StrokeItemSchema),
+	}),
+	z.object({
+		type: z.literal('stamp'),
+		id: z.string(),
+		stamp: StampItemSchema,
+	}),
+]);
+
 export const ProjectItemSchema = z.object({
 	id: z.string(),
 	title: z.string(),
@@ -53,8 +80,8 @@ export const ProjectItemSchema = z.object({
 	thumbnail: z.string(),
 	hasImage: z.boolean(),
 	bgDataUrl: z.string().nullable(),
-	baseDataUrl: z.string().nullable(),
-	stamps: z.array(StampItemSchema),
+	layers: z.array(ProjectLayerSchema),
+	erasers: z.array(StrokeItemSchema),
 	rulers: z.array(RulerItemSchema),
 	width: z.number(),
 	height: z.number(),

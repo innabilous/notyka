@@ -1,10 +1,11 @@
 import {
 	AutoCountItem,
+	CanvasLayerItem,
 	RulerItem,
 	SelectionMode,
 	SelectionShape,
 	StampCategory,
-	StampItem,
+	StrokeItem,
 	ToolMode,
 } from './editor.types';
 
@@ -54,8 +55,9 @@ export interface ProjectItem {
 	thumbnail: string;
 	hasImage: boolean;
 	bgDataUrl: string | null;
-	baseDataUrl: string | null;
-	stamps: StampItem[];
+	// Strokes and stamps in z-order; strokes are stored as data, not as pixels
+	layers: CanvasLayerItem[];
+	erasers: StrokeItem[];
 	rulers: RulerItem[];
 	width: number;
 	height: number;
