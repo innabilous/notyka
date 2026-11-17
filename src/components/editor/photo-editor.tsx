@@ -23,11 +23,6 @@ import {
 	ACCIDENTALS,
 	CHORD_ROOTS,
 	COUNT_ITEMS,
-	COUNT_PATTERN_STEP,
-	DEFAULT_AUTO_COUNT_SEQUENCE,
-	DEFAULT_COUNT_PATTERN,
-	MAX_COUNT_PATTERN_LENGTH,
-	MIN_COUNT_PATTERN_LENGTH,
 	NOTES,
 } from '@/constants/stamps.constants';
 import {
@@ -35,7 +30,6 @@ import {
 	DEFAULT_VISIBLE_TOOLS,
 } from '@/constants/editor.constants';
 import {
-	AutoCountItem,
 	STAMP_CATEGORY_IDS,
 	SelectFilterCategory,
 	SelectionMode,
@@ -55,7 +49,6 @@ import {
 	parseChordText,
 	toggleChordPart,
 } from '@/helpers/chord.helpers';
-import { findNextAutoCountStep } from '@/helpers/auto-count.helpers';
 import { isKeyboardOwnedByTarget, resolveHotkey, stepToolSize } from '@/helpers/hotkeys.helpers';
 import { getRememberedStampSize } from '@/helpers/stamp-size.helpers';
 import { pickFallbackItem, toggleVisibility } from '@/helpers/visibility.helpers';
@@ -70,6 +63,7 @@ import {
 	saveSettings,
 } from '@/services/storage.service';
 import { toSavedRulerSettings } from '@/helpers/ruler-settings.helpers';
+import { useAutoCount } from '@/hooks/use-auto-count';
 import { useProjectPersistence } from '@/hooks/use-project-persistence';
 import { useRulerSettings } from '@/hooks/use-ruler-settings';
 import { useToast } from '@/hooks/use-toast';
@@ -147,17 +141,27 @@ export function PhotoEditor() {
 	const [stampCategory, setStampCategory] = useState<StampCategory>('notes');
 	const [customStamps, setCustomStamps] = useState<string[]>([]);
 	const [selectedCount, setSelectedCount] = useState<string>('1');
-	const [isAutoCountMode, setIsAutoCountMode] = useState<boolean>(false);
-	const [countPattern, setCountPattern] =
-		useState<readonly string[]>(DEFAULT_COUNT_PATTERN);
-	const countPatternRef = useRef<readonly string[]>(countPattern);
-	useEffect(() => {
-		countPatternRef.current = countPattern;
-	}, [countPattern]);
-	const [selectedStepIndex, setSelectedStepIndex] = useState<number>(0);
-	const [autoCountSequence, setAutoCountSequence] =
-		useState<AutoCountItem[]>(DEFAULT_AUTO_COUNT_SEQUENCE);
-	const [autoCountIndex, setAutoCountIndex] = useState<number>(0);
+	//! Авторахунок: патерн, два курсори й режим — один хук, переходи між станами — чисті функції
+	const {
+		isAutoCountMode,
+		setIsAutoCountMode,
+		pattern: countPattern,
+		index: autoCountIndex,
+		selectedStep: selectedStepIndex,
+		patternRef: countPatternRef,
+		selectStepAt: selectAutoCountStep,
+		assignToken: assignAutoCountToken,
+		clearStep: clearAutoCountStep,
+		resetToDefault: resetCountPattern,
+		addPatternSteps,
+		removePatternSteps,
+		advance: advanceAutoCount,
+		start: startAutoCount,
+		resolveStep: resolveAutoCountStep,
+		syncToStamp: syncAutoCountToStamp,
+		restorePattern: restoreCountPattern,
+		resetAll: resetAutoCount,
+	} = useAutoCount();
 	const [selectedCustom, setSelectedCustom] = useState<string>('');
 	const [customText, setCustomText] = useState<string>('Текст');
 	const [customStampModalOpen, setCustomStampModalOpen] = useState<boolean>(false);
@@ -312,28 +316,14 @@ export function PhotoEditor() {
 			setDrawDuplicateMode(savedSettings.drawDuplicateMode);
 			if (savedSettings.isAutoCountMode !== undefined)
 				setIsAutoCountMode(savedSettings.isAutoCountMode);
-			if (savedSettings.countPattern && Array.isArray(savedSettings.countPattern)) {
-				const pattern = [...savedSettings.countPattern];
-				while (pattern.length < MIN_COUNT_PATTERN_LENGTH) pattern.push('');
-				setCountPattern(pattern.slice(0, MAX_COUNT_PATTERN_LENGTH));
-			} else if (savedSettings.autoCountSequence && Array.isArray(savedSettings.autoCountSequence)) {
-				const pattern = savedSettings.autoCountSequence.map((it) => it.text);
-				while (pattern.length < MIN_COUNT_PATTERN_LENGTH) pattern.push('');
-				setCountPattern(pattern.slice(0, MAX_COUNT_PATTERN_LENGTH));
-			}
+			if (savedSettings.countPattern) restoreCountPattern(savedSettings.countPattern);
 		}
 
 		loadCurrentSession()
 			.then((session) => {
 				if (session && stageRef.current) {
 					stageRef.current.loadProject(session);
-					if (
-						session.countPattern &&
-						Array.isArray(session.countPattern) &&
-						session.countPattern.length >= MIN_COUNT_PATTERN_LENGTH
-					) {
-						setCountPattern(session.countPattern.slice(0, MAX_COUNT_PATTERN_LENGTH));
-					}
+					if (session.countPattern) restoreCountPattern(session.countPattern);
 					setHasCanvas(true);
 				}
 			})
@@ -349,7 +339,7 @@ export function PhotoEditor() {
 			});
 
 		isMountedRef.current = true;
-	}, [restoreRulerSettings, showToast]);
+	}, [restoreCountPattern, restoreRulerSettings, setIsAutoCountMode, showToast]);
 
 	// Persist settings changes to localStorage
 	useEffect(() => {
@@ -390,13 +380,11 @@ export function PhotoEditor() {
 			drawDuplicateMode,
 			isAutoCountMode,
 			countPattern: [...countPattern],
-			autoCountSequence,
 		});
 	}, [
 		activeStampText,
 		rulerSettings.values,
 		areaSelectEnabled,
-		autoCountSequence,
 		categoryColors,
 		countPattern,
 		currentMode,
@@ -690,8 +678,7 @@ export function PhotoEditor() {
 		[applyChordChange, selectedChordBassAccidental],
 	);
 
-	//! Побічні ефекти (тост, вибір кроку) більше не викликаються всередині функції-апдейтера setState:
-	//! апдейтер має бути чистим, інакше у StrictMode ефекти подвоюються
+	//! Побічні ефекти (тост, вибір кроку) не викликаються всередині функції-апдейтера setState
 	const handleToggleAutoCount = useCallback(() => {
 		const next = !isAutoCountMode;
 		setIsAutoCountMode(next);
@@ -703,103 +690,55 @@ export function PhotoEditor() {
 			return;
 		}
 
-		const found = findNextAutoCountStep(countPattern, autoCountIndex);
-		if (found === -1) {
+		const started = startAutoCount();
+		if (!started || started.text === null) {
 			showToast('Авторахунок увімкнено (патерн порожній)');
 			return;
 		}
-		setAutoCountIndex(found);
-		setSelectedStepIndex(found);
-		setActiveStampText(countPattern[found]);
-		showToast(`Авторахунок: крок ${found + 1} «${countPattern[found]}»`);
-	}, [autoCountIndex, countPattern, isAutoCountMode, selectedCount, showToast]);
+		setActiveStampText(started.text);
+		showToast(`Авторахунок: крок ${started.state.index + 1} «${started.text}»`);
+	}, [isAutoCountMode, selectedCount, setIsAutoCountMode, showToast, startAutoCount]);
 
 	const handleSelectStep = useCallback(
 		(index: number) => {
-			setSelectedStepIndex(index);
-			setAutoCountIndex(index);
-			if (countPattern[index] && countPattern[index].trim()) {
-				setActiveStampText(countPattern[index]);
-			}
+			const text = selectAutoCountStep(index);
+			if (text !== null) setActiveStampText(text);
 		},
-		[countPattern],
+		[selectAutoCountStep],
 	);
 
 	const handleAssignTokenToStep = useCallback(
 		(token: string) => {
-			setCountPattern((prev) => {
-				const next = [...prev];
-				next[selectedStepIndex] = token;
-				return next;
-			});
-			if (selectedStepIndex === autoCountIndex) {
-				setActiveStampText(token);
-			}
-			const nextIdx = (selectedStepIndex + 1) % countPattern.length;
-			setSelectedStepIndex(nextIdx);
-			setAutoCountIndex(nextIdx);
+			const text = assignAutoCountToken(token);
+			if (text !== null) setActiveStampText(text);
 		},
-		[autoCountIndex, countPattern.length, selectedStepIndex],
+		[assignAutoCountToken],
 	);
 
 	const handleClearCurrentStep = useCallback(() => {
-		setCountPattern((prev) => {
-			const next = [...prev];
-			next[selectedStepIndex] = '';
-			return next;
-		});
-		const nextIdx = (selectedStepIndex + 1) % countPattern.length;
-		setSelectedStepIndex(nextIdx);
-		setAutoCountIndex(nextIdx);
-	}, [countPattern.length, selectedStepIndex]);
+		clearAutoCountStep();
+	}, [clearAutoCountStep]);
 
 	const handleResetCountPattern = useCallback(() => {
-		setCountPattern([...DEFAULT_COUNT_PATTERN]);
-		setSelectedStepIndex(0);
-		setAutoCountIndex(0);
-		setActiveStampText(DEFAULT_COUNT_PATTERN[0]);
+		const text = resetCountPattern();
+		if (text !== null) setActiveStampText(text);
 		showToast('Патерн скинуто до стандартного (16 кроків)');
-	}, [showToast]);
+	}, [resetCountPattern, showToast]);
 
 	const handleAddSteps = useCallback(() => {
-		setCountPattern((prev) => {
-			if (prev.length >= MAX_COUNT_PATTERN_LENGTH) return prev;
-			const next = [...prev, ...Array(COUNT_PATTERN_STEP).fill('')];
-			return next;
-		});
+		addPatternSteps();
 		showToast(`Патерн розширено (+16 кроків)`);
-	}, [showToast]);
+	}, [addPatternSteps, showToast]);
 
 	const handleRemoveSteps = useCallback(() => {
-		setCountPattern((prev) => {
-			if (prev.length <= MIN_COUNT_PATTERN_LENGTH) return prev;
-			const newLen = prev.length - COUNT_PATTERN_STEP;
-			return prev.slice(0, newLen);
-		});
-		setSelectedStepIndex((prev) => {
-			const maxIdx = Math.max(0, countPattern.length - COUNT_PATTERN_STEP - 1);
-			return prev > maxIdx ? maxIdx : prev;
-		});
-		setAutoCountIndex((prev) => {
-			const maxIdx = Math.max(0, countPattern.length - COUNT_PATTERN_STEP - 1);
-			return prev > maxIdx ? 0 : prev;
-		});
+		removePatternSteps();
 		showToast(`Патерн скорочено (-16 кроків)`);
-	}, [countPattern.length, showToast]);
+	}, [removePatternSteps, showToast]);
 
 	const handleAdvanceAutoCount = useCallback(() => {
-		const len = countPattern.length;
-		if (len === 0) return;
-		// The next filled step after the current one; the current step again when it is the only one
-		const found = findNextAutoCountStep(countPattern, (autoCountIndex + 1) % len);
-		const nextIdx = found === -1 ? autoCountIndex : found;
-		const nextText = countPattern[nextIdx] || '';
-		if (nextText) {
-			setActiveStampText(nextText);
-		}
-		setSelectedStepIndex(autoCountIndex); // Mark the newly placed stamp step as current
-		setAutoCountIndex(nextIdx);
-	}, [autoCountIndex, countPattern]);
+		const text = advanceAutoCount();
+		if (text !== null) setActiveStampText(text);
+	}, [advanceAutoCount]);
 
 	// Switch active stamp category
 	const handleChangeStampCategory = useCallback(
@@ -830,26 +769,7 @@ export function PhotoEditor() {
 				);
 			} else if (cat === 'count') {
 				if (isAutoCountMode) {
-					const currentText = countPattern[autoCountIndex];
-					if (currentText && currentText.trim()) {
-						nextText = currentText;
-					} else {
-						const len = countPattern.length;
-						let found = -1;
-						for (let i = 0; i < len; i++) {
-							if (countPattern[i] && countPattern[i].trim()) {
-								found = i;
-								break;
-							}
-						}
-						if (found !== -1) {
-							nextText = countPattern[found];
-							setAutoCountIndex(found);
-							setSelectedStepIndex(found);
-						} else {
-							nextText = COUNT_ITEMS[0];
-						}
-					}
+					nextText = resolveAutoCountStep() ?? COUNT_ITEMS[0];
 				} else {
 					const countItem = COUNT_ITEMS.includes(selectedCount)
 						? selectedCount
@@ -886,12 +806,11 @@ export function PhotoEditor() {
 			setActiveStampText(nextText);
 		},
 		[
-			autoCountIndex,
 			buildChordText,
-			countPattern,
 			customStamps,
 			customText,
 			isAutoCountMode,
+			resolveAutoCountStep,
 			selectedAccidental,
 			selectedChordAccidental,
 			selectedChordBassAccidental,
@@ -1361,25 +1280,10 @@ export function PhotoEditor() {
 		if (stamp.isAutoCount) {
 			setStampCategory('count');
 			setIsAutoCountMode(true);
-			const len = countPattern.length;
-			let nextIdx = stamp.autoCountIndex !== undefined ? stamp.autoCountIndex : 0;
-			for (let i = 1; i <= len; i++) {
-				const candidate = (nextIdx + i) % len;
-				if (countPattern[candidate] && countPattern[candidate].trim()) {
-					nextIdx = candidate;
-					break;
-				}
-			}
-			setAutoCountIndex(nextIdx);
-			if (stamp.autoCountIndex !== undefined) {
-				setSelectedStepIndex(stamp.autoCountIndex);
-			}
-			const nextText = countPattern[nextIdx];
-			if (nextText) {
-				setActiveStampText(nextText);
-			}
+			const text = syncAutoCountToStamp(stamp.autoCountIndex);
+			if (text !== null) setActiveStampText(text);
 		}
-	}, [countPattern]);
+	}, [setIsAutoCountMode, syncAutoCountToStamp]);
 
 	const handleToggleDeleteBtn = useCallback(() => {
 		setDeleteBtnOn((prev) => !prev);
@@ -1464,8 +1368,6 @@ export function PhotoEditor() {
 		setActiveStampText('До');
 		setStampCategory('notes');
 		setSelectedCount('1');
-		setSelectedStepIndex(0);
-		setAutoCountIndex(0);
 		setSizeLocked(true);
 		setNoteSizes({});
 		resetRulerSettings();
@@ -1474,9 +1376,7 @@ export function PhotoEditor() {
 		setSelectionMode('inside');
 		setSelectedStampsCount(0);
 		setCustomText('Текст');
-		setIsAutoCountMode(false);
-		setCountPattern(DEFAULT_COUNT_PATTERN);
-		setAutoCountSequence(DEFAULT_AUTO_COUNT_SEQUENCE);
+		resetAutoCount();
 		try {
 			localStorage.removeItem('notyka_editor_settings');
 		} catch {
@@ -1484,7 +1384,7 @@ export function PhotoEditor() {
 		}
 		showToast('Налаштування скинуто до початкових');
 		setIsSettingsOpen(false);
-	}, [resetRulerSettings, showToast]);
+	}, [resetAutoCount, resetRulerSettings, showToast]);
 
 	// Clear all application data (projects database, active session, settings, and canvas)
 	const handleClearAllData = useCallback(async () => {
@@ -1657,13 +1557,7 @@ export function PhotoEditor() {
 			setIsHistoryOpen(false);
 			if (stageRef.current) {
 				await stageRef.current.loadProject(project);
-				if (
-					project.countPattern &&
-					Array.isArray(project.countPattern) &&
-					project.countPattern.length >= MIN_COUNT_PATTERN_LENGTH
-				) {
-					setCountPattern(project.countPattern.slice(0, MAX_COUNT_PATTERN_LENGTH));
-				}
+				if (project.countPattern) restoreCountPattern(project.countPattern);
 				setHasCanvas(true);
 				try {
 					await setCurrentProject(project.id);
@@ -1672,7 +1566,7 @@ export function PhotoEditor() {
 				}
 			}
 		},
-		[],
+		[restoreCountPattern],
 	);
 
 	const handleDeleteProject = useCallback(
