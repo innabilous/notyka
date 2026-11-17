@@ -66,19 +66,15 @@ import {
 	getProjectsList,
 	loadCurrentSession,
 	loadSettings,
-	saveProjectAsCurrent,
 	setCurrentProject,
 	saveSettings,
 } from '@/services/storage.service';
-import { createIdleDebounce, IdleDebounce } from '@/helpers/idle-debounce.helpers';
+import { useProjectPersistence } from '@/hooks/use-project-persistence';
+import { useToast } from '@/hooks/use-toast';
 import { CanvasStage, CanvasStageHandle } from './canvas-stage';
 import classes from './photo-editor.module.css';
 
 export { buildChordText };
-
-// Wait after the last change, then up to this long for an idle moment before saving
-const AUTOSAVE_DELAY_MS = 800;
-const AUTOSAVE_IDLE_TIMEOUT_MS = 3000;
 
 export function PhotoEditor() {
 	const stageRef = useRef<CanvasStageHandle | null>(null);
@@ -202,63 +198,12 @@ export function PhotoEditor() {
 	const [cropFileName, setCropFileName] = useState<string>('');
 
 	// Custom toast state matching #toast from original code
-	const [toastText, setToastText] = useState<string>('');
-	const toastTimerRef = useRef<NodeJS.Timeout | null>(null);
-
-	const showToast = useCallback((message: string) => {
-		setToastText(message);
-		if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-		toastTimerRef.current = setTimeout(() => {
-			setToastText('');
-		}, 1800);
-	}, []);
-
-	//! Єдина точка збереження проєкту: раніше було 3 копії без обробки помилок
-	const saveFailedNotifiedRef = useRef<boolean>(false);
-	const persistProject = useCallback(async (): Promise<boolean> => {
-		const stage = stageRef.current;
-		if (!stage) return false;
-		try {
-			const project = await stage.serializeProject();
-			if (!project) return false;
-			project.countPattern = [...countPatternRef.current];
-			//! Проєкт і вказівник на поточну сесію пишуться однією транзакцією (раніше — двічі, двома копіями)
-			await saveProjectAsCurrent(project);
-			saveFailedNotifiedRef.current = false;
-			return true;
-		} catch (error) {
-			console.warn('Failed to persist project:', error);
-			//! Показуємо тост один раз, щоб не спамити при кожному автозбереженні
-			if (!saveFailedNotifiedRef.current) {
-				saveFailedNotifiedRef.current = true;
-				showToast('Не вдалося зберегти проєкт. Експортуйте зображення вручну');
-			}
-			return false;
-		}
-	}, [showToast]);
-
-	//! Автозбереження чекає паузу після останньої зміни, а потім простою браузера, щоб важке кодування й запис
-	//! не потрапляли посеред малювання
-	const autoSaveRef = useRef<IdleDebounce | null>(null);
-	useEffect(() => {
-		const autoSave = createIdleDebounce(
-			() => {
-				void persistProject();
-			},
-			AUTOSAVE_DELAY_MS,
-			AUTOSAVE_IDLE_TIMEOUT_MS,
-		);
-		autoSaveRef.current = autoSave;
-		return () => {
-			autoSave.cancel();
-			autoSaveRef.current = null;
-		};
-	}, [persistProject]);
-
-	// Immediately run the pending debounced autosave (if any)
-	const flushPendingSave = useCallback(() => {
-		autoSaveRef.current?.flush();
-	}, []);
+	const { toastText, showToast } = useToast();
+	const { persistProject, scheduleAutoSave, cancelAutoSave, flushPendingSave } = useProjectPersistence({
+		stageRef,
+		countPatternRef,
+		showToast,
+	});
 
 	// Reset selection category filter to 'all' if the filtered category is no longer present on canvas
 	useEffect(() => {
@@ -293,21 +238,9 @@ export function PhotoEditor() {
 			}
 		};
 
-		//! beforeunload не спрацьовує на мобільних браузерах (iOS) — використовуємо
-		//! visibilitychange + pagehide, щоб скинути відкладене автозбереження
-		const handleVisibilityChange = () => {
-			if (document.visibilityState === 'hidden') flushPendingSave();
-		};
-
 		document.addEventListener('click', handleDocClick);
-		document.addEventListener('visibilitychange', handleVisibilityChange);
-		window.addEventListener('pagehide', flushPendingSave);
-		return () => {
-			document.removeEventListener('click', handleDocClick);
-			document.removeEventListener('visibilitychange', handleVisibilityChange);
-			window.removeEventListener('pagehide', flushPendingSave);
-		};
-	}, [flushPendingSave]);
+		return () => document.removeEventListener('click', handleDocClick);
+	}, []);
 
 	// Initial restore from localStorage & IndexedDB
 	useEffect(() => {
@@ -569,10 +502,6 @@ export function PhotoEditor() {
 		(note: string, acc: string, customText?: string) => customText || `${note}${acc}`,
 		[],
 	);
-
-	const handleContentChange = useCallback(() => {
-		autoSaveRef.current?.schedule();
-	}, []);
 
 	const handleSelectMode = useCallback(
 		(mode: ToolMode) => {
@@ -1603,7 +1532,7 @@ export function PhotoEditor() {
 	// Clear all application data (projects database, active session, settings, and canvas)
 	const handleClearAllData = useCallback(async () => {
 		//! Скасовуємо відкладене автозбереження, щоб воно не відновило щойно видалену сесію
-		autoSaveRef.current?.cancel();
+		cancelAutoSave();
 		try {
 			await clearAllStorage();
 		} catch (error) {
@@ -1617,7 +1546,7 @@ export function PhotoEditor() {
 		setHasCanvas(false);
 		showToast('Всі дані додатку очищено');
 		setIsSettingsOpen(false);
-	}, [handleResetSettingsOnly, showToast]);
+	}, [cancelAutoSave, handleResetSettingsOnly, showToast]);
 
 	// Save / Share logic
 	const downloadBlob = useCallback((blob: Blob) => {
@@ -1893,7 +1822,7 @@ export function PhotoEditor() {
 				onRulersCountChange={setRulersCount}
 				onNotify={showToast}
 				onInitBlank={() => setHasCanvas(true)}
-				onContentChange={handleContentChange}
+				onContentChange={scheduleAutoSave}
 				stageRef={stageRef}
 			/>
 
