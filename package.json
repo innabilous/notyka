@@ -2,6 +2,10 @@
 	"name": "notyka",
 	"version": "1.0.0",
 	"private": true,
+	"packageManager": "pnpm@11.18.0",
+	"engines": {
+		"node": ">=22.13.0"
+	},
 	"scripts": {
 		"dev": "next dev -p 3007",
 		"build": "next build --webpack",
