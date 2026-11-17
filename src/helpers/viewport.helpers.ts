@@ -35,12 +35,3 @@ export function clampPan(
 		y: clampAxis(pan.y, sheet.height, viewport.height),
 	};
 }
-
-export function formatZoomPercent(scale: number): string {
-	return `${Math.round(scale * 100)}%`;
-}
-
-/** True when the view is at the default (fitted) position, so the fit button has nothing to do */
-export function isDefaultView(scale: number, pan: Point, tolerance: number = 0.005): boolean {
-	return Math.abs(scale - 1) < tolerance && Math.abs(pan.x) < 1 && Math.abs(pan.y) < 1;
-}

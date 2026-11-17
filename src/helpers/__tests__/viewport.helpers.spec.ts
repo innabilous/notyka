@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
 	MIN_VISIBLE_SHEET_PX,
 	clampPan,
-	formatZoomPercent,
-	isDefaultView,
 } from '@/helpers/viewport.helpers';
 
 const viewport = { width: 1000, height: 800 };
@@ -54,27 +52,5 @@ describe('clampPan', () => {
 	it('honours a custom visible strip', () => {
 		const result = clampPan({ x: 5000, y: 0 }, 1, sheet, viewport, 200);
 		expect(result.x).toBe(viewport.width - 200 - 200);
-	});
-});
-
-describe('formatZoomPercent', () => {
-	it('rounds to whole percents', () => {
-		expect(formatZoomPercent(1)).toBe('100%');
-		expect(formatZoomPercent(0.254)).toBe('25%');
-		expect(formatZoomPercent(2.5)).toBe('250%');
-		expect(formatZoomPercent(8)).toBe('800%');
-	});
-});
-
-describe('isDefaultView', () => {
-	it('is true for zoom 1 and no pan', () => {
-		expect(isDefaultView(1, { x: 0, y: 0 })).toBe(true);
-		expect(isDefaultView(1.001, { x: 0.4, y: -0.4 })).toBe(true);
-	});
-
-	it('is false once zoomed or panned', () => {
-		expect(isDefaultView(1.2, { x: 0, y: 0 })).toBe(false);
-		expect(isDefaultView(1, { x: 12, y: 0 })).toBe(false);
-		expect(isDefaultView(1, { x: 0, y: -3 })).toBe(false);
 	});
 });
