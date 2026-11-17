@@ -106,6 +106,25 @@ export interface StampItem {
 	rotation?: number;
 }
 
+export type StrokeKind = 'pencil' | 'eraser';
+
+/**
+ * A finished freehand stroke stored as data, so it can be replayed onto a canvas at any time.
+ * Strokes are immutable once created, which lets history entries share them without copying.
+ */
+export interface StrokeItem {
+	id: string;
+	kind: StrokeKind;
+	// Stroke color, ignored for the eraser
+	color: string;
+	// Line width in canvas pixels
+	width: number;
+	// Flat list of x, y pairs. See `getStrokeShape` for how the points are interpreted
+	points: number[];
+	// Chronological order across all strokes of the sheet, used to replay erasers correctly
+	seq: number;
+}
+
 export type CanvasLayerItem =
 	| {
 			type: 'stroke';
