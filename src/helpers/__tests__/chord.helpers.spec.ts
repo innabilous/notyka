@@ -1,8 +1,10 @@
+import { CHORD_ACCIDENTALS, CHORD_EXTENSIONS, CHORD_QUALITIES, CHORD_ROOTS } from '@/constants/stamps.constants';
 import { describe, expect, it } from 'vitest';
 import {
 	buildChordFromParts,
 	buildChordText,
 	getNextChordRoot,
+	parseChordText,
 	toggleChordPart,
 } from '@/helpers/chord.helpers';
 
@@ -55,5 +57,80 @@ describe('chord.helpers', () => {
 		expect(getNextChordRoot('C', 'C', 'm')).toBe('');
 		expect(getNextChordRoot('C', 'D', 'm')).toBe('D');
 		expect(getNextChordRoot('', 'A', '')).toBe('A');
+	});
+
+	describe('parseChordText', () => {
+		it('parses a plain chord, an accidental and a modifier', () => {
+			expect(parseChordText('C')).toEqual({
+				root: 'C',
+				accidental: '',
+				modifier: '',
+				hasSlash: false,
+				bassRoot: '',
+				bassAccidental: '',
+			});
+			expect(parseChordText('F#m7')).toMatchObject({ root: 'F', accidental: '#', modifier: 'm7' });
+			expect(parseChordText('Bbmaj7')).toMatchObject({ root: 'B', accidental: 'b', modifier: 'maj7' });
+			expect(parseChordText('Aadd9')).toMatchObject({ root: 'A', accidental: '', modifier: 'add9' });
+		});
+
+		it('parses a slash chord with a bass note and its accidental', () => {
+			expect(parseChordText('Dm/F#')).toEqual({
+				root: 'D',
+				accidental: '',
+				modifier: 'm',
+				hasSlash: true,
+				bassRoot: 'F',
+				bassAccidental: '#',
+			});
+			expect(parseChordText('G/B')).toMatchObject({ hasSlash: true, bassRoot: 'B', bassAccidental: '' });
+		});
+
+		it('returns null for text the chord panel cannot produce', () => {
+			expect(parseChordText('')).toBeNull();
+			expect(parseChordText('Привіт')).toBeNull();
+			expect(parseChordText('H')).toBeNull();
+			expect(parseChordText('Cxyz')).toBeNull();
+			expect(parseChordText('C/')).toBeNull();
+			expect(parseChordText('C/X')).toBeNull();
+			expect(parseChordText('C/E/G')).toBeNull();
+			expect(parseChordText('C/Em')).toBeNull();
+			expect(parseChordText('c')).toBeNull();
+		});
+
+		it('is the inverse of buildChordText for every chord the panel can build', () => {
+			const modifiers = ['', ...CHORD_QUALITIES, ...CHORD_EXTENSIONS];
+			let checked = 0;
+			for (const root of CHORD_ROOTS) {
+				for (const accidental of ['', ...CHORD_ACCIDENTALS]) {
+					for (const modifier of modifiers) {
+						const plain = buildChordText(root, accidental, modifier, false, '', '');
+						expect(parseChordText(plain)).toEqual({
+							root,
+							accidental,
+							modifier,
+							hasSlash: false,
+							bassRoot: '',
+							bassAccidental: '',
+						});
+						for (const bassRoot of CHORD_ROOTS) {
+							for (const bassAccidental of ['', ...CHORD_ACCIDENTALS]) {
+								const text = buildChordText(root, accidental, modifier, true, bassRoot, bassAccidental);
+								expect(parseChordText(text)).toEqual({
+									root,
+									accidental,
+									modifier,
+									hasSlash: true,
+									bassRoot,
+									bassAccidental,
+								});
+								checked++;
+							}
+						}
+					}
+				}
+			}
+			expect(checked).toBeGreaterThan(1000);
+		});
 	});
 });

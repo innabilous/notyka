@@ -52,6 +52,7 @@ import {
 	buildChordText,
 	ChordParts,
 	getNextChordRoot,
+	parseChordText,
 	toggleChordPart,
 } from '@/helpers/chord.helpers';
 import { getRememberedStampSize } from '@/helpers/stamp-size.helpers';
@@ -1428,9 +1429,15 @@ export function PhotoEditor() {
 		} else if (cat === 'text') {
 			setCustomText(stamp.text);
 		} else if (cat === 'chords') {
-			const root = CHORD_ROOTS.find((r) => stamp.text.startsWith(r));
-			if (root) {
-				setSelectedChordRoot(root);
+			//! Відновлюємо всю панель акорду (знак, модифікатор, бас), а не лише корінь
+			const chord = parseChordText(stamp.text);
+			if (chord) {
+				setSelectedChordRoot(chord.root);
+				setSelectedChordAccidental(chord.accidental);
+				setSelectedChordModifier(chord.modifier);
+				setSelectedChordSlash(chord.hasSlash);
+				setSelectedChordBassRoot(chord.bassRoot);
+				setSelectedChordBassAccidental(chord.bassAccidental);
 			}
 		} else if (cat === 'shapes') {
 			if (stamp.shapeType) {
