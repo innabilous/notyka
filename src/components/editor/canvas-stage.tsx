@@ -18,7 +18,6 @@ import {
 	SMOOTH,
 } from '@/constants/editor.constants';
 import {
-	CanvasLayerItem,
 	HistoryItem,
 	Point,
 	RulerItem,
@@ -50,6 +49,17 @@ import {
 import { getStampCategory } from '@/helpers/stamp.helpers';
 import { getNextStrokeSeq, roundPoints, lerpPoint, midPoint } from '@/helpers/stroke.helpers';
 import {
+	buildProjectLayers,
+	commitEraserStroke,
+	commitPencilStroke,
+	createStrokeLayerState,
+	isLayerRendered,
+	LayerState,
+	snapshotLayers,
+	StampLayerState,
+	StrokeLayerState,
+} from '@/helpers/stroke-layers.helpers';
+import {
 	computeUnitScale,
 	getCanvasPixelsPerCssPixel,
 	getUnitCssSize,
@@ -77,28 +87,10 @@ import {
 } from '@/services/canvas-renderer.service';
 import classes from './canvas-stage.module.css';
 
-// What a stroke layer canvas currently shows; lets history restore skip an identical replay
-interface RenderedStrokes {
-	strokes: readonly StrokeItem[];
-	erasers: readonly StrokeItem[];
-}
-
-// The canvas is only a raster cache: `strokes` (plus the sheet erasers) is the source of truth
-interface StrokeLayer {
-	type: 'stroke';
-	id: string;
-	canvas: HTMLCanvasElement;
-	strokes: readonly StrokeItem[];
-	rendered: RenderedStrokes;
-}
-
-interface StampLayer {
-	type: 'stamp';
-	id: string;
-	stamp: StampItem;
-}
-
-type EditorLayer = StrokeLayer | StampLayer;
+//! Модель шарів та її чисті функції — у stroke-layers.helpers.ts; тут вони прив'язані до DOM canvas
+type StrokeLayer = StrokeLayerState<HTMLCanvasElement>;
+type StampLayer = StampLayerState;
+type EditorLayer = LayerState<HTMLCanvasElement>;
 
 // A stroke that is being drawn right now; becomes a StrokeItem on pointer up
 interface StrokeDraft {
@@ -116,7 +108,7 @@ function createStrokeLayer(
 	strokes: readonly StrokeItem[] = [],
 	erasers: readonly StrokeItem[] = [],
 ): StrokeLayer {
-	return { type: 'stroke', id, canvas, strokes, rendered: { strokes, erasers } };
+	return createStrokeLayerState(id, canvas, strokes, erasers);
 }
 
 function createLayerCanvas(width: number, height: number): HTMLCanvasElement {
@@ -603,16 +595,10 @@ export function CanvasStage({
 
 		//! Штрихи — незмінні дані, тож знімок лише посилається на масив штрихів шару (без копіювання
 		//! пікселів): крок історії коштує кілька десятків байтів замість мегабайтів
-		const layerSnapshots: CanvasLayerItem[] = layersRef.current.map((layer) =>
-			layer.type === 'stroke'
-				? { type: 'stroke', id: layer.id, strokes: layer.strokes }
-				: { type: 'stamp', id: layer.id, stamp: JSON.parse(JSON.stringify(layer.stamp)) },
-		);
-
 		history.push({
 			rulers: JSON.parse(JSON.stringify(rulersListRef.current)),
 			erasers: erasersRef.current,
-			layers: layerSnapshots,
+			layers: snapshotLayers(layersRef.current),
 		});
 		updateUndoRedo();
 		onContentChange?.();
@@ -628,26 +614,11 @@ export function CanvasStage({
 		const stroke: StrokeItem = { ...draft, points: roundPoints(draft.points) };
 
 		if (stroke.kind === 'eraser') {
-			const strokeLayers = layersRef.current.filter((l): l is StrokeLayer => l.type === 'stroke');
-			// Nothing was drawn yet, so this eraser cannot change any pixel and is not worth keeping
-			if (strokeLayers.every((l) => l.strokes.length === 0)) return;
-
-			const erasers = [...erasersRef.current, stroke];
-			erasersRef.current = erasers;
-			// The eraser was already applied to every layer canvas while drawing
-			strokeLayers.forEach((l) => {
-				l.rendered = { strokes: l.strokes, erasers };
-			});
+			erasersRef.current = commitEraserStroke(layersRef.current, erasersRef.current, stroke);
 			return;
 		}
 
-		const layer = layersRef.current.find(
-			(l): l is StrokeLayer => l.type === 'stroke' && l.canvas === activeStrokeCanvasRef.current,
-		);
-		if (!layer) return;
-		const strokes = [...layer.strokes, stroke];
-		layer.strokes = strokes;
-		layer.rendered = { strokes, erasers: erasersRef.current };
+		commitPencilStroke(layersRef.current, activeStrokeCanvasRef.current, erasersRef.current, stroke);
 	}, []);
 
 	const finalizeDrawingStamp = useCallback(() => {
@@ -1141,11 +1112,7 @@ export function CanvasStage({
 
 				const previous = previousStrokeLayers.get(l.id);
 				const canvas = previous?.canvas ?? createLayerCanvas(base.width, base.height);
-				const isUpToDate =
-					previous !== undefined &&
-					previous.rendered.strokes === l.strokes &&
-					previous.rendered.erasers === item.erasers;
-				if (!isUpToDate) {
+				if (!isLayerRendered(previous?.rendered, l.strokes, item.erasers)) {
 					const ctx = canvas.getContext('2d');
 					if (ctx) replayStrokes(ctx, canvas.width, canvas.height, l.strokes, item.erasers);
 				}
@@ -2971,15 +2938,7 @@ export function CanvasStage({
 			if (!canvas || !base || !bg || !hasCanvas) return null;
 
 			//! Шари зберігаємо в порядку z-order: штрихи як дані, штампи як обʼєкти (без растра штрихів)
-			const layers: CanvasLayerItem[] = layersRef.current.map((layer) =>
-				layer.type === 'stroke'
-					? { type: 'stroke', id: layer.id, strokes: layer.strokes }
-					: { type: 'stamp', id: layer.id, stamp: JSON.parse(JSON.stringify(layer.stamp)) },
-			);
-			const activeStamp = activeStampRef.current;
-			if (activeStamp && !layersRef.current.some((l) => l.type === 'stamp' && l.id === activeStamp.id)) {
-				layers.push({ type: 'stamp', id: activeStamp.id, stamp: JSON.parse(JSON.stringify(activeStamp)) });
-			}
+			const layers = buildProjectLayers(layersRef.current, activeStampRef.current);
 
 			let thumbnail = '';
 			const expCanvas = buildExportCanvas();
