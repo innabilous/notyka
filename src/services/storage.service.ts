@@ -44,8 +44,8 @@ function openDB(): Promise<IDBDatabase> {
 
 		const request = indexedDB.open(DB_NAME, DB_VERSION);
 
-		request.onupgradeneeded = (event) => {
-			const db = (event.target as IDBOpenDBRequest).result;
+		request.onupgradeneeded = () => {
+			const db = request.result;
 			if (!db.objectStoreNames.contains(STORE_PROJECTS)) {
 				const store = db.createObjectStore(STORE_PROJECTS, { keyPath: 'id' });
 				store.createIndex('updatedAt', 'updatedAt', { unique: false });
@@ -112,8 +112,9 @@ export async function getProjectsList(): Promise<ProjectItem[]> {
 		const req = index.openCursor(null, 'prev');
 		const results: ProjectItem[] = [];
 
-		req.onsuccess = (event) => {
-			const cursor = (event.target as IDBRequest<IDBCursorWithValue>).result;
+		req.onsuccess = () => {
+			//! Замінив type assertion на прямий доступ до req.result
+			const cursor = req.result;
 			if (cursor) {
 				const validation = ProjectItemSchema.safeParse(cursor.value);
 				if (validation.success) {
