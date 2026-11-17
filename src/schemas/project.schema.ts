@@ -79,6 +79,7 @@ export const ProjectItemSchema = z.object({
 	height: z.number(),
 	cssW: z.number(),
 	cssH: z.number(),
+	unitScale: z.number().positive().optional(),
 	countPattern: z.array(z.string()).optional(),
 	history: z.array(SerializedHistoryItemSchema).optional(),
 	historyStep: z.number().optional(),

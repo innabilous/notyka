@@ -20,6 +20,8 @@ export const MAX_SIDE = 2048; // 2048 px max side (2K cap for camera photos)
 export const MIN_CANVAS_SIDE = 1000; // Minimum shorter side for imported photos to prevent blurry stamp text
 export const DEFAULT_BLANK_WIDTH = 1240; // Standard A4 sheet resolution (1240 × 1754, ~2.1 MP)
 export const DEFAULT_BLANK_HEIGHT = 1754;
+// Reference short canvas side (canvas px) at which the stamp unit scale U equals 1
+export const REFERENCE_SHORT_SIDE = 360;
 export const DRAG_SLOP = 8;
 export const SMOOTH = 0.35;
 export const MAX_HISTORY = 150;
