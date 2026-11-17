@@ -18,16 +18,6 @@ describe('HistoryStack', () => {
 		expect(stack.redo()).toBeUndefined();
 	});
 
-	it('exposes the entry under the cursor', () => {
-		const stack = new HistoryStack<string>(10);
-		expect(stack.current).toBeUndefined();
-		stack.push('a');
-		stack.push('b');
-		expect(stack.current).toBe('b');
-		stack.undo();
-		expect(stack.current).toBe('a');
-	});
-
 	it('keeps the initial entry that cannot be undone', () => {
 		const stack = filled(10, 'initial');
 		expect(stack.step).toBe(0);
@@ -79,51 +69,5 @@ describe('HistoryStack', () => {
 		expect(stack.length).toBe(0);
 		expect(stack.step).toBe(-1);
 		expect(stack.canUndo).toBe(false);
-	});
-
-	describe('restore', () => {
-		it('restores items and a valid step', () => {
-			const stack = new HistoryStack<string>(10);
-			stack.restore(['a', 'b', 'c'], 1);
-			expect(stack.items).toEqual(['a', 'b', 'c']);
-			expect(stack.step).toBe(1);
-			expect(stack.canUndo).toBe(true);
-			expect(stack.canRedo).toBe(true);
-		});
-
-		it.each([-1, 3, 1.5, Number.NaN])('falls back to the last entry for invalid step %s', (step) => {
-			const stack = new HistoryStack<string>(10);
-			stack.restore(['a', 'b', 'c'], step);
-			expect(stack.step).toBe(2);
-		});
-
-		it('clears the stack when restoring an empty list', () => {
-			const stack = filled(10, 'a');
-			stack.restore([], 0);
-			expect(stack.length).toBe(0);
-			expect(stack.step).toBe(-1);
-		});
-
-		it('drops the oldest items over the limit and shifts the cursor', () => {
-			const stack = new HistoryStack<string>(3);
-			stack.restore(['a', 'b', 'c', 'd', 'e'], 3);
-			expect(stack.items).toEqual(['c', 'd', 'e']);
-			expect(stack.step).toBe(1);
-		});
-
-		it('keeps the cursor at the first entry when it was among the dropped ones', () => {
-			const stack = new HistoryStack<string>(2);
-			stack.restore(['a', 'b', 'c', 'd'], 0);
-			expect(stack.items).toEqual(['c', 'd']);
-			expect(stack.step).toBe(0);
-		});
-
-		it('does not keep a reference to the passed array', () => {
-			const source = ['a', 'b'];
-			const stack = new HistoryStack<string>(10);
-			stack.restore(source, 1);
-			source.push('c');
-			expect(stack.items).toEqual(['a', 'b']);
-		});
 	});
 });

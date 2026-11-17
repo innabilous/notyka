@@ -46,25 +46,6 @@ export const StampItemSchema = z.object({
 	rotation: z.number().optional(),
 });
 
-export const SerializedHistoryLayerSchema = z.discriminatedUnion('type', [
-	z.object({
-		type: z.literal('stroke'),
-		id: z.string(),
-		strokeDataUrl: z.string().optional(),
-	}),
-	z.object({
-		type: z.literal('stamp'),
-		id: z.string(),
-		stamp: StampItemSchema,
-	}),
-]);
-
-export const SerializedHistoryItemSchema = z.object({
-	stamps: z.array(StampItemSchema),
-	rulers: z.array(RulerItemSchema),
-	layers: z.array(SerializedHistoryLayerSchema),
-});
-
 export const ProjectItemSchema = z.object({
 	id: z.string(),
 	title: z.string(),
@@ -81,6 +62,4 @@ export const ProjectItemSchema = z.object({
 	cssH: z.number(),
 	unitScale: z.number().positive(),
 	countPattern: z.array(z.string()).optional(),
-	history: z.array(SerializedHistoryItemSchema).optional(),
-	historyStep: z.number().optional(),
 });

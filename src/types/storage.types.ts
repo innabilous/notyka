@@ -47,24 +47,6 @@ export interface EditorSettings {
 	autoCountSequence?: AutoCountItem[];
 }
 
-export type SerializedHistoryLayer =
-	| {
-			type: 'stroke';
-			id: string;
-			strokeDataUrl?: string;
-	  }
-	| {
-			type: 'stamp';
-			id: string;
-			stamp: StampItem;
-	  };
-
-export interface SerializedHistoryItem {
-	stamps: StampItem[];
-	rulers: RulerItem[];
-	layers: SerializedHistoryLayer[];
-}
-
 export interface ProjectItem {
 	id: string;
 	title: string;
@@ -81,6 +63,4 @@ export interface ProjectItem {
 	cssH: number;
 	unitScale: number;
 	countPattern?: string[];
-	history?: SerializedHistoryItem[];
-	historyStep?: number;
 }

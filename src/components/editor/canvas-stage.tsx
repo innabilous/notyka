@@ -32,7 +32,7 @@ import {
 	StampItem,
 	ToolMode,
 } from '@/types/editor.types';
-import { ProjectItem, SerializedHistoryItem } from '@/types/storage.types';
+import { ProjectItem } from '@/types/storage.types';
 import { HistoryStack } from '@/services/history-stack.service';
 import {
 	clampArrowHead,
@@ -2947,16 +2947,6 @@ export function CanvasStage({
 			const baseDataUrl = compBase.toDataURL('image/png');
 			const bgDataUrl = currentImageRef.current ? bg.toDataURL('image/png') : null;
 
-			const serializedHistory: SerializedHistoryItem[] = history.items.map((item) => ({
-				stamps: JSON.parse(JSON.stringify(item.stamps || [])),
-				rulers: JSON.parse(JSON.stringify(item.rulers || [])),
-				layers: (item.layers || []).map((l) =>
-					l.type === 'stroke'
-						? { type: 'stroke', id: l.id, strokeDataUrl: l.strokeDataUrl }
-						: { type: 'stamp', id: l.id, stamp: JSON.parse(JSON.stringify(l.stamp)) },
-				),
-			}));
-
 			const project: ProjectItem = {
 				id:
 					currentProjectIdRef.current ||
@@ -2972,8 +2962,6 @@ export function CanvasStage({
 				baseDataUrl,
 				stamps: currentStamps,
 				rulers: JSON.parse(JSON.stringify(rulersListRef.current)),
-				history: serializedHistory,
-				historyStep: history.step,
 				width: canvas.width,
 				height: canvas.height,
 				cssW: parseFloat(canvas.style.width) || canvas.width,
@@ -2985,7 +2973,7 @@ export function CanvasStage({
 			currentProjectTitleRef.current = project.title;
 			return project;
 		},
-		[buildExportCanvas, hasCanvas, history],
+		[buildExportCanvas, hasCanvas],
 	);
 
 	const loadProject = useCallback(
@@ -3069,40 +3057,11 @@ export function CanvasStage({
 			render();
 			onRulersCountChange?.(rulersListRef.current.length);
 
-			// Restore full undo/redo history if present in the project
-			if (project.history && project.history.length > 0) {
-				history.restore(
-					project.history.map(
-						(item): HistoryItem => ({
-							stamps: item.stamps,
-							rulers: item.rulers,
-							layers: item.layers.map((l): CanvasLayerItem => {
-								if (l.type === 'stroke') {
-									return { type: 'stroke', id: l.id, strokeDataUrl: l.strokeDataUrl };
-								}
-								return { type: 'stamp', id: l.id, stamp: l.stamp };
-							}),
-						}),
-					),
-					project.historyStep ?? -1,
-				);
-				const current = history.current;
-				if (current) restoreHistory(current);
-			} else {
-				history.clear();
-				saveHistory();
-			}
+			//! Історію undo більше не зберігаємо в проєкті: після відкриття початковий стан = збережений
+			history.clear();
+			saveHistory();
 		},
-		[
-			history,
-			initCanvas,
-			onInitBlank,
-			onRulersCountChange,
-			render,
-			resetTransform,
-			restoreHistory,
-			saveHistory,
-		],
+		[history, initCanvas, onInitBlank, onRulersCountChange, render, resetTransform, saveHistory],
 	);
 
 	const distributeRulers = useCallback(

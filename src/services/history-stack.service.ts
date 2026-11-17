@@ -26,11 +26,6 @@ export class HistoryStack<T> {
 		return this.entries;
 	}
 
-	/** Entry under the cursor, undefined when the stack is empty */
-	get current(): T | undefined {
-		return this.entries[this.cursor];
-	}
-
 	get canUndo(): boolean {
 		return this.cursor > 0;
 	}
@@ -67,21 +62,5 @@ export class HistoryStack<T> {
 	clear(): void {
 		this.entries = [];
 		this.cursor = -1;
-	}
-
-	/**
-	 * Replaces the whole stack. An invalid `step` falls back to the last entry;
-	 * if the items exceed the limit the oldest ones are dropped and the cursor follows them.
-	 */
-	restore(items: readonly T[], step: number): void {
-		if (items.length === 0) {
-			this.clear();
-			return;
-		}
-		const validStep = Number.isInteger(step) && step >= 0 && step < items.length;
-		const cursor = validStep ? step : items.length - 1;
-		const overflow = Math.max(0, items.length - this.limit);
-		this.entries = items.slice(overflow);
-		this.cursor = Math.max(0, cursor - overflow);
 	}
 }

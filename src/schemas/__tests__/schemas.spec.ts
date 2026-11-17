@@ -5,11 +5,7 @@ import {
 	StampCategorySchema,
 	ToolModeSchema,
 } from '@/schemas/editor-settings.schema';
-import {
-	ProjectItemSchema,
-	SerializedHistoryLayerSchema,
-	StampItemSchema,
-} from '@/schemas/project.schema';
+import { ProjectItemSchema, StampItemSchema } from '@/schemas/project.schema';
 import { STAMP_CATEGORY_IDS, TOOL_MODES } from '@/types/editor.types';
 
 describe('Zod schemas boundary validation', () => {
@@ -138,15 +134,6 @@ describe('Zod schemas negative cases', () => {
 		expect(StampItemSchema.safeParse({ ...drawing, paths: [{ points: [{ x: 0 }] }] }).success).toBe(
 			false,
 		);
-	});
-
-	it('discriminates history layers by type', () => {
-		expect(SerializedHistoryLayerSchema.safeParse({ type: 'stroke', id: 'base' }).success).toBe(true);
-		expect(
-			SerializedHistoryLayerSchema.safeParse({ type: 'stamp', id: 'st1', stamp: validStamp }).success,
-		).toBe(true);
-		expect(SerializedHistoryLayerSchema.safeParse({ type: 'stamp', id: 'st1' }).success).toBe(false);
-		expect(SerializedHistoryLayerSchema.safeParse({ type: 'image', id: 'x' }).success).toBe(false);
 	});
 
 	it('rejects editor settings with an unknown tool or missing tool size', () => {
