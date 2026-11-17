@@ -2,60 +2,182 @@ import { describe, expect, it } from 'vitest';
 import {
 	clampArrowHead,
 	doSegmentsIntersect,
+	getShapeRotateHandleCoords,
 	isPointInCornerResizeHandle,
 	isPointInPolygon,
 } from '@/helpers/geometry.helpers';
 import { StampItem } from '@/types/editor.types';
 
-describe('geometry.helpers', () => {
-	it('detects intersecting and non-intersecting line segments', () => {
-		const s1 = { x: 0, y: 0 };
-		const s2 = { x: 10, y: 10 };
-		const s3 = { x: 0, y: 10 };
-		const s4 = { x: 10, y: 0 };
-		expect(doSegmentsIntersect(s1, s2, s3, s4)).toBe(true);
+function rectStamp(overrides: Partial<StampItem> = {}): StampItem {
+	return {
+		id: 'rect1',
+		x: 500,
+		y: 500,
+		size: 20,
+		width: 60,
+		height: 40,
+		category: 'shapes',
+		shapeType: 'rect',
+		text: '',
+		mainColor: '#000',
+		strokeColor: '#fff',
+		...overrides,
+	};
+}
 
-		const parallelA = { x: 0, y: 0 };
-		const parallelB = { x: 10, y: 0 };
-		const parallelC = { x: 0, y: 5 };
-		const parallelD = { x: 10, y: 5 };
-		expect(doSegmentsIntersect(parallelA, parallelB, parallelC, parallelD)).toBe(false);
+describe('doSegmentsIntersect', () => {
+	it('detects crossing segments', () => {
+		expect(doSegmentsIntersect({ x: 0, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }, { x: 10, y: 0 })).toBe(
+			true,
+		);
 	});
 
-	it('checks point containment in polygon', () => {
-		const poly = [
+	it('rejects parallel segments', () => {
+		expect(doSegmentsIntersect({ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 0, y: 5 }, { x: 10, y: 5 })).toBe(
+			false,
+		);
+	});
+
+	it('rejects segments whose lines cross outside of both segments', () => {
+		expect(doSegmentsIntersect({ x: 0, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 10 }, { x: 10, y: 0 })).toBe(
+			false,
+		);
+	});
+
+	it('treats overlapping collinear segments as not intersecting', () => {
+		expect(doSegmentsIntersect({ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 5, y: 0 }, { x: 15, y: 0 })).toBe(
+			false,
+		);
+	});
+});
+
+describe('isPointInPolygon', () => {
+	const square = [
+		{ x: 0, y: 0 },
+		{ x: 20, y: 0 },
+		{ x: 20, y: 20 },
+		{ x: 0, y: 20 },
+	];
+
+	it('checks point containment in a convex polygon', () => {
+		expect(isPointInPolygon({ x: 10, y: 10 }, square)).toBe(true);
+		expect(isPointInPolygon({ x: 30, y: 30 }, square)).toBe(false);
+	});
+
+	it('handles concave polygons', () => {
+		// L-shape: the top right quarter is cut out
+		const lShape = [
 			{ x: 0, y: 0 },
-			{ x: 20, y: 0 },
+			{ x: 10, y: 0 },
+			{ x: 10, y: 10 },
+			{ x: 20, y: 10 },
 			{ x: 20, y: 20 },
 			{ x: 0, y: 20 },
 		];
-		expect(isPointInPolygon({ x: 10, y: 10 }, poly)).toBe(true);
-		expect(isPointInPolygon({ x: 30, y: 30 }, poly)).toBe(false);
+		expect(isPointInPolygon({ x: 5, y: 5 }, lShape)).toBe(true);
+		expect(isPointInPolygon({ x: 15, y: 5 }, lShape)).toBe(false);
+		expect(isPointInPolygon({ x: 15, y: 15 }, lShape)).toBe(true);
 	});
 
-	it('clamps arrow head inside canvas bounds', () => {
-		const p1 = { x: 50, y: 50 };
-		const target = { x: 2000, y: 2000 };
-		const clamped = clampArrowHead(p1, target, 4, 1000, 1000);
-		expect(clamped.x).toBeLessThanOrEqual(1000);
-		expect(clamped.y).toBeLessThanOrEqual(1000);
+	it('returns false for degenerate polygons', () => {
+		expect(isPointInPolygon({ x: 1, y: 1 }, [])).toBe(false);
+		expect(
+			isPointInPolygon({ x: 1, y: 1 }, [
+				{ x: 0, y: 0 },
+				{ x: 2, y: 2 },
+			]),
+		).toBe(false);
+	});
+});
+
+describe('clampArrowHead', () => {
+	it('keeps the head inside the canvas when pointing beyond the right edge', () => {
+		expect(clampArrowHead({ x: 500, y: 500 }, { x: 2000, y: 500 }, 4, 1000, 1000)).toEqual({
+			x: 998,
+			y: 500,
+		});
 	});
 
-	it('detects corner handle under cursor for rectangular shapes', () => {
-		const stamp: StampItem = {
-			id: 'rect1',
+	it('keeps the head inside the canvas when pointing beyond the left and top edges', () => {
+		expect(clampArrowHead({ x: 500, y: 500 }, { x: -100, y: 500 }, 4, 1000, 1000)).toEqual({
+			x: 2,
+			y: 500,
+		});
+		expect(clampArrowHead({ x: 500, y: 500 }, { x: 500, y: -50 }, 4, 1000, 1000)).toEqual({
+			x: 500,
+			y: 2,
+		});
+	});
+
+	it('clamps diagonal arrows into the corner', () => {
+		const head = clampArrowHead({ x: 50, y: 50 }, { x: 2000, y: 2000 }, 4, 1000, 1000);
+		expect(head.x).toBeCloseTo(998);
+		expect(head.y).toBeCloseTo(998);
+	});
+
+	it('does not move a head that is already inside', () => {
+		expect(clampArrowHead({ x: 100, y: 100 }, { x: 300, y: 200 }, 4, 1000, 1000)).toEqual({
+			x: 300,
+			y: 200,
+		});
+	});
+
+	it('returns the clamped target for a zero-length arrow', () => {
+		expect(clampArrowHead({ x: 100, y: 100 }, { x: 100, y: 100 }, 4, 1000, 1000)).toEqual({
 			x: 100,
 			y: 100,
-			size: 20,
-			width: 60,
-			height: 40,
-			category: 'shapes',
-			shapeType: 'rect',
-			text: '',
-			mainColor: '#000',
-			strokeColor: '#fff',
-		};
-		const corner = isPointInCornerResizeHandle({ x: 130, y: 120 }, stamp, 1);
-		expect(corner).toBe('br');
+		});
+	});
+});
+
+describe('getShapeRotateHandleCoords', () => {
+	it('places the rotate handle at the top right corner when it fits', () => {
+		const handle = getShapeRotateHandleCoords(rectStamp(), 1, 1000, 1000);
+		expect(handle.x).toBeCloseTo(546);
+		expect(handle.y).toBeCloseTo(464);
+		expect(handle.stemFrom.x).toBeCloseTo(530);
+		expect(handle.stemFrom.y).toBeCloseTo(480);
+		expect(handle.radius).toBe(8.5);
+	});
+
+	it('flips to the bottom left corner near the top right edge of the canvas', () => {
+		const handle = getShapeRotateHandleCoords(rectStamp({ x: 960, y: 30 }), 1, 1000, 1000);
+		expect(handle.x).toBeCloseTo(914);
+		expect(handle.y).toBeCloseTo(66);
+		expect(handle.stemFrom.x).toBeCloseTo(930);
+		expect(handle.stemFrom.y).toBeCloseTo(50);
+	});
+
+	it('follows shape rotation', () => {
+		const handle = getShapeRotateHandleCoords(rectStamp({ rotation: Math.PI }), 1, 1000, 1000);
+		// A half turn moves the top right corner to the bottom left
+		expect(handle.x).toBeCloseTo(454);
+		expect(handle.y).toBeCloseTo(536);
+	});
+});
+
+describe('isPointInCornerResizeHandle', () => {
+	it('detects every corner of a rectangle', () => {
+		const stamp = rectStamp();
+		expect(isPointInCornerResizeHandle({ x: 470, y: 480 }, stamp, 1)).toBe('tl');
+		expect(isPointInCornerResizeHandle({ x: 530, y: 480 }, stamp, 1)).toBe('tr');
+		expect(isPointInCornerResizeHandle({ x: 530, y: 520 }, stamp, 1)).toBe('br');
+		expect(isPointInCornerResizeHandle({ x: 470, y: 520 }, stamp, 1)).toBe('bl');
+	});
+
+	it('returns null away from corners', () => {
+		expect(isPointInCornerResizeHandle({ x: 500, y: 500 }, rectStamp(), 1)).toBeNull();
+	});
+
+	it('follows shape rotation', () => {
+		// Quarter turn: top left corner (-30, -20) moves to (+20, -30) relative to center
+		expect(isPointInCornerResizeHandle({ x: 520, y: 470 }, rectStamp({ rotation: Math.PI / 2 }), 1)).toBe(
+			'tl',
+		);
+	});
+
+	it('is not available for arrows and non-shape stamps', () => {
+		expect(isPointInCornerResizeHandle({ x: 470, y: 480 }, rectStamp({ shapeType: 'arrow' }), 1)).toBeNull();
+		expect(isPointInCornerResizeHandle({ x: 470, y: 480 }, rectStamp({ category: 'notes' }), 1)).toBeNull();
 	});
 });

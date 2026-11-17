@@ -8,47 +8,91 @@ import {
 } from '@/helpers/ruler.helpers';
 import { RulerItem, StampItem } from '@/types/editor.types';
 
+function stampAt(y: number): StampItem {
+	return {
+		id: 'st1',
+		x: 100,
+		y,
+		size: 20,
+		text: 'До',
+		mainColor: '#000',
+		strokeColor: '#fff',
+	};
+}
+
 describe('ruler.helpers', () => {
 	const rulers: RulerItem[] = [
 		{ id: 'r1', y: 100 },
 		{ id: 'r2', y: 200 },
 	];
 
-	it('finds ruler near point within threshold', () => {
-		const found = findRulerNearPoint({ x: 50, y: 105 }, rulers, 1);
-		expect(found?.id).toBe('r1');
+	describe('findRulerNearPoint', () => {
+		it('finds a ruler within the threshold', () => {
+			expect(findRulerNearPoint({ x: 50, y: 105 }, rulers, 1)?.id).toBe('r1');
+			expect(findRulerNearPoint({ x: 50, y: 150 }, rulers, 1)).toBeNull();
+		});
 
-		const notFound = findRulerNearPoint({ x: 50, y: 150 }, rulers, 1);
-		expect(notFound).toBeNull();
+		it('picks the closest ruler and scales the threshold with U', () => {
+			const close: RulerItem[] = [
+				{ id: 'a', y: 100 },
+				{ id: 'b', y: 110 },
+			];
+			expect(findRulerNearPoint({ x: 0, y: 107 }, close, 1)?.id).toBe('b');
+			expect(findRulerNearPoint({ x: 0, y: 130 }, rulers, 2)?.id).toBe('r1');
+		});
+
+		it('returns null for an empty list', () => {
+			expect(findRulerNearPoint({ x: 0, y: 0 }, [], 1)).toBeNull();
+		});
 	});
 
-	it('gets closest ruler Y coordinate', () => {
-		expect(getClosestRulerY(198, rulers, 10)).toBe(200);
-		expect(getClosestRulerY(150, rulers, 10)).toBeNull();
+	describe('getClosestRulerY', () => {
+		it('returns the closest ruler Y within the threshold', () => {
+			expect(getClosestRulerY(198, rulers, 10)).toBe(200);
+			expect(getClosestRulerY(150, rulers, 10)).toBeNull();
+		});
+
+		it('returns null for an empty list', () => {
+			expect(getClosestRulerY(100, [], 10)).toBeNull();
+		});
 	});
 
-	it('computes ruler delete button coordinates and hit-testing', () => {
-		const coords = getRulerDeleteCoords(rulers[0], 1);
-		expect(coords.y).toBe(100);
-		expect(coords.x).toBe(18);
+	describe('delete button', () => {
+		it('computes coordinates and scales them with U', () => {
+			expect(getRulerDeleteCoords(rulers[0], 1)).toEqual({ x: 18, y: 100, radius: 9 });
+			expect(getRulerDeleteCoords(rulers[0], 2)).toEqual({ x: 36, y: 100, radius: 18 });
+		});
 
-		expect(isPointInRulerDelete({ x: 18, y: 100 }, rulers[0], 1)).toBe(true);
-		expect(isPointInRulerDelete({ x: 100, y: 100 }, rulers[0], 1)).toBe(false);
+		it('hit-tests the delete button', () => {
+			expect(isPointInRulerDelete({ x: 18, y: 100 }, rulers[0], 1)).toBe(true);
+			expect(isPointInRulerDelete({ x: 100, y: 100 }, rulers[0], 1)).toBe(false);
+		});
 	});
 
-	it('checks if stamp is attached to ruler axis', () => {
-		const stampOnAxis: StampItem = {
-			id: 'st1',
-			x: 100,
-			y: 100.5,
-			size: 20,
-			text: 'До',
-			mainColor: '#000',
-			strokeColor: '#fff',
-		};
-		expect(isStampAttachedToRuler(stampOnAxis, rulers[0], rulers, 1)).toBe(true);
+	describe('isStampAttachedToRuler', () => {
+		it('attaches a stamp lying on the ruler axis', () => {
+			expect(isStampAttachedToRuler(stampAt(100.5), rulers[0], rulers, 1)).toBe(true);
+			expect(isStampAttachedToRuler(stampAt(120), rulers[0], rulers, 1)).toBe(false);
+		});
 
-		const stampFar: StampItem = { ...stampOnAxis, y: 120 };
-		expect(isStampAttachedToRuler(stampFar, rulers[0], rulers, 1)).toBe(false);
+		it('attaches only to the closer of two neighbouring rulers', () => {
+			const near: RulerItem[] = [
+				{ id: 'a', y: 100 },
+				{ id: 'b', y: 102 },
+			];
+			const stamp = stampAt(101.5);
+			expect(isStampAttachedToRuler(stamp, near[0], near, 1)).toBe(false);
+			expect(isStampAttachedToRuler(stamp, near[1], near, 1)).toBe(true);
+		});
+
+		it('attaches to both rulers on an exact tie', () => {
+			const near: RulerItem[] = [
+				{ id: 'a', y: 100 },
+				{ id: 'b', y: 102 },
+			];
+			const stamp = stampAt(101);
+			expect(isStampAttachedToRuler(stamp, near[0], near, 1)).toBe(true);
+			expect(isStampAttachedToRuler(stamp, near[1], near, 1)).toBe(true);
+		});
 	});
 });
