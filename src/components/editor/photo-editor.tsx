@@ -56,6 +56,7 @@ import {
 	toggleChordPart,
 } from '@/helpers/chord.helpers';
 import { findNextAutoCountStep } from '@/helpers/auto-count.helpers';
+import { isKeyboardOwnedByTarget, resolveHotkey, stepToolSize } from '@/helpers/hotkeys.helpers';
 import { getRememberedStampSize } from '@/helpers/stamp-size.helpers';
 import { pickFallbackItem, toggleVisibility } from '@/helpers/visibility.helpers';
 import { getStampCategory } from '@/helpers/stamp.helpers';
@@ -1336,6 +1337,56 @@ export function PhotoEditor() {
 	const handleDeleteSelected = useCallback(() => {
 		stageRef.current?.deleteSelectedStamps();
 	}, []);
+
+	//! Гарячі клавіші: підказки в тулбарі їх уже обіцяли, але обробника не було
+	useEffect(() => {
+		if (!hasCanvas) return;
+
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (event.defaultPrevented) return;
+			const action = resolveHotkey(event);
+			if (!action) return;
+
+			// Typing in a field, a slider with its own arrows, or an open dialog keeps the keys
+			const target = event.target instanceof HTMLElement ? event.target : null;
+			if (isKeyboardOwnedByTarget(target)) return;
+			if (document.querySelector('[role="dialog"]')) return;
+
+			const stage = stageRef.current;
+			if (!stage) return;
+
+			switch (action.type) {
+				case 'undo':
+					stage.undo();
+					break;
+				case 'redo':
+					stage.redo();
+					break;
+				case 'delete':
+					stage.deleteSelectedStamps();
+					break;
+				case 'escape':
+					stage.clearSelection();
+					break;
+				case 'duplicate':
+					// A held key would stack copies on top of each other
+					if (event.repeat) return;
+					stage.duplicateActiveStamp();
+					break;
+				case 'size':
+					handleChangeSize(stepToolSize(currentSize, action.delta));
+					break;
+				case 'nudge':
+					stage.nudgeSelection(action.dx, action.dy);
+					break;
+			}
+			// Backspace would navigate back and Ctrl+D would bookmark the page
+			event.preventDefault();
+		};
+
+		window.addEventListener('keydown', onKeyDown);
+		return () => window.removeEventListener('keydown', onKeyDown);
+	}, [currentSize, handleChangeSize, hasCanvas]);
 
 	const handleToggleCompactRulers = useCallback(() => {
 		const next = !compactRulers;

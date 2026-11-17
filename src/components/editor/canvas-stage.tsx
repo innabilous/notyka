@@ -97,6 +97,9 @@ type StrokeLayer = StrokeLayerState<HTMLCanvasElement>;
 type StampLayer = StampLayerState;
 type EditorLayer = LayerState<HTMLCanvasElement>;
 
+// Pause after the last arrow-key nudge of a selection before it becomes one history step
+const NUDGE_HISTORY_DELAY_MS = 600;
+
 // A stroke that is being drawn right now; becomes a StrokeItem on pointer up
 interface StrokeDraft {
 	id: string;
@@ -177,6 +180,7 @@ export interface CanvasStageHandle {
 	getRulersCount: () => number;
 	commitActiveStamp: (save?: boolean) => void;
 	duplicateActiveStamp: () => void;
+	nudgeSelection: (dxCss: number, dyCss: number) => void;
 	deleteSelectedStamps: () => void;
 	clearSelection: () => void;
 	syncCategorySizes: (category: StampCategory, size: number, shapeType?: ShapeType) => void;
@@ -338,6 +342,8 @@ export function CanvasStage({
 	const currentDrawingPathRef = useRef<Point[]>([]);
 	const accumulatedDrawingPathsRef = useRef<Point[][]>([]);
 	const drawDebounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+	// Arrow-key nudges of a selection are saved as one history step after a short pause
+	const nudgeHistoryTimerRef = useRef<NodeJS.Timeout | null>(null);
 
 	// Multi-touch / Pan flags
 	const isMultiTouchRef = useRef<boolean>(false);
@@ -853,6 +859,11 @@ export function CanvasStage({
 
 	const initCanvas = useCallback(
 		(w: number, h: number, cssW: number, cssH: number, unitScale: number) => {
+			//! Відкладений крок зсуву стосується старого аркуша й не має потрапити в новий
+			if (nudgeHistoryTimerRef.current !== null) {
+				clearTimeout(nudgeHistoryTimerRef.current);
+				nudgeHistoryTimerRef.current = null;
+			}
 			if (!baseCanvasRef.current) baseCanvasRef.current = document.createElement('canvas');
 			if (!bgCanvasRef.current) bgCanvasRef.current = document.createElement('canvas');
 
@@ -1079,6 +1090,10 @@ export function CanvasStage({
 
 	// Full reset to the empty state (placeholder screen) without creating history or autosave
 	const resetCanvas = useCallback(() => {
+		if (nudgeHistoryTimerRef.current !== null) {
+			clearTimeout(nudgeHistoryTimerRef.current);
+			nudgeHistoryTimerRef.current = null;
+		}
 		wipeSheetContent();
 		currentImageRef.current = null;
 		currentProjectIdRef.current = '';
@@ -1157,7 +1172,17 @@ export function CanvasStage({
 		[onContentChange, onRulersCountChange, render, updateUndoRedo],
 	);
 
+	//! Зсув стрілками групується в один крок історії; перед undo/redo відкладений крок треба зберегти,
+	//! інакше undo відкотить стан, якого ще немає в історії
+	const flushPendingNudge = useCallback(() => {
+		if (nudgeHistoryTimerRef.current === null) return;
+		clearTimeout(nudgeHistoryTimerRef.current);
+		nudgeHistoryTimerRef.current = null;
+		saveHistory();
+	}, [saveHistory]);
+
 	const handleUndo = useCallback(() => {
+		flushPendingNudge();
 		if (drawDebounceTimerRef.current) {
 			clearTimeout(drawDebounceTimerRef.current);
 			drawDebounceTimerRef.current = null;
@@ -1169,9 +1194,10 @@ export function CanvasStage({
 		if (!item) return;
 		restoreHistory(item);
 		onNotify('Скасовано');
-	}, [history, onNotify, restoreHistory]);
+	}, [flushPendingNudge, history, onNotify, restoreHistory]);
 
 	const handleRedo = useCallback(() => {
+		flushPendingNudge();
 		if (drawDebounceTimerRef.current) {
 			clearTimeout(drawDebounceTimerRef.current);
 			drawDebounceTimerRef.current = null;
@@ -1183,7 +1209,7 @@ export function CanvasStage({
 		if (!item) return;
 		restoreHistory(item);
 		onNotify('Повернуто');
-	}, [history, onNotify, restoreHistory]);
+	}, [flushPendingNudge, history, onNotify, restoreHistory]);
 
 	const getCanvasCoords = useCallback((cx: number, cy: number): Point => {
 		const canvas = canvasRef.current;
@@ -1279,6 +1305,51 @@ export function CanvasStage({
 		onSelectStamp(cloned);
 		onNotify('Елемент продубльовано');
 	}, [onNotify, onSelectStamp, render, saveHistory]);
+
+	// Moves the active stamp, or the selected group, by a few CSS pixels (arrow keys)
+	const nudgeSelection = useCallback(
+		(dxCss: number, dyCss: number) => {
+			const canvas = canvasRef.current;
+			const ctx = canvas?.getContext('2d');
+			if (!canvas || !ctx) return;
+
+			const active = activeStampRef.current;
+			const selectedIds = selectedStampIdsRef.current;
+			const targets = active
+				? [active]
+				: stampsListRef.current.filter((stamp) => selectedIds.includes(stamp.id));
+			if (targets.length === 0) return;
+
+			const cssWidth = parseFloat(canvas.style.width) || canvas.width;
+			const pixelsPerCss = canvas.width / cssWidth;
+			const dx = dxCss * pixelsPerCss;
+			const dy = dyCss * pixelsPerCss;
+
+			for (const stamp of targets) {
+				stamp.x += dx;
+				stamp.y += dy;
+				if (stamp.endX !== undefined) stamp.endX += dx;
+				if (stamp.endY !== undefined) stamp.endY += dy;
+				// A two-point shape would stretch if only its start were clamped
+				if (stamp.endX === undefined && stamp.endY === undefined) {
+					const clamped = clampStampPosition(stamp.x, stamp.y, stamp, uRef.current, ctx);
+					stamp.x = clamped.x;
+					stamp.y = clamped.y;
+				}
+			}
+			render();
+
+			// The active stamp is saved to history when it is committed; a group is saved here
+			if (!active) {
+				if (nudgeHistoryTimerRef.current !== null) clearTimeout(nudgeHistoryTimerRef.current);
+				nudgeHistoryTimerRef.current = setTimeout(() => {
+					nudgeHistoryTimerRef.current = null;
+					saveHistory();
+				}, NUDGE_HISTORY_DELAY_MS);
+			}
+		},
+		[render, saveHistory],
+	);
 
 	const placeStamp = useCallback(
 		(pt: Point) => {
@@ -3207,6 +3278,7 @@ export function CanvasStage({
 			getRulersCount: () => rulersListRef.current.length,
 			commitActiveStamp,
 			duplicateActiveStamp,
+			nudgeSelection,
 			deleteSelectedStamps,
 			clearSelection,
 			syncCategorySizes,
@@ -3262,6 +3334,7 @@ export function CanvasStage({
 		handleRedo,
 		handleUndo,
 		loadImage,
+		nudgeSelection,
 		loadProject,
 		onContentChange,
 		onNotify,
