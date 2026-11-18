@@ -5,7 +5,7 @@ import {
 	Box,
 	ColorSwatch,
 	Group,
-	Paper,
+	Popover,
 	SegmentedControl,
 	Stack,
 	Text,
@@ -18,8 +18,9 @@ import { ShapeType, StampCategory, ToolMode } from '@/types/editor.types';
 import { isLightColor } from '@/helpers/color.helpers';
 import classes from './color-palette-modal.module.css';
 
-interface ColorPaletteModalProps {
+export interface ColorPaletteModalProps {
 	opened: boolean;
+	onClose?: () => void;
 	currentMode: ToolMode;
 	stampCategory?: StampCategory;
 	selectedShape?: ShapeType;
@@ -29,6 +30,7 @@ interface ColorPaletteModalProps {
 	onChangeMainColor: (color: string) => void;
 	onChangeStrokeColor: (color: string) => void;
 	onToggleBadgeMode?: (isBadge: boolean) => void;
+	children?: React.ReactNode;
 }
 
 interface PaletteGridProps {
@@ -156,8 +158,11 @@ function PipettePicker({ value, onChange }: PipettePickerProps) {
 	);
 }
 
+//! Заміна на Mantine Popover (фокус-трап, Esc, без глобального handleDocClick) (Task 120)
 export function ColorPaletteModal({
 	opened,
+	onClose,
+	children,
 	currentMode,
 	stampCategory,
 	selectedShape = 'rect',
@@ -168,34 +173,25 @@ export function ColorPaletteModal({
 	onChangeStrokeColor,
 	onToggleBadgeMode,
 }: ColorPaletteModalProps) {
-	if (!opened) return null;
-
 	const isStamp = currentMode === 'stamp' || currentMode === 'select';
 	const isShapes = isStamp && stampCategory === 'shapes';
 
-	// Arrow shape uses a single color without fill/stroke split
-	if (isShapes && selectedShape === 'arrow') {
-		const arrowColor =
-			strokeColor && strokeColor !== 'transparent'
-				? strokeColor
-				: mainColor && mainColor !== 'transparent'
-					? mainColor
-					: '#ef4444';
+	function renderContent() {
+		// Arrow shape uses a single color without fill/stroke split
+		if (isShapes && selectedShape === 'arrow') {
+			const arrowColor =
+				strokeColor && strokeColor !== 'transparent'
+					? strokeColor
+					: mainColor && mainColor !== 'transparent'
+						? mainColor
+						: '#ef4444';
 
-		function handleSetArrowColor(color: string) {
-			onChangeMainColor(color);
-			onChangeStrokeColor(color);
-		}
+			const handleSetArrowColor = (color: string) => {
+				onChangeMainColor(color);
+				onChangeStrokeColor(color);
+			};
 
-		return (
-			<Paper
-				id="color-palette-popup"
-				className="popup"
-				p="xs"
-				shadow="none"
-				radius="lg"
-				onClick={(e) => e.stopPropagation()}
-			>
+			return (
 				<Stack gap={6}>
 					<Group justify="space-between" align="center">
 						<Text size="xs" fw={600} c="dimmed">
@@ -211,24 +207,15 @@ export function ColorPaletteModal({
 						ariaPrefix="колір стрілки"
 					/>
 				</Stack>
-			</Paper>
-		);
-	}
+			);
+		}
 
-	// Rectangle and circle/oval allow independent fill and stroke, but at least one must remain visible
-	if (isShapes && (selectedShape === 'rect' || selectedShape === 'circle')) {
-		const isFillTransparent = mainColor === 'transparent';
-		const isStrokeTransparent = strokeColor === 'transparent';
+		// Rectangle and circle/oval allow independent fill and stroke, but at least one must remain visible
+		if (isShapes && (selectedShape === 'rect' || selectedShape === 'circle')) {
+			const isFillTransparent = mainColor === 'transparent';
+			const isStrokeTransparent = strokeColor === 'transparent';
 
-		return (
-			<Paper
-				id="color-palette-popup"
-				className="popup"
-				p="xs"
-				shadow="none"
-				radius="lg"
-				onClick={(e) => e.stopPropagation()}
-			>
+			return (
 				<Stack gap="xs">
 					{/* 1. Shape fill color */}
 					<Stack gap={6}>
@@ -284,19 +271,10 @@ export function ColorPaletteModal({
 						/>
 					</Stack>
 				</Stack>
-			</Paper>
-		);
-	}
+			);
+		}
 
-	return (
-		<Paper
-			id="color-palette-popup"
-			className="popup"
-			p="xs"
-			shadow="none"
-			radius="lg"
-			onClick={(e) => e.stopPropagation()}
-		>
+		return (
 			<Stack gap="xs">
 				<Stack gap={6}>
 					<Group justify="space-between" align="center">
@@ -348,6 +326,28 @@ export function ColorPaletteModal({
 					</Stack>
 				)}
 			</Stack>
-		</Paper>
+		);
+	}
+
+	return (
+		<Popover
+			opened={opened}
+			onChange={(isOpen) => {
+				if (!isOpen) onClose?.();
+			}}
+			position="bottom"
+			shadow="xl"
+			radius="lg"
+			withinPortal
+			trapFocus
+		>
+			{children ? <Popover.Target>{children}</Popover.Target> : null}
+			<Popover.Dropdown
+				id="color-palette-popup"
+				className={clsx('popup', classes.paletteDropdown)}
+			>
+				{renderContent()}
+			</Popover.Dropdown>
+		</Popover>
 	);
 }

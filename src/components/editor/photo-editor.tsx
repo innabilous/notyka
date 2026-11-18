@@ -5,11 +5,9 @@ import { Box, UnstyledButton } from '@mantine/core';
 import clsx from 'clsx';
 import { Maximize2 } from 'lucide-react';
 import { AppPreloader } from '@/components/common/app-preloader';
-import { ColorPaletteModal } from '@/components/modals/color-palette-modal';
 import { ConfirmModal } from '@/components/modals/confirm-modal';
 import { CustomStampModal } from '@/components/modals/custom-stamp-modal';
 import { ImageCropModal } from '@/components/modals/image-crop-modal';
-import { ImageMenuModal } from '@/components/modals/image-menu-modal';
 import { ProjectsHistoryModal } from '@/components/modals/projects-history-modal';
 import { SettingsModal } from '@/components/modals/settings-modal';
 import { RulerSettings } from '@/components/settings/ruler-settings';
@@ -253,41 +251,6 @@ export function PhotoEditor() {
 			setSelectFilterCategory('all');
 		}
 	}, [availableStampCategories, selectFilterCategory]);
-
-	// Outside click listener for popups
-	useEffect(() => {
-		const handleDocClick = (e: MouseEvent) => {
-			//! Не закриваємо палітру, якщо фокус або клік на системному input[type="color"] (iOS bug)
-			if (
-				(document.activeElement instanceof HTMLInputElement &&
-					document.activeElement.type === 'color') ||
-				(e.target instanceof HTMLInputElement && e.target.type === 'color')
-			) {
-				return;
-			}
-
-			const path = e.composedPath();
-			const isInsideMenu = path.some(
-				(el) =>
-					el instanceof HTMLElement && (el.id === 'image-menu' || el.id === 'btn-toggle-menu'),
-			);
-			if (!isInsideMenu) {
-				setIsMenuOpen(false);
-			}
-
-			const isInsidePalette = path.some(
-				(el) =>
-					el instanceof HTMLElement &&
-					(el.id === 'color-palette-popup' || el.id === 'btn-toggle-palette'),
-			);
-			if (!isInsidePalette) {
-				setIsPaletteOpen(false);
-			}
-		};
-
-		document.addEventListener('click', handleDocClick);
-		return () => document.removeEventListener('click', handleDocClick);
-	}, []);
 
 	const { restore: restoreStampPanel } = stampPanel;
 
@@ -1533,6 +1496,41 @@ export function PhotoEditor() {
 				selectionShape={selectionShape}
 				selectionMode={selectionMode}
 				selectedCount={selectedStampsCount}
+				selectedShape={selectedShape}
+				stampBadgeMode={stampBadgeMode}
+				isPaletteOpen={isPaletteOpen}
+				onClosePalette={() => setIsPaletteOpen(false)}
+				onChangeMainColor={handleChangeMainColor}
+				onChangeStrokeColor={handleChangeStrokeColor}
+				onToggleBadgeMode={handleToggleBadgeMode}
+				isMenuOpen={isMenuOpen}
+				onCloseMenu={() => setIsMenuOpen(false)}
+				onUploadClick={() => {
+					setIsMenuOpen(false);
+					fileInputRef.current?.click();
+				}}
+				onNewBlank={() => {
+					setIsMenuOpen(false);
+					stageRef.current?.createBlank();
+					setHasCanvas(true);
+				}}
+				onOpenHistory={handleOpenHistory}
+				onOpenSettings={() => {
+					setIsMenuOpen(false);
+					setIsSettingsOpen(true);
+				}}
+				onClear={() => {
+					setIsMenuOpen(false);
+					if (!hasCanvas) {
+						showToast('Немає аркуша для очищення');
+						return;
+					}
+					setIsClearConfirmOpen(true);
+				}}
+				onSavePng={handleSavePng}
+				onSaveJpeg={handleSaveJpeg}
+				onPrint={handlePrint}
+				onShare={handleShare}
 				onToggleAreaSelect={() => setAreaSelectEnabled((prev) => !prev)}
 				onChangeSelectionShape={setSelectionShape}
 				onChangeSelectionMode={setSelectionMode}
@@ -1622,37 +1620,6 @@ export function PhotoEditor() {
 				onChange={handleFileChange}
 			/>
 
-			<ImageMenuModal
-				opened={isMenuOpen}
-				onClose={() => setIsMenuOpen(false)}
-				onUploadClick={() => {
-					setIsMenuOpen(false);
-					fileInputRef.current?.click();
-				}}
-				onNewBlank={() => {
-					setIsMenuOpen(false);
-					stageRef.current?.createBlank();
-					setHasCanvas(true);
-				}}
-				onOpenHistory={handleOpenHistory}
-				onOpenSettings={() => {
-					setIsMenuOpen(false);
-					setIsSettingsOpen(true);
-				}}
-				onClear={() => {
-					setIsMenuOpen(false);
-					if (!hasCanvas) {
-						showToast('Немає аркуша для очищення');
-						return;
-					}
-					setIsClearConfirmOpen(true);
-				}}
-				onSavePng={handleSavePng}
-				onSaveJpeg={handleSaveJpeg}
-				onPrint={handlePrint}
-				onShare={handleShare}
-			/>
-
 			<SettingsModal
 				opened={isSettingsOpen}
 				visibleTools={visibleTools}
@@ -1697,19 +1664,6 @@ export function PhotoEditor() {
 				onDeleteProject={handleDeleteProject}
 				onRenameProject={handleRenameProject}
 				onClose={() => setIsHistoryOpen(false)}
-			/>
-
-			<ColorPaletteModal
-				opened={isPaletteOpen}
-				currentMode={currentMode}
-				stampCategory={stampCategory}
-				selectedShape={selectedShape}
-				mainColor={currentMainColor}
-				strokeColor={currentStrokeColor}
-				stampBadgeMode={stampBadgeMode}
-				onChangeMainColor={handleChangeMainColor}
-				onChangeStrokeColor={handleChangeStrokeColor}
-				onToggleBadgeMode={handleToggleBadgeMode}
 			/>
 
 			<ConfirmModal

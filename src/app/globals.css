@@ -422,15 +422,6 @@ textarea:focus-visible {
 	background: var(--popup-bg);
 }
 
-.menu-backdrop {
-	position: fixed;
-	inset: 0;
-	z-index: 29;
-	background: rgba(0, 0, 0, 0.45);
-	pointer-events: auto;
-	-webkit-tap-highlight-color: transparent;
-}
-
 #image-menu {
 	top: calc(3.25rem + env(safe-area-inset-top, 0px));
 	right: 0.85rem;

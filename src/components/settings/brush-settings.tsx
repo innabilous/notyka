@@ -4,16 +4,24 @@ import React, { useLayoutEffect, useRef } from 'react';
 import { Box, UnstyledButton } from '@mantine/core';
 import clsx from 'clsx';
 import { ArrowUpDown, Lock, Minus, Plus, Unlock } from 'lucide-react';
-import { StampCategory, ToolMode } from '@/types/editor.types';
+import { ColorPaletteModal } from '@/components/modals/color-palette-modal';
+import { ShapeType, StampCategory, ToolMode } from '@/types/editor.types';
 import classes from './brush-settings.module.css';
 
 interface BrushSettingsProps {
 	currentMode: ToolMode;
 	stampCategory?: StampCategory;
+	selectedShape?: ShapeType;
 	brushSize: number;
 	sizeLocked: boolean;
 	mainColor: string;
 	strokeColor: string;
+	stampBadgeMode?: boolean;
+	isPaletteOpen?: boolean;
+	onClosePalette?: () => void;
+	onChangeMainColor?: (color: string) => void;
+	onChangeStrokeColor?: (color: string) => void;
+	onToggleBadgeMode?: (isBadge: boolean) => void;
 	isSideSliderOpen?: boolean;
 	onChangeSize: (size: number) => void;
 	onToggleLock: (e: React.MouseEvent) => void;
@@ -25,10 +33,17 @@ interface BrushSettingsProps {
 export function BrushSettings({
 	currentMode,
 	stampCategory,
+	selectedShape,
 	brushSize,
 	sizeLocked,
 	mainColor,
 	strokeColor,
+	stampBadgeMode,
+	isPaletteOpen,
+	onClosePalette,
+	onChangeMainColor,
+	onChangeStrokeColor,
+	onToggleBadgeMode,
 	isSideSliderOpen,
 	onChangeSize,
 	onToggleLock,
@@ -130,24 +145,38 @@ export function BrushSettings({
 				</UnstyledButton>
 			</Box>
 
-			<UnstyledButton
-				id="btn-toggle-palette"
-				className={clsx(isEraser && 'hidden')}
-				aria-label="Кольори"
-				onClick={onTogglePalette}
+			<ColorPaletteModal
+				opened={Boolean(isPaletteOpen)}
+				onClose={onClosePalette}
+				currentMode={currentMode}
+				stampCategory={stampCategory}
+				selectedShape={selectedShape}
+				mainColor={mainColor}
+				strokeColor={strokeColor}
+				stampBadgeMode={stampBadgeMode}
+				onChangeMainColor={onChangeMainColor ?? (() => undefined)}
+				onChangeStrokeColor={onChangeStrokeColor ?? (() => undefined)}
+				onToggleBadgeMode={onToggleBadgeMode}
 			>
-				<Box id="color-preview" ref={previewRef} className={classes.colorPreview}>
-					<span
-						id="stroke-transparent-icon"
-						className={clsx(
-							classes.transparentIcon,
-							(isShapes || !(isStrokeTransparent && !isFillTransparent)) && 'hidden',
-						)}
-					>
-						✕
-					</span>
-				</Box>
-			</UnstyledButton>
+				<UnstyledButton
+					id="btn-toggle-palette"
+					className={clsx(isEraser && 'hidden')}
+					aria-label="Кольори"
+					onClick={onTogglePalette}
+				>
+					<Box id="color-preview" ref={previewRef} className={classes.colorPreview}>
+						<span
+							id="stroke-transparent-icon"
+							className={clsx(
+								classes.transparentIcon,
+								(isShapes || !(isStrokeTransparent && !isFillTransparent)) && 'hidden',
+							)}
+						>
+							✕
+						</span>
+					</Box>
+				</UnstyledButton>
+			</ColorPaletteModal>
 		</Box>
 	);
 }

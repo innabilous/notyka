@@ -1,8 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Box, Divider, NavLink, Paper, ScrollArea, Stack } from '@mantine/core';
-import clsx from 'clsx';
+import { Box, Menu, ScrollArea, Text } from '@mantine/core';
 import {
 	Clock,
 	Download,
@@ -15,7 +14,7 @@ import {
 } from 'lucide-react';
 import classes from './image-menu-modal.module.css';
 
-interface ImageMenuModalProps {
+export interface ImageMenuModalProps {
 	opened: boolean;
 	onClose?: () => void;
 	onUploadClick: () => void;
@@ -27,8 +26,10 @@ interface ImageMenuModalProps {
 	onSaveJpeg: () => void;
 	onPrint: () => void;
 	onShare: () => void;
+	children?: React.ReactNode;
 }
 
+//! Меню замінено на Mantine Menu (фокус-трап, Esc, стрілки, без саморобного backdrop) (Task 120)
 export function ImageMenuModal({
 	opened,
 	onClose,
@@ -41,33 +42,24 @@ export function ImageMenuModal({
 	onSaveJpeg,
 	onPrint,
 	onShare,
+	children,
 }: ImageMenuModalProps) {
-	if (!opened) return null;
-
-	function handleBackdropClick(e: React.MouseEvent) {
-		e.stopPropagation();
-		e.preventDefault();
-		onClose?.();
-	}
-
 	return (
-		<>
-			{/* Backdrop blocking canvas/stamp pointer events and closing menu on outside click */}
-			<Box
-				className="menu-backdrop"
-				onClick={handleBackdropClick}
-				onMouseDown={(e) => e.stopPropagation()}
-				onPointerDown={(e) => e.stopPropagation()}
-			/>
+		<Menu
+			opened={opened}
+			onChange={(isOpen) => {
+				if (!isOpen) onClose?.();
+			}}
+			position="bottom-end"
+			shadow="xl"
+			radius="md"
+			width={250}
+			withinPortal
+			closeOnItemClick
+		>
+			{children ? <Menu.Target>{children}</Menu.Target> : null}
 
-			<Paper
-				id="image-menu"
-				className={clsx('popup', classes.menuPaper)}
-				shadow="none"
-				radius="lg"
-				onClick={(e) => e.stopPropagation()}
-				onMouseDown={(e) => e.stopPropagation()}
-			>
+			<Menu.Dropdown id="image-menu" className={classes.menuDropdown}>
 				<ScrollArea.Autosize
 					className={classes.scrollArea}
 					type="hover"
@@ -75,77 +67,62 @@ export function ImageMenuModal({
 					scrollbarSize={5}
 					offsetScrollbars
 				>
-					<Stack gap={2}>
-						{/* Group 1: Canvas actions */}
-						<NavLink
-							leftSection={<ImagePlus size={16} />}
-							label="Відкрити фото"
-							onClick={onUploadClick}
-						/>
+					<Menu.Item leftSection={<ImagePlus size={16} />} onClick={onUploadClick}>
+						Відкрити фото
+					</Menu.Item>
 
-						<NavLink
-							leftSection={<FilePlus size={16} />}
-							label="Новий білий аркуш"
-							onClick={onNewBlank}
-						/>
+					<Menu.Item leftSection={<FilePlus size={16} />} onClick={onNewBlank}>
+						Новий білий аркуш
+					</Menu.Item>
 
-						<NavLink
-							leftSection={<Clock size={16} />}
-							label="Історія проєктів"
-							onClick={onOpenHistory}
-						/>
+					<Menu.Item leftSection={<Clock size={16} />} onClick={onOpenHistory}>
+						Історія проєктів
+					</Menu.Item>
 
-						<Divider my={4} />
+					<Menu.Divider />
 
-						{/* Group 2: Export */}
-						<NavLink
-							leftSection={<Download size={16} />}
-							label="Зберегти як PNG"
-							description="Максимальна якість"
-							onClick={onSavePng}
-						/>
+					<Menu.Item leftSection={<Download size={16} />} onClick={onSavePng}>
+						<Box>
+							<Text size="sm">Зберегти як PNG</Text>
+							<Text size="xs" c="dimmed">
+								Максимальна якість
+							</Text>
+						</Box>
+					</Menu.Item>
 
-						<NavLink
-							leftSection={<Download size={16} />}
-							label="Зберегти як JPEG"
-							description="Менший розмір для фото"
-							onClick={onSaveJpeg}
-						/>
+					<Menu.Item leftSection={<Download size={16} />} onClick={onSaveJpeg}>
+						<Box>
+							<Text size="sm">Зберегти як JPEG</Text>
+							<Text size="xs" c="dimmed">
+								Менший розмір для фото
+							</Text>
+						</Box>
+					</Menu.Item>
 
-						<NavLink
-							leftSection={<Printer size={16} />}
-							label="Друк / PDF"
-							description="Аркуш для друку або PDF"
-							onClick={onPrint}
-						/>
+					<Menu.Item leftSection={<Printer size={16} />} onClick={onPrint}>
+						<Box>
+							<Text size="sm">Друк / PDF</Text>
+							<Text size="xs" c="dimmed">
+								Аркуш для друку або PDF
+							</Text>
+						</Box>
+					</Menu.Item>
 
-						<NavLink
-							leftSection={<Share2 size={16} />}
-							label="Поділитися"
-							onClick={onShare}
-						/>
+					<Menu.Item leftSection={<Share2 size={16} />} onClick={onShare}>
+						Поділитися
+					</Menu.Item>
 
-						<Divider my={4} />
+					<Menu.Divider />
 
-						{/* Group 3: Settings & Clear */}
-						<NavLink
-							leftSection={<Settings size={16} />}
-							label="Налаштування"
-							onClick={(e) => {
-								e.stopPropagation();
-								onOpenSettings();
-							}}
-						/>
+					<Menu.Item leftSection={<Settings size={16} />} onClick={onOpenSettings}>
+						Налаштування
+					</Menu.Item>
 
-						<NavLink
-							leftSection={<RotateCcw size={16} />}
-							label="Очистити аркуш"
-							color="red"
-							onClick={onClear}
-						/>
-					</Stack>
+					<Menu.Item leftSection={<RotateCcw size={16} />} color="red" onClick={onClear}>
+						Очистити аркуш
+					</Menu.Item>
 				</ScrollArea.Autosize>
-			</Paper>
-		</>
+			</Menu.Dropdown>
+		</Menu>
 	);
 }

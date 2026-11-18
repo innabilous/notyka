@@ -1,4 +1,7 @@
-.menuPaper {
+.menuDropdown {
+	background: var(--popup-bg);
+	border: none;
+	border-radius: 16px;
 	padding: 0.375rem;
 }
 
