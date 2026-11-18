@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import {
+	Box,
 	Button,
 	Center,
 	Divider,
@@ -275,11 +276,7 @@ export function SettingsModal({
 									const isChecked = visibleTools[id] ?? true;
 									return (
 										<Paper key={id} p="xs" radius="lg" className={classes.rowCard}>
-											<UnstyledButton
-												onClick={() => onToggleTool(id)}
-												className={classes.rowButton}
-												aria-label={`Перемкнути інструмент ${label}`}
-											>
+											<Box component="label" className={classes.rowButton}>
 												<Group
 													justify="space-between"
 													align="center"
@@ -300,7 +297,7 @@ export function SettingsModal({
 														aria-label={label}
 													/>
 												</Group>
-											</UnstyledButton>
+											</Box>
 										</Paper>
 									);
 								})}
@@ -319,11 +316,7 @@ export function SettingsModal({
 									const isChecked = visibleStampCategories[id] ?? true;
 									return (
 										<Paper key={id} p="xs" radius="lg" className={classes.rowCard}>
-											<UnstyledButton
-												onClick={() => onToggleStampCategory(id)}
-												className={classes.rowButton}
-												aria-label={`Перемкнути категорію ${label}`}
-											>
+											<Box component="label" className={classes.rowButton}>
 												<Group
 													justify="space-between"
 													align="center"
@@ -344,7 +337,7 @@ export function SettingsModal({
 														aria-label={label}
 													/>
 												</Group>
-											</UnstyledButton>
+											</Box>
 										</Paper>
 									);
 								})}
@@ -360,11 +353,7 @@ export function SettingsModal({
 							</Text>
 							<Stack gap="xs">
 								<Paper p="xs" radius="lg" className={classes.rowCard}>
-									<UnstyledButton
-										onClick={onToggleDeleteBtn}
-										className={classes.rowButton}
-										aria-label="Кошик на штампі"
-									>
+									<Box component="label" className={classes.rowButton}>
 										<Group
 											justify="space-between"
 											align="center"
@@ -385,15 +374,11 @@ export function SettingsModal({
 												aria-label="Кошик на штампі"
 											/>
 										</Group>
-									</UnstyledButton>
+									</Box>
 								</Paper>
 
 								<Paper p="xs" radius="lg" className={classes.rowCard}>
-									<UnstyledButton
-										onClick={onToggleResizeHandles}
-										className={classes.rowButton}
-										aria-label="Хендли розміру на рамці"
-									>
+									<Box component="label" className={classes.rowButton}>
 										<Group
 											justify="space-between"
 											align="center"
@@ -414,7 +399,7 @@ export function SettingsModal({
 												aria-label="Хендли розміру на рамці"
 											/>
 										</Group>
-									</UnstyledButton>
+									</Box>
 								</Paper>
 							</Stack>
 						</Stack>
@@ -427,11 +412,7 @@ export function SettingsModal({
 								Панель лінійок
 							</Text>
 							<Paper p="xs" radius="lg" className={classes.rowCard}>
-								<UnstyledButton
-									onClick={onToggleCompactRulers}
-									className={classes.rowButton}
-									aria-label="Компактний вигляд у топбарі"
-								>
+								<Box component="label" className={classes.rowButton}>
 									<Group
 										justify="space-between"
 										align="center"
@@ -459,7 +440,7 @@ export function SettingsModal({
 											aria-label="Компактний вигляд у топбарі"
 										/>
 									</Group>
-								</UnstyledButton>
+								</Box>
 							</Paper>
 						</Stack>
 

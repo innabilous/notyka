@@ -3818,7 +3818,13 @@ export function CanvasStage({
 				</button>
 			</Box>
 
-			<canvas id="editor-canvas" ref={canvasRef} className={clsx(!hasCanvas && 'hidden')} />
+			<canvas
+				id="editor-canvas"
+				ref={canvasRef}
+				role="img"
+				aria-label="Робоче полотно редактора нот"
+				className={clsx(!hasCanvas && 'hidden')}
+			/>
 		</Box>
 	);
 }
