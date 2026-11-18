@@ -1,4 +1,4 @@
-import { IDBVersionChangeEvent, IDBFactory } from 'fake-indexeddb';
+import { IDBVersionChangeEvent, IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	clearAllStorage,
@@ -576,6 +576,48 @@ describe('clearAllStorage', () => {
 
 	it('works on an empty database', async () => {
 		await expect(clearAllStorage()).resolves.toBeUndefined();
+	});
+});
+
+describe('storage quota and concurrency', () => {
+	it('rejects saveProject when storage quota is exceeded', async () => {
+		const originalPut = IDBObjectStore.prototype.put;
+		const quotaError = new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+
+		vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+			this: IDBObjectStore,
+			value: unknown,
+			key?: IDBValidKey,
+		) {
+			if (this.name === 'projects') {
+				throw quotaError;
+			}
+			return originalPut.call(this, value, key);
+		});
+
+		try {
+			await expect(saveProject(makeProject({ id: 'huge' }))).rejects.toThrow(
+				'The quota has been exceeded.',
+			);
+		} finally {
+			vi.restoreAllMocks();
+		}
+	});
+
+	it('handles concurrent saveProjectAsCurrent operations safely', async () => {
+		const p1 = makeProject({ id: 'p1', title: 'First', updatedAt: 100 });
+		const p2 = makeProject({ id: 'p2', title: 'Second', updatedAt: 200 });
+
+		await Promise.all([saveProjectAsCurrent(p1), saveProjectAsCurrent(p2)]);
+
+		const list = await getProjectsList();
+		const ids = list.map((p) => p.id);
+		expect(ids).toContain('p1');
+		expect(ids).toContain('p2');
+
+		const current = await loadCurrentSession();
+		expect(current).not.toBeNull();
+		expect(['p1', 'p2']).toContain(current?.id);
 	});
 });
 
