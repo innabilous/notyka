@@ -93,7 +93,12 @@ export function BrushSettings({
 		<Box id="brush-settings" className={classes.root}>
 			<UnstyledButton
 				id="btn-size-lock"
-				className={clsx(sizeLocked && 'locked', !isStamp && 'hidden')}
+				className={clsx(
+					'btn-size-lock',
+					classes.sizeLock,
+					sizeLocked && clsx('locked', classes.sizeLockLocked),
+					!isStamp && 'hidden',
+				)}
 				aria-label={
 					sizeLocked ? 'Спільний розмір для всіх нот' : 'Кожна нота має власний розмір'
 				}
@@ -160,7 +165,7 @@ export function BrushSettings({
 			>
 				<UnstyledButton
 					id="btn-toggle-palette"
-					className={clsx(isEraser && 'hidden')}
+					className={clsx('btn-toggle-palette', classes.paletteTrigger, isEraser && 'hidden')}
 					aria-label="Кольори"
 					onClick={onTogglePalette}
 				>
