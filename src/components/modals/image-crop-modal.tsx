@@ -13,7 +13,13 @@ import {
 	Undo2,
 	X,
 } from 'lucide-react';
-import { CropAspectRatio, NormalizedCropRect, applyCropAspectRatio } from '@/helpers/crop.helpers';
+import {
+	CropAspectRatio,
+	CropHandleMode,
+	NormalizedCropRect,
+	applyCropAspectRatio,
+	resizeCropRect,
+} from '@/helpers/crop.helpers';
 import classes from './image-crop-modal.module.css';
 
 interface ImageCropModalProps {
@@ -45,7 +51,7 @@ export function ImageCropModal({
 	const [enhanceClarity, setEnhanceClarity] = useState<boolean>(false);
 
 	const [crop, setCrop] = useState<NormalizedCropRect>({ x: 0, y: 0, w: 1, h: 1 });
-	const dragModeRef = useRef<'move' | 'nw' | 'ne' | 'se' | 'sw' | null>(null);
+	const dragModeRef = useRef<CropHandleMode | null>(null);
 	const dragStartRef = useRef<{ clientX: number; clientY: number; startCrop: NormalizedCropRect }>(
 		{
 			clientX: 0,
@@ -142,10 +148,7 @@ export function ImageCropModal({
 		setCrop({ x: 0, y: 0, w: 1, h: 1 });
 	}
 
-	function onPointerDown(
-		mode: 'move' | 'nw' | 'ne' | 'se' | 'sw',
-		e: React.PointerEvent<HTMLDivElement>,
-	) {
+	function onPointerDown(mode: CropHandleMode, e: React.PointerEvent<HTMLDivElement>) {
 		e.stopPropagation();
 		e.preventDefault();
 		dragModeRef.current = mode;
@@ -168,88 +171,18 @@ export function ImageCropModal({
 			const start = dragStartRef.current.startCrop;
 			const mode = dragModeRef.current;
 
-			let nx = start.x;
-			let ny = start.y;
-			let nw = start.w;
-			let nh = start.h;
+			const nextCrop = resizeCropRect({
+				mode,
+				startCrop: start,
+				dx,
+				dy,
+				aspectRatio,
+				imgW: imageElement.naturalWidth || imageElement.width,
+				imgH: imageElement.naturalHeight || imageElement.height,
+				rotation,
+			});
 
-			if (mode === 'move') {
-				nx = Math.max(0, Math.min(1 - start.w, start.x + dx));
-				ny = Math.max(0, Math.min(1 - start.h, start.y + dy));
-			} else if (aspectRatio === 'free') {
-				if (mode === 'se') {
-					nw = Math.max(0.1, Math.min(1 - start.x, start.w + dx));
-					nh = Math.max(0.1, Math.min(1 - start.y, start.h + dy));
-				} else if (mode === 'sw') {
-					const maxDx = start.w - 0.1;
-					const realDx = Math.max(-start.x, Math.min(maxDx, dx));
-					nx = start.x + realDx;
-					nw = start.w - realDx;
-					nh = Math.max(0.1, Math.min(1 - start.y, start.h + dy));
-				} else if (mode === 'ne') {
-					const maxDy = start.h - 0.1;
-					const realDy = Math.max(-start.y, Math.min(maxDy, dy));
-					ny = start.y + realDy;
-					nh = start.h - realDy;
-					nw = Math.max(0.1, Math.min(1 - start.x, start.w + dx));
-				} else if (mode === 'nw') {
-					const maxDx = start.w - 0.1;
-					const maxDy = start.h - 0.1;
-					const realDx = Math.max(-start.x, Math.min(maxDx, dx));
-					const realDy = Math.max(-start.y, Math.min(maxDy, dy));
-					nx = start.x + realDx;
-					nw = start.w - realDx;
-					ny = start.y + realDy;
-					nh = start.h - realDy;
-				}
-			} else {
-				let targetRatio = 1;
-				if (aspectRatio === '1:1') targetRatio = 1;
-				if (aspectRatio === '4:3') targetRatio = 4 / 3;
-				if (aspectRatio === '16:9') targetRatio = 16 / 9;
-				if (aspectRatio === '3:4') targetRatio = 3 / 4;
-
-				const isSwap = rotation % 180 !== 0;
-				const effW = isSwap ? imageElement.height : imageElement.width;
-				const effH = isSwap ? imageElement.width : imageElement.height;
-				const normRatio = (targetRatio * effH) / effW;
-
-				if (mode === 'se') {
-					nw = Math.max(0.1, Math.min(1 - start.x, start.w + dx));
-					nh = nw / normRatio;
-					if (nh > 1 - start.y) {
-						nh = 1 - start.y;
-						nw = nh * normRatio;
-					}
-				} else if (mode === 'sw') {
-					nw = Math.max(0.1, Math.min(start.x + start.w, start.w - dx));
-					nh = nw / normRatio;
-					if (nh > 1 - start.y) {
-						nh = 1 - start.y;
-						nw = nh * normRatio;
-					}
-					nx = start.x + start.w - nw;
-				} else if (mode === 'ne') {
-					nw = Math.max(0.1, Math.min(1 - start.x, start.w + dx));
-					nh = nw / normRatio;
-					if (nh > start.y + start.h) {
-						nh = start.y + start.h;
-						nw = nh * normRatio;
-					}
-					ny = start.y + start.h - nh;
-				} else if (mode === 'nw') {
-					nw = Math.max(0.1, Math.min(start.x + start.w, start.w - dx));
-					nh = nw / normRatio;
-					if (nh > start.y + start.h) {
-						nh = start.y + start.h;
-						nw = nh * normRatio;
-					}
-					nx = start.x + start.w - nw;
-					ny = start.y + start.h - nh;
-				}
-			}
-
-			setCrop({ x: nx, y: ny, w: nw, h: nh });
+			setCrop(nextCrop);
 		}
 
 		function handlePointerUp() {
@@ -389,19 +322,53 @@ export function ImageCropModal({
 							<Box
 								className={clsx(classes.handle, classes.handleNw)}
 								onPointerDown={(e) => onPointerDown('nw', e)}
-							/>
+							>
+								<Box className={classes.handleIndicatorNw} />
+							</Box>
 							<Box
 								className={clsx(classes.handle, classes.handleNe)}
 								onPointerDown={(e) => onPointerDown('ne', e)}
-							/>
+							>
+								<Box className={classes.handleIndicatorNe} />
+							</Box>
 							<Box
 								className={clsx(classes.handle, classes.handleSe)}
 								onPointerDown={(e) => onPointerDown('se', e)}
-							/>
+							>
+								<Box className={classes.handleIndicatorSe} />
+							</Box>
 							<Box
 								className={clsx(classes.handle, classes.handleSw)}
 								onPointerDown={(e) => onPointerDown('sw', e)}
-							/>
+							>
+								<Box className={classes.handleIndicatorSw} />
+							</Box>
+
+							{/* Side handles */}
+							<Box
+								className={clsx(classes.handle, classes.handleN)}
+								onPointerDown={(e) => onPointerDown('n', e)}
+							>
+								<Box className={classes.handleIndicatorH} />
+							</Box>
+							<Box
+								className={clsx(classes.handle, classes.handleS)}
+								onPointerDown={(e) => onPointerDown('s', e)}
+							>
+								<Box className={classes.handleIndicatorH} />
+							</Box>
+							<Box
+								className={clsx(classes.handle, classes.handleW)}
+								onPointerDown={(e) => onPointerDown('w', e)}
+							>
+								<Box className={classes.handleIndicatorV} />
+							</Box>
+							<Box
+								className={clsx(classes.handle, classes.handleE)}
+								onPointerDown={(e) => onPointerDown('e', e)}
+							>
+								<Box className={classes.handleIndicatorV} />
+							</Box>
 						</Box>
 					</Box>
 				)}

@@ -90,40 +90,104 @@
 
 .handle {
 	position: absolute;
-	width: 1rem;
-	height: 1rem;
+	width: 44px;
+	height: 44px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	touch-action: none;
+	user-select: none;
+	z-index: 5;
 }
 
 .handleNw {
-	left: -0.5rem;
-	top: -0.5rem;
-	border-left: 4px solid var(--accent);
-	border-top: 4px solid var(--accent);
+	left: -22px;
+	top: -22px;
 	cursor: nwse-resize;
 }
 
 .handleNe {
-	right: -0.5rem;
-	top: -0.5rem;
-	border-right: 4px solid var(--accent);
-	border-top: 4px solid var(--accent);
+	right: -22px;
+	top: -22px;
 	cursor: nesw-resize;
 }
 
 .handleSe {
-	right: -0.5rem;
-	bottom: -0.5rem;
-	border-right: 4px solid var(--accent);
-	border-bottom: 4px solid var(--accent);
+	right: -22px;
+	bottom: -22px;
 	cursor: nwse-resize;
 }
 
 .handleSw {
-	left: -0.5rem;
-	bottom: -0.5rem;
+	left: -22px;
+	bottom: -22px;
+	cursor: nesw-resize;
+}
+
+.handleN {
+	top: -22px;
+	left: calc(50% - 22px);
+	cursor: ns-resize;
+}
+
+.handleS {
+	bottom: -22px;
+	left: calc(50% - 22px);
+	cursor: ns-resize;
+}
+
+.handleW {
+	left: -22px;
+	top: calc(50% - 22px);
+	cursor: ew-resize;
+}
+
+.handleE {
+	right: -22px;
+	top: calc(50% - 22px);
+	cursor: ew-resize;
+}
+
+.handleIndicatorNw {
+	width: 14px;
+	height: 14px;
+	border-left: 4px solid var(--accent);
+	border-top: 4px solid var(--accent);
+}
+
+.handleIndicatorNe {
+	width: 14px;
+	height: 14px;
+	border-right: 4px solid var(--accent);
+	border-top: 4px solid var(--accent);
+}
+
+.handleIndicatorSe {
+	width: 14px;
+	height: 14px;
+	border-right: 4px solid var(--accent);
+	border-bottom: 4px solid var(--accent);
+}
+
+.handleIndicatorSw {
+	width: 14px;
+	height: 14px;
 	border-left: 4px solid var(--accent);
 	border-bottom: 4px solid var(--accent);
-	cursor: nesw-resize;
+}
+
+.handleIndicatorH {
+	width: 20px;
+	height: 4px;
+	background: var(--accent);
+	border-radius: 2px;
+}
+
+.handleIndicatorV {
+	width: 4px;
+	height: 20px;
+	background: var(--accent);
+	border-radius: 2px;
 }
 
 .bottomBar {

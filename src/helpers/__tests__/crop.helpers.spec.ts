@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyCropAspectRatio } from '@/helpers/crop.helpers';
+import { applyCropAspectRatio, resizeCropRect } from '@/helpers/crop.helpers';
 
 describe('applyCropAspectRatio', () => {
 	const fullCrop = { x: 0, y: 0, w: 1, h: 1 };
@@ -90,5 +90,102 @@ describe('applyCropAspectRatio', () => {
 		expect(result.y + result.h).toBeLessThanOrEqual(1);
 		expect(result.x).toBeCloseTo(0.9);
 		expect(result.y).toBeCloseTo(0.9);
+	});
+});
+
+describe('resizeCropRect', () => {
+	const initial = { x: 0.2, y: 0.2, w: 0.6, h: 0.6 };
+
+	it('moves crop rect when mode is move', () => {
+		const result = resizeCropRect({
+			mode: 'move',
+			startCrop: initial,
+			dx: 0.1,
+			dy: 0.1,
+			aspectRatio: 'free',
+			imgW: 1000,
+			imgH: 1000,
+			rotation: 0,
+		});
+		expect(result.x).toBeCloseTo(0.3);
+		expect(result.y).toBeCloseTo(0.3);
+		expect(result.w).toBe(0.6);
+		expect(result.h).toBe(0.6);
+	});
+
+	it('resizes right edge (east) in free mode', () => {
+		const result = resizeCropRect({
+			mode: 'e',
+			startCrop: initial,
+			dx: 0.1,
+			dy: 0,
+			aspectRatio: 'free',
+			imgW: 1000,
+			imgH: 1000,
+			rotation: 0,
+		});
+		expect(result.x).toBe(0.2);
+		expect(result.w).toBeCloseTo(0.7);
+		expect(result.h).toBe(0.6);
+	});
+
+	it('resizes left edge (west) in free mode', () => {
+		const result = resizeCropRect({
+			mode: 'w',
+			startCrop: initial,
+			dx: 0.1,
+			dy: 0,
+			aspectRatio: 'free',
+			imgW: 1000,
+			imgH: 1000,
+			rotation: 0,
+		});
+		expect(result.x).toBeCloseTo(0.3);
+		expect(result.w).toBeCloseTo(0.5);
+	});
+
+	it('resizes top edge (north) in free mode', () => {
+		const result = resizeCropRect({
+			mode: 'n',
+			startCrop: initial,
+			dx: 0,
+			dy: 0.1,
+			aspectRatio: 'free',
+			imgW: 1000,
+			imgH: 1000,
+			rotation: 0,
+		});
+		expect(result.y).toBeCloseTo(0.3);
+		expect(result.h).toBeCloseTo(0.5);
+	});
+
+	it('resizes bottom edge (south) in free mode', () => {
+		const result = resizeCropRect({
+			mode: 's',
+			startCrop: initial,
+			dx: 0,
+			dy: 0.1,
+			aspectRatio: 'free',
+			imgW: 1000,
+			imgH: 1000,
+			rotation: 0,
+		});
+		expect(result.y).toBe(0.2);
+		expect(result.h).toBeCloseTo(0.7);
+	});
+
+	it('maintains minimum size constraint (0.1)', () => {
+		const result = resizeCropRect({
+			mode: 'se',
+			startCrop: initial,
+			dx: -0.9,
+			dy: -0.9,
+			aspectRatio: 'free',
+			imgW: 1000,
+			imgH: 1000,
+			rotation: 0,
+		});
+		expect(result.w).toBe(0.1);
+		expect(result.h).toBe(0.1);
 	});
 });
