@@ -15,7 +15,8 @@ export interface EditorSettings {
 	currentMode: ToolMode;
 	toolSizes: Record<ToolMode, number>;
 	toolColors: Record<'pencil' | 'stamp', { main: string; stroke: string }>;
-	categoryColors?: Record<string, { main: string; stroke: string }>;
+	//! Типізуємо ключі StampCategory замість string
+	categoryColors?: Partial<Record<StampCategory, { main: string; stroke: string }>>;
 	selectedNote: string;
 	selectedAccidental: string;
 	selectedChordRoot?: string;

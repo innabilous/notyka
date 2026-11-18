@@ -43,7 +43,8 @@ export const EditorSettingsSchema = z.object({
 		pencil: ColorPairSchema,
 		stamp: ColorPairSchema,
 	}),
-	categoryColors: z.record(z.string(), ColorPairSchema).optional(),
+	//! Використовуємо StampCategorySchema замість z.string()
+	categoryColors: z.record(StampCategorySchema, ColorPairSchema).optional(),
 	selectedNote: z.string(),
 	selectedAccidental: z.string(),
 	selectedChordRoot: z.string().optional(),
