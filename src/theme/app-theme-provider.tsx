@@ -16,6 +16,7 @@ import {
 	LightSurfaceTone,
 } from '@/types/appearance.types';
 import { parseAppearanceConfig } from '@/helpers/appearance.helpers';
+import { TOAST_DURATION_MS } from '@/hooks/use-toast';
 
 interface AppearanceContextValue {
 	config: AppearanceConfig;
@@ -113,7 +114,7 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
 				theme={theme}
 				cssVariablesResolver={cssVariablesResolver}
 			>
-				<Notifications position="top-center" zIndex={2000} autoClose={1800} />
+				<Notifications position="top-center" zIndex={2000} autoClose={TOAST_DURATION_MS} />
 				{children}
 			</MantineProvider>
 		</AppearanceContext.Provider>

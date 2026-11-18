@@ -28,6 +28,19 @@ export const SMOOTH = 0.35;
 // plus cloned stamps and rulers, so even this many steps stay small
 export const MAX_HISTORY = 500;
 
+/** Auto-commit delay for completed hand-drawn stamp strokes */
+export const DRAWING_STAMP_AUTO_COMMIT_DELAY_MS = 1000;
+
+/** Default dimensions for newly created geometric shapes */
+export const DEFAULT_SHAPE_RECT_WIDTH = 80;
+export const DEFAULT_SHAPE_RECT_HEIGHT = 50;
+export const DEFAULT_SHAPE_CIRCLE_SIZE = 60;
+export const DEFAULT_SHAPE_ARROW_LENGTH = 80;
+
+/** Standard magnetic snap distance thresholds for canvas items */
+export const SNAP_THRESHOLD_RULER = 16;
+export const SNAP_THRESHOLD_HANDLE = 14;
+
 export const DEFAULT_VISIBLE_TOOLS: Record<ToolMode, boolean> = {
 	select: true,
 	pencil: true,

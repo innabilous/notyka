@@ -8,7 +8,12 @@ import { BrandLogo } from '@/components/common/brand-logo';
 import {
 	DEFAULT_BLANK_HEIGHT,
 	DEFAULT_BLANK_WIDTH,
+	DEFAULT_SHAPE_ARROW_LENGTH,
+	DEFAULT_SHAPE_CIRCLE_SIZE,
+	DEFAULT_SHAPE_RECT_HEIGHT,
+	DEFAULT_SHAPE_RECT_WIDTH,
 	DRAG_SLOP,
+	DRAWING_STAMP_AUTO_COMMIT_DELAY_MS,
 	MAX_HISTORY,
 	MAX_SCALE,
 	MIN_SCALE,
@@ -2875,7 +2880,7 @@ export function CanvasStage({
 				if (isTiny) {
 					const preset = lastShapePresetsRef.current[shape];
 					if (shape === 'arrow') {
-						const dx = preset?.dx ?? 80 * U;
+						const dx = preset?.dx ?? DEFAULT_SHAPE_ARROW_LENGTH * U;
 						const dy = preset?.dy ?? 0;
 						active.x = p1.x;
 						active.y = p1.y;
@@ -2884,14 +2889,14 @@ export function CanvasStage({
 					} else if (shape === 'rect') {
 						active.x = p1.x;
 						active.y = p1.y;
-						active.width = preset?.width ?? 80;
-						active.height = preset?.height ?? 50;
+						active.width = preset?.width ?? DEFAULT_SHAPE_RECT_WIDTH;
+						active.height = preset?.height ?? DEFAULT_SHAPE_RECT_HEIGHT;
 						active.rotation = preset?.rotation ?? 0;
 					} else if (shape === 'circle') {
 						active.x = p1.x;
 						active.y = p1.y;
-						active.width = preset?.width ?? 60;
-						active.height = preset?.height ?? 60;
+						active.width = preset?.width ?? DEFAULT_SHAPE_CIRCLE_SIZE;
+						active.height = preset?.height ?? DEFAULT_SHAPE_CIRCLE_SIZE;
 						active.rotation = preset?.rotation ?? 0;
 					}
 					if (preset) {
@@ -2951,7 +2956,7 @@ export function CanvasStage({
 			onDrawingPendingChange?.(true);
 			drawDebounceTimerRef.current = setTimeout(() => {
 				finalizeDrawingStamp();
-			}, 1000);
+			}, DRAWING_STAMP_AUTO_COMMIT_DELAY_MS);
 			return;
 		}
 

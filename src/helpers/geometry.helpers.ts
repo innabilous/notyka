@@ -1,4 +1,9 @@
 import { Point, ShapeType, StampItem } from '@/types/editor.types';
+import {
+	DEFAULT_SHAPE_CIRCLE_SIZE,
+	DEFAULT_SHAPE_RECT_HEIGHT,
+	DEFAULT_SHAPE_RECT_WIDTH,
+} from '@/constants/editor.constants';
 
 export interface AABB {
 	minX: number;
@@ -261,8 +266,11 @@ export function buildShapePreset(stamp: StampItem, fallbackSize: number): ShapeP
 	const shapeT = stamp.shapeType || 'rect';
 	return {
 		shapeType: shapeT,
-		width: stamp.width || (shapeT === 'rect' ? 80 : 60),
-		height: stamp.height || (shapeT === 'rect' ? 50 : 60),
+		width:
+			stamp.width || (shapeT === 'rect' ? DEFAULT_SHAPE_RECT_WIDTH : DEFAULT_SHAPE_CIRCLE_SIZE),
+		height:
+			stamp.height ||
+			(shapeT === 'rect' ? DEFAULT_SHAPE_RECT_HEIGHT : DEFAULT_SHAPE_CIRCLE_SIZE),
 		rotation: stamp.rotation || 0,
 		dx: shapeT === 'arrow' && stamp.endX !== undefined ? stamp.endX - stamp.x : undefined,
 		dy: shapeT === 'arrow' && stamp.endY !== undefined ? stamp.endY - stamp.y : undefined,
