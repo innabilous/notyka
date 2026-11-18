@@ -132,3 +132,14 @@ export function buildProjectLayers<TCanvas>(
 	}
 	return result;
 }
+
+/** Extracts all StampItem objects from canvas layers (Task 089) */
+export function extractStampsFromLayers(layers: readonly CanvasLayerItem[]): StampItem[] {
+	const stamps: StampItem[] = [];
+	for (const layer of layers) {
+		if (layer.type === 'stamp') {
+			stamps.push(layer.stamp);
+		}
+	}
+	return stamps;
+}

@@ -4,6 +4,7 @@ import {
 	commitEraserStroke,
 	commitPencilStroke,
 	createStrokeLayerState,
+	extractStampsFromLayers,
 	isLayerRendered,
 	LayerState,
 	snapshotLayers,
@@ -230,5 +231,22 @@ describe('buildProjectLayers', () => {
 		active.x = 1;
 		const item = layers[0];
 		expect(item.type === 'stamp' && item.stamp.x).toBe(10);
+	});
+});
+
+describe('extractStampsFromLayers', () => {
+	it('extracts all stamp items in original layer order and ignores stroke layers', () => {
+		const s1 = stamp('s1');
+		const s2 = stamp('s2');
+		const layers = [
+			{ type: 'stroke' as const, id: 'base', strokes: [] },
+			{ type: 'stamp' as const, id: 's1', stamp: s1 },
+			{ type: 'stamp' as const, id: 's2', stamp: s2 },
+		];
+		expect(extractStampsFromLayers(layers)).toEqual([s1, s2]);
+	});
+
+	it('returns empty array when no stamp layers exist', () => {
+		expect(extractStampsFromLayers([{ type: 'stroke', id: 'base', strokes: [] }])).toEqual([]);
 	});
 });
