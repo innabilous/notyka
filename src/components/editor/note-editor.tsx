@@ -76,9 +76,10 @@ import { useRulerSettings } from '@/hooks/use-ruler-settings';
 import { useStampPanel } from '@/hooks/use-stamp-panel';
 import { useToast } from '@/hooks/use-toast';
 import { CanvasStage, CanvasStageHandle } from './canvas-stage';
-import classes from './photo-editor.module.css';
+import classes from './note-editor.module.css';
 
-export function PhotoEditor() {
+//! PhotoEditor перейменовано на NoteEditor (Task 121)
+export function NoteEditor() {
 	const stageRef = useRef<CanvasStageHandle | null>(null);
 	const fileInputRef = useRef<HTMLInputElement>(null);
 	const isMountedRef = useRef<boolean>(false);

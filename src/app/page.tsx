@@ -1,5 +1,5 @@
-import { PhotoEditor } from '@/components/editor/photo-editor';
+import { NoteEditor } from '@/components/editor/note-editor';
 
 export default function HomePage() {
-	return <PhotoEditor />;
+	return <NoteEditor />;
 }

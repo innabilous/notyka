@@ -16,9 +16,9 @@ import { Ban, Check, Pipette } from 'lucide-react';
 import { PALETTE_COLORS } from '@/constants/editor.constants';
 import { ShapeType, StampCategory, ToolMode } from '@/types/editor.types';
 import { isLightColor } from '@/helpers/color.helpers';
-import classes from './color-palette-modal.module.css';
+import classes from './color-palette-popover.module.css';
 
-export interface ColorPaletteModalProps {
+export interface ColorPalettePopoverProps {
 	opened: boolean;
 	onClose?: () => void;
 	currentMode: ToolMode;
@@ -158,8 +158,8 @@ function PipettePicker({ value, onChange }: PipettePickerProps) {
 	);
 }
 
-//! Заміна на Mantine Popover (фокус-трап, Esc, без глобального handleDocClick) (Task 120)
-export function ColorPaletteModal({
+//! Заміна на Mantine Popover (фокус-трап, Esc, без глобального handleDocClick) (Task 120, 121)
+export function ColorPalettePopover({
 	opened,
 	onClose,
 	children,
@@ -172,7 +172,7 @@ export function ColorPaletteModal({
 	onChangeMainColor,
 	onChangeStrokeColor,
 	onToggleBadgeMode,
-}: ColorPaletteModalProps) {
+}: ColorPalettePopoverProps) {
 	const isStamp = currentMode === 'stamp' || currentMode === 'select';
 	const isShapes = isStamp && stampCategory === 'shapes';
 

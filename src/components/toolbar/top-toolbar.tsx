@@ -4,7 +4,7 @@ import React from 'react';
 import { Box, UnstyledButton } from '@mantine/core';
 import clsx from 'clsx';
 import { Menu, Redo2, Trash2, Undo2 } from 'lucide-react';
-import { ImageMenuModal } from '@/components/modals/image-menu-modal';
+import { ImageMenu } from '@/components/modals/image-menu';
 import { BrushSettings } from '@/components/settings/brush-settings';
 import { RulerSettings } from '@/components/settings/ruler-settings';
 import { SelectSettings } from '@/components/settings/select-settings';
@@ -240,7 +240,7 @@ export function TopToolbar({
 
 			{/* Right action: Menu toggle */}
 			<Box className={clsx('top-action-group', classes.actionGroup)}>
-				<ImageMenuModal
+				<ImageMenu
 					opened={Boolean(isMenuOpen)}
 					onClose={onCloseMenu}
 					onUploadClick={onUploadClick ?? (() => undefined)}
@@ -262,7 +262,7 @@ export function TopToolbar({
 					>
 						<Menu className="icon" />
 					</UnstyledButton>
-				</ImageMenuModal>
+				</ImageMenu>
 			</Box>
 		</Box>
 	);

@@ -80,7 +80,7 @@ src/
 ├── app/              # Next.js App Router (сторінки, layout, маніфест, Service Worker)
 ├── components/       # React-компоненти
 │   ├── common/       # Загальні компоненти (логотип, прелоадер, реєстратор SW)
-│   ├── editor/       # Головні компоненти редактора (canvas-stage, photo-editor)
+│   ├── editor/       # Головні компоненти редактора (canvas-stage, note-editor)
 │   ├── modals/       # Модальні вікна (палітра кольорів, історія проєктів, обрізка)
 │   ├── settings/     # Панелі налаштувань інструментів
 │   └── toolbar/      # Верхній та нижній тулбари

@@ -12,9 +12,9 @@ import {
 	Settings,
 	Share2,
 } from 'lucide-react';
-import classes from './image-menu-modal.module.css';
+import classes from './image-menu.module.css';
 
-export interface ImageMenuModalProps {
+export interface ImageMenuProps {
 	opened: boolean;
 	onClose?: () => void;
 	onUploadClick: () => void;
@@ -29,8 +29,8 @@ export interface ImageMenuModalProps {
 	children?: React.ReactNode;
 }
 
-//! Меню замінено на Mantine Menu (фокус-трап, Esc, стрілки, без саморобного backdrop) (Task 120)
-export function ImageMenuModal({
+//! Меню замінено на Mantine Menu (фокус-трап, Esc, стрілки, без саморобного backdrop) (Task 120, 121)
+export function ImageMenu({
 	opened,
 	onClose,
 	onUploadClick,
@@ -43,7 +43,7 @@ export function ImageMenuModal({
 	onPrint,
 	onShare,
 	children,
-}: ImageMenuModalProps) {
+}: ImageMenuProps) {
 	return (
 		<Menu
 			opened={opened}

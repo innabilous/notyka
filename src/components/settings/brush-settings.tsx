@@ -4,7 +4,7 @@ import React, { useLayoutEffect, useRef } from 'react';
 import { Box, UnstyledButton } from '@mantine/core';
 import clsx from 'clsx';
 import { ArrowUpDown, Lock, Minus, Plus, Unlock } from 'lucide-react';
-import { ColorPaletteModal } from '@/components/modals/color-palette-modal';
+import { ColorPalettePopover } from '@/components/modals/color-palette-popover';
 import { ShapeType, StampCategory, ToolMode } from '@/types/editor.types';
 import classes from './brush-settings.module.css';
 
@@ -145,7 +145,7 @@ export function BrushSettings({
 				</UnstyledButton>
 			</Box>
 
-			<ColorPaletteModal
+			<ColorPalettePopover
 				opened={Boolean(isPaletteOpen)}
 				onClose={onClosePalette}
 				currentMode={currentMode}
@@ -176,7 +176,7 @@ export function BrushSettings({
 						</span>
 					</Box>
 				</UnstyledButton>
-			</ColorPaletteModal>
+			</ColorPalettePopover>
 		</Box>
 	);
 }
