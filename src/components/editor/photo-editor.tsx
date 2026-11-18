@@ -1441,8 +1441,7 @@ export function PhotoEditor() {
 	);
 
 	const handleDeleteProject = useCallback(
-		(id: string, e: React.MouseEvent) => {
-			e.stopPropagation();
+		(id: string) => {
 			const target = projectsList.find((p) => p.id === id);
 			if (target) {
 				setProjectToDelete(target);

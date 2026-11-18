@@ -27,7 +27,7 @@ interface ProjectsHistoryModalProps {
 	opened: boolean;
 	projects: ProjectMeta[];
 	onSelectProject: (project: ProjectMeta) => void;
-	onDeleteProject: (id: string, e: React.MouseEvent) => void;
+	onDeleteProject: (id: string) => void;
 	onRenameProject?: (id: string, newTitle: string) => void;
 	onClose: () => void;
 }
@@ -242,7 +242,10 @@ export function ProjectsHistoryModal({
 												<ActionIcon
 													variant="subtle"
 													size="md"
-													onClick={(e) => onDeleteProject(item.id, e)}
+													onClick={(e) => {
+														e.stopPropagation();
+														onDeleteProject(item.id);
+													}}
 													aria-label="Видалити проєкт"
 													title="Видалити проєкт"
 													className={classes.deleteBtn}
