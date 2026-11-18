@@ -107,3 +107,52 @@ export function clampPan(
 		y: clampAxis(pan.y, sheet.height, viewport.height),
 	};
 }
+
+export interface ZoomAtPointParams {
+	currentScale: number;
+	currentPan: Point;
+	cursorClient: Point;
+	canvasBoundingRect: { left: number; top: number };
+	deltaY: number;
+	minScale?: number;
+	maxScale?: number;
+}
+
+export interface ZoomAtPointResult {
+	scale: number;
+	pan: Point;
+}
+
+/**
+ * Computes new scale and pan when zooming with mouse wheel / pinch around cursor position.
+ */
+export function computeZoomAtPoint({
+	currentScale,
+	currentPan,
+	cursorClient,
+	canvasBoundingRect,
+	deltaY,
+	minScale = 0.25,
+	maxScale = 8,
+}: ZoomAtPointParams): ZoomAtPointResult {
+	const nextScale = Math.min(
+		Math.max(minScale, currentScale * Math.exp(-deltaY * 0.0015)),
+		maxScale,
+	);
+	if (nextScale === currentScale) {
+		return { scale: currentScale, pan: currentPan };
+	}
+
+	const lx = (cursorClient.x - canvasBoundingRect.left) / currentScale;
+	const ly = (cursorClient.y - canvasBoundingRect.top) / currentScale;
+	const baseLeft = canvasBoundingRect.left - currentPan.x;
+	const baseTop = canvasBoundingRect.top - currentPan.y;
+
+	return {
+		scale: nextScale,
+		pan: {
+			x: cursorClient.x - lx * nextScale - baseLeft,
+			y: cursorClient.y - ly * nextScale - baseTop,
+		},
+	};
+}

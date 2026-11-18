@@ -74,7 +74,13 @@ import {
 	getCanvasPixelsPerCssPixel,
 	getUnitCssSize,
 } from '@/helpers/unit-scale.helpers';
-import { clampPan, computeFitCanvasCssSize, fitImageToCanvas } from '@/helpers/viewport.helpers';
+import {
+	clampPan,
+	computeFitCanvasCssSize,
+	computeZoomAtPoint,
+	fitImageToCanvas,
+} from '@/helpers/viewport.helpers';
+import { isKeyboardOwnedByTarget } from '@/helpers/hotkeys.helpers';
 import {
 	calculateStampBox,
 	clampStampPosition,
@@ -343,6 +349,7 @@ export function CanvasStage({
 	// Multi-touch / Pan flags
 	const isMultiTouchRef = useRef<boolean>(false);
 	const isPanningRef = useRef<boolean>(false);
+	const isSpacePressedRef = useRef<boolean>(false);
 	const panStartRef = useRef<{ clientX: number; clientY: number; panX: number; panY: number }>({
 		clientX: 0,
 		clientY: 0,
@@ -3503,7 +3510,10 @@ export function CanvasStage({
 
 		// Pointer events for robust middle-click drag across browsers
 		const onPointerDown = (e: PointerEvent) => {
-			if (e.button === 1 || e.buttons === 4) {
+			const isMiddleClick = e.button === 1 || e.buttons === 4;
+			const isSpaceClick =
+				isSpacePressedRef.current && (e.button === 0 || (e.buttons & 1) !== 0);
+			if (isMiddleClick || isSpaceClick) {
 				e.preventDefault();
 				e.stopPropagation();
 				isPanningRef.current = true;
@@ -3535,7 +3545,7 @@ export function CanvasStage({
 		const onPointerUp = (e: PointerEvent) => {
 			if (isPanningRef.current) {
 				isPanningRef.current = false;
-				container.style.cursor = '';
+				container.style.cursor = isSpacePressedRef.current ? 'grab' : '';
 				try {
 					container.releasePointerCapture(e.pointerId);
 				} catch {
@@ -3545,7 +3555,10 @@ export function CanvasStage({
 		};
 
 		const onMouseDown = (e: MouseEvent) => {
-			if (e.button === 1 || (e.buttons & 4) !== 0) {
+			const isMiddleClick = e.button === 1 || (e.buttons & 4) !== 0;
+			const isSpaceClick =
+				isSpacePressedRef.current && (e.button === 0 || (e.buttons & 1) !== 0);
+			if (isMiddleClick || isSpaceClick) {
 				e.preventDefault();
 				e.stopPropagation();
 				isPanningRef.current = true;
@@ -3601,10 +3614,13 @@ export function CanvasStage({
 		};
 
 		const onMouseUp = (e: MouseEvent) => {
-			if (isPanningRef.current && (e.button === 1 || (e.buttons & 4) === 0)) {
-				isPanningRef.current = false;
-				container.style.cursor = '';
-				return;
+			if (isPanningRef.current) {
+				const isMiddleOrSpace = e.button === 1 || (e.buttons & 4) === 0 || e.button === 0;
+				if (isMiddleOrSpace) {
+					isPanningRef.current = false;
+					container.style.cursor = isSpacePressedRef.current ? 'grab' : '';
+					return;
+				}
 			}
 			if (!ignoreMouseDownRef.current && e.button === 0) {
 				pointerUp();
@@ -3614,14 +3630,38 @@ export function CanvasStage({
 		const onPointerUpGlobal = () => {
 			if (isPanningRef.current) {
 				isPanningRef.current = false;
-				container.style.cursor = '';
+				container.style.cursor = isSpacePressedRef.current ? 'grab' : '';
 			}
 		};
 
 		const onWindowBlur = () => {
+			isSpacePressedRef.current = false;
 			if (isPanningRef.current) {
 				isPanningRef.current = false;
-				container.style.cursor = '';
+			}
+			container.style.cursor = '';
+		};
+
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (e.code === 'Space') {
+				const target = e.target instanceof HTMLElement ? e.target : null;
+				if (isKeyboardOwnedByTarget(target)) return;
+				e.preventDefault();
+				if (!isSpacePressedRef.current) {
+					isSpacePressedRef.current = true;
+					if (!isPanningRef.current) {
+						container.style.cursor = 'grab';
+					}
+				}
+			}
+		};
+
+		const onKeyUp = (e: KeyboardEvent) => {
+			if (e.code === 'Space') {
+				isSpacePressedRef.current = false;
+				if (!isPanningRef.current) {
+					container.style.cursor = '';
+				}
 			}
 		};
 
@@ -3637,25 +3677,32 @@ export function CanvasStage({
 			const canvas = canvasRef.current;
 			if (!canvas || !hasCanvas) return;
 
-			const ns = Math.min(
-				Math.max(MIN_SCALE, scaleRef.current * Math.exp(-e.deltaY * 0.0015)),
-				MAX_SCALE,
-			);
-			if (ns === scaleRef.current) return;
+			//! Pinch-to-zoom на тачпаді або Ctrl+Wheel масштабує полотно відносно курсора
+			if (e.ctrlKey) {
+				const zoom = computeZoomAtPoint({
+					currentScale: scaleRef.current,
+					currentPan: panRef.current,
+					cursorClient: { x: e.clientX, y: e.clientY },
+					canvasBoundingRect: canvas.getBoundingClientRect(),
+					deltaY: e.deltaY,
+					minScale: MIN_SCALE,
+					maxScale: MAX_SCALE,
+				});
 
-			const r = canvas.getBoundingClientRect();
-			const lx = (e.clientX - r.left) / scaleRef.current;
-			const ly = (e.clientY - r.top) / scaleRef.current;
-			const baseLeft = r.left - panRef.current.x;
-			const baseTop = r.top - panRef.current.y;
-
-			panRef.current = {
-				x: e.clientX - lx * ns - baseLeft,
-				y: e.clientY - ly * ns - baseTop,
-			};
-			scaleRef.current = ns;
-			applyTransform();
-			reportScale();
+				if (zoom.scale !== scaleRef.current) {
+					scaleRef.current = zoom.scale;
+					panRef.current = zoom.pan;
+					applyTransform();
+					reportScale();
+				}
+			} else {
+				//! Двопальцевий скрол на тачпаді / звичайне коліщатко без Ctrl панорамує полотно
+				panRef.current = {
+					x: panRef.current.x - e.deltaX,
+					y: panRef.current.y - e.deltaY,
+				};
+				applyTransform();
+			}
 
 			if (currentMode === 'eraser' && !isDrawingRef.current) {
 				cursorPosRef.current = getCanvasCoords(e.clientX, e.clientY);
@@ -3679,6 +3726,8 @@ export function CanvasStage({
 		window.addEventListener('mouseup', onMouseUp);
 		window.addEventListener('pointerup', onPointerUpGlobal);
 		window.addEventListener('blur', onWindowBlur);
+		window.addEventListener('keydown', onKeyDown);
+		window.addEventListener('keyup', onKeyUp);
 		container.addEventListener('mouseleave', onMouseLeave);
 		container.addEventListener('wheel', onWheel, { passive: false });
 		container.addEventListener('auxclick', onAuxClick);
@@ -3704,6 +3753,8 @@ export function CanvasStage({
 			}
 			window.removeEventListener('resize', onWindowResize);
 			window.removeEventListener('orientationchange', onWindowResize);
+			window.removeEventListener('keydown', onKeyDown);
+			window.removeEventListener('keyup', onKeyUp);
 			container.removeEventListener('pointerdown', onPointerDown);
 			container.removeEventListener('pointermove', onPointerMove);
 			container.removeEventListener('pointerup', onPointerUp);

@@ -6,6 +6,7 @@ import {
 	MIN_VISIBLE_SHEET_PX,
 	clampPan,
 	computeFitCanvasCssSize,
+	computeZoomAtPoint,
 	fitImageToCanvas,
 } from '@/helpers/viewport.helpers';
 
@@ -116,5 +117,38 @@ describe('fitImageToCanvas', () => {
 
 		expect(Math.max(fit.width, fit.height)).toBeLessThanOrEqual(2048);
 		expect(fit.width * fit.height).toBeLessThanOrEqual(4.5e6);
+	});
+});
+
+describe('computeZoomAtPoint', () => {
+	it('keeps point under cursor fixed after zooming', () => {
+		const res = computeZoomAtPoint({
+			currentScale: 1,
+			currentPan: { x: 0, y: 0 },
+			cursorClient: { x: 500, y: 400 },
+			canvasBoundingRect: { left: 200, top: 100 },
+			deltaY: -100, // Zoom in
+		});
+
+		expect(res.scale).toBeGreaterThan(1);
+		// Local coordinate was (500-200)/1 = 300, (400-100)/1 = 300
+		// Under new scale, 200 + res.pan.x + 300 * res.scale should equal 500
+		const screenX = 200 + res.pan.x + 300 * res.scale;
+		const screenY = 100 + res.pan.y + 300 * res.scale;
+		expect(screenX).toBeCloseTo(500, 2);
+		expect(screenY).toBeCloseTo(400, 2);
+	});
+
+	it('returns same scale and pan when deltaY is 0', () => {
+		const res = computeZoomAtPoint({
+			currentScale: 1,
+			currentPan: { x: 10, y: 20 },
+			cursorClient: { x: 100, y: 100 },
+			canvasBoundingRect: { left: 0, top: 0 },
+			deltaY: 0,
+		});
+
+		expect(res.scale).toBe(1);
+		expect(res.pan).toEqual({ x: 10, y: 20 });
 	});
 });
