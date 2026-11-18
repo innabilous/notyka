@@ -17,6 +17,15 @@ export function saveSettings(settings: EditorSettings): void {
 	}
 }
 
+export function clearSettings(): void {
+	if (typeof window === 'undefined') return;
+	try {
+		localStorage.removeItem(SETTINGS_KEY);
+	} catch (e) {
+		console.warn('Failed to clear settings in localStorage:', e);
+	}
+}
+
 export function loadSettings(): EditorSettings | null {
 	if (typeof window === 'undefined') return null;
 	try {
@@ -203,9 +212,7 @@ export async function deleteProject(id: string): Promise<void> {
 }
 
 export async function clearAllStorage(): Promise<void> {
-	if (typeof window !== 'undefined') {
-		localStorage.removeItem(SETTINGS_KEY);
-	}
+	clearSettings();
 	await runTransaction<void>([STORE_PROJECTS, STORE_SESSION], 'readwrite', (tx) => {
 		tx.objectStore(STORE_PROJECTS).clear();
 		tx.objectStore(STORE_SESSION).clear();

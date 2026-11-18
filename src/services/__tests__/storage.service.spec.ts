@@ -2,6 +2,7 @@ import { IDBVersionChangeEvent, IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	clearAllStorage,
+	clearSettings,
 	deleteProject,
 	getProjectsList,
 	loadCurrentSession,
@@ -300,6 +301,34 @@ describe('projects', () => {
 		await deleteProject('a');
 		await expect(deleteProject('missing')).resolves.toBeUndefined();
 		expect((await getProjectsList()).map((p) => p.id)).toEqual(['b']);
+	});
+});
+
+describe('clearSettings', () => {
+	it('removes saved settings only', async () => {
+		saveSettings(settings);
+		await saveProjectAsCurrent(makeProject());
+
+		clearSettings();
+
+		expect(loadSettings()).toBeNull();
+		expect(await getProjectsList()).toHaveLength(1);
+	});
+
+	it('does nothing when there are no settings', () => {
+		expect(() => clearSettings()).not.toThrow();
+	});
+
+	it('does not throw when localStorage refuses the removal', () => {
+		vi.stubGlobal('localStorage', {
+			...createMemoryStorage(),
+			removeItem: () => {
+				throw new Error('blocked');
+			},
+		});
+
+		expect(() => clearSettings()).not.toThrow();
+		expect(console.warn).toHaveBeenCalled();
 	});
 });
 

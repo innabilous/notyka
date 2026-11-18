@@ -53,6 +53,7 @@ import { getRememberedStampSize } from '@/helpers/stamp-size.helpers';
 import { pickFallbackItem, toggleVisibility } from '@/helpers/visibility.helpers';
 import {
 	clearAllStorage,
+	clearSettings,
 	deleteProject,
 	getProjectsList,
 	loadCurrentSession,
@@ -1209,12 +1210,12 @@ export function PhotoEditor() {
 		setSelectionMode('inside');
 		setSelectedStampsCount(0);
 		setCustomText('Текст');
+		//! Раніше не скидалися власні штампи, вибраний власний штамп і режим дублювання
+		setCustomStamps([]);
+		setSelectedCustom('');
+		setDrawDuplicateMode(false);
 		resetAutoCount();
-		try {
-			localStorage.removeItem('notyka_editor_settings');
-		} catch {
-			// Ignore
-		}
+		clearSettings();
 		showToast('Налаштування скинуто до початкових');
 		setIsSettingsOpen(false);
 	}, [resetAutoCount, resetRulerSettings, showToast]);
