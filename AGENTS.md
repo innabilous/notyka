@@ -40,7 +40,7 @@ Before completing any task, preparing commits, or reporting back to the user, al
 
 Shortcuts: `pnpm check` runs Prettier check and the four checks in order and stops at the first failure; `pnpm fix` applies ESLint auto-fixes and then Prettier; `pnpm test:full` prints the verbose test report (`pnpm test` prints dots).
 
-On Windows run tools through the `pnpm` scripts (or PowerShell), not through `node_modules/.bin/*` from Git Bash: a lowercase drive letter in the path (`d:/...`) makes Node load `vitest` twice and every suite fails with `Cannot read properties of undefined (reading 'config')`.
+On Windows, if the shell starts in a folder with a lowercase drive letter (`process.cwd()` prints `d:...`), Node loads `vitest` twice and every suite fails with `Cannot read properties of undefined (reading 'config')`. Normalize the folder first with `cd "$(pwd -W)"` (Git Bash) or run through the `pnpm` scripts; PowerShell and CI are not affected.
 
 ---
 
