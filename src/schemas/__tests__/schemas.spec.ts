@@ -5,7 +5,7 @@ import {
 	StampCategorySchema,
 	ToolModeSchema,
 } from '@/schemas/editor-settings.schema';
-import { ProjectItemSchema, StampItemSchema } from '@/schemas/project.schema';
+import { ProjectItemSchema, StampItemSchema, StrokeItemSchema } from '@/schemas/project.schema';
 import { STAMP_CATEGORY_IDS, TOOL_MODES } from '@/types/editor.types';
 
 describe('Zod schemas boundary validation', () => {
@@ -287,5 +287,54 @@ describe('Zod schemas negative cases', () => {
 	it('keeps enum schemas in sync with the runtime constants', () => {
 		expect([...ToolModeSchema.options].sort()).toEqual([...TOOL_MODES].sort());
 		expect([...StampCategorySchema.options].sort()).toEqual([...STAMP_CATEGORY_IDS].sort());
+	});
+
+	describe('schema boundaries and limits (Task 106)', () => {
+		it('rejects IDs longer than MAX_ID_LENGTH or empty', () => {
+			const tooLongId = 'a'.repeat(129);
+			expect(StampItemSchema.safeParse({ ...validStamp, id: tooLongId }).success).toBe(false);
+			expect(StampItemSchema.safeParse({ ...validStamp, id: '' }).success).toBe(false);
+		});
+
+		it('rejects stroke coordinates exceeding MAX_STROKE_COORDINATES', () => {
+			const excessivePoints = new Array(50_002).fill(0);
+			expect(
+				StrokeItemSchema.safeParse({
+					id: 's1',
+					kind: 'pencil',
+					color: '#000',
+					width: 2,
+					points: excessivePoints,
+					seq: 0,
+				}).success,
+			).toBe(false);
+		});
+
+		it('rejects project when rulers exceed limit', () => {
+			const excessiveRulers = new Array(501).fill(null).map((_, i) => ({ id: `r_${i}`, y: i }));
+			expect(
+				ProjectItemSchema.safeParse({
+					id: 'p1',
+					title: 'Title',
+					updatedAt: 1,
+					thumbnail: '',
+					hasImage: false,
+					bgDataUrl: null,
+					layers: [],
+					erasers: [],
+					history: {
+						strokes: [],
+						entries: [{ rulers: [], erasers: [], layers: [] }],
+						step: 0,
+					},
+					rulers: excessiveRulers,
+					width: 100,
+					height: 100,
+					cssW: 100,
+					cssH: 100,
+					unitScale: 1,
+				}).success,
+			).toBe(false);
+		});
 	});
 });
