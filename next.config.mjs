@@ -5,7 +5,7 @@ const buildId = process.env.NOTYKA_BUILD_ID;
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-	reactStrictMode: false, // Canvas multi-pointer gesture listeners are easier to manage with single mount
+	reactStrictMode: true,
 	generateBuildId: async () => buildId,
 	env: {
 		BUILD_ID: buildId,

@@ -341,8 +341,10 @@ export function PhotoEditor() {
 			if (savedSettings.countPattern) restoreCountPattern(savedSettings.countPattern);
 		}
 
+		let cancelled = false;
 		loadCurrentSession()
 			.then((session) => {
+				if (cancelled) return;
 				if (session && stageRef.current) {
 					stageRef.current.loadProject(session);
 					if (session.countPattern) restoreCountPattern(session.countPattern);
@@ -350,15 +352,22 @@ export function PhotoEditor() {
 				}
 			})
 			.catch((error: unknown) => {
+				if (cancelled) return;
 				//! Помилка читання сесії не повинна ламати запуск: просто стартуємо з порожнього стану
 				console.warn('Failed to restore the last session:', error);
 				showToast('Не вдалося відновити попередню сесію');
 			})
 			.finally(() => {
-				setIsLoading(false);
+				if (!cancelled) {
+					setIsLoading(false);
+				}
 			});
 
 		isMountedRef.current = true;
+		return () => {
+			cancelled = true;
+			isMountedRef.current = false;
+		};
 	}, [
 		restoreCountPattern,
 		restoreRulerSettings,
