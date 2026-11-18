@@ -8,6 +8,37 @@ export interface Size {
 /** How much of the sheet must stay on screen so it can never be lost (CSS pixels) */
 export const MIN_VISIBLE_SHEET_PX = 80;
 
+/** Default container margins so the canvas does not touch the edges and toolbar controls */
+export const CONTAINER_MARGIN_X = 20;
+export const CONTAINER_MARGIN_Y = 130;
+export const MIN_CANVAS_CSS_SIDE = 200;
+
+/**
+ * Computes CSS width and height that fit inside container while preserving aspect ratio.
+ */
+export function computeFitCanvasCssSize(
+	canvasSize: Size,
+	containerSize: Size,
+	margins: { marginX?: number; marginY?: number } = {},
+): Size {
+	const marginX = margins.marginX ?? CONTAINER_MARGIN_X;
+	const marginY = margins.marginY ?? CONTAINER_MARGIN_Y;
+
+	const availableW = Math.max(MIN_CANVAS_CSS_SIDE, containerSize.width - marginX);
+	const availableH = Math.max(MIN_CANVAS_CSS_SIDE, containerSize.height - marginY);
+
+	if (canvasSize.width <= 0 || canvasSize.height <= 0) {
+		return { width: availableW, height: availableH };
+	}
+
+	const fitScale = Math.min(availableW / canvasSize.width, availableH / canvasSize.height);
+
+	return {
+		width: Math.max(MIN_CANVAS_CSS_SIDE, Math.round(canvasSize.width * fitScale)),
+		height: Math.max(MIN_CANVAS_CSS_SIDE, Math.round(canvasSize.height * fitScale)),
+	};
+}
+
 /**
  * Keeps the panned sheet reachable.
  *

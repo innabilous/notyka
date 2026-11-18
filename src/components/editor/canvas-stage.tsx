@@ -67,7 +67,7 @@ import {
 	getCanvasPixelsPerCssPixel,
 	getUnitCssSize,
 } from '@/helpers/unit-scale.helpers';
-import { clampPan } from '@/helpers/viewport.helpers';
+import { clampPan, computeFitCanvasCssSize } from '@/helpers/viewport.helpers';
 import {
 	calculateStampBox,
 	clampStampPosition,
@@ -932,20 +932,11 @@ export function CanvasStage({
 		activeOrigRef.current = '';
 		resetTransform();
 
-		const availableW = Math.max(300, container.clientWidth - 20);
-		const availableH = Math.max(300, container.clientHeight - 130);
-
-		// Standard A4 sheet aspect ratio: 1 : sqrt(2) (210 / 297 ≈ 0.707)
-		const A4_ASPECT = 210 / 297;
-
-		let cssW = availableW;
-		let cssH = Math.round(cssW / A4_ASPECT);
-
-		// Fit by height if calculated height exceeds available viewport height
-		if (cssH > availableH) {
-			cssH = availableH;
-			cssW = Math.round(cssH * A4_ASPECT);
-		}
+		//! Обчислюємо розмір полотна в CSS через чистий хелпер вписування в контейнер
+		const { width: cssW, height: cssH } = computeFitCanvasCssSize(
+			{ width: DEFAULT_BLANK_WIDTH, height: DEFAULT_BLANK_HEIGHT },
+			{ width: container.clientWidth, height: container.clientHeight },
+		);
 
 		// Standardized A4 buffer (1240 x 1754 px) for crisp rendering and balanced memory usage
 		initCanvas(
@@ -984,8 +975,6 @@ export function CanvasStage({
 					activeOrigRef.current = '';
 					resetTransform();
 
-					const cw = Math.max(280, container.clientWidth - 20);
-					const ch = Math.max(280, container.clientHeight - 130);
 					const naturalW = img.naturalWidth || img.width;
 					const naturalH = img.naturalHeight || img.height;
 
@@ -1009,9 +998,11 @@ export function CanvasStage({
 					const canvasW = Math.round(targetW * downscale);
 					const canvasH = Math.round(targetH * downscale);
 
-					const fit = Math.min(cw / canvasW, ch / canvasH);
-					const cssW = Math.round(canvasW * fit);
-					const cssH = Math.round(canvasH * fit);
+					//! Вписування зображення в контейнер через чистий хелпер
+					const { width: cssW, height: cssH } = computeFitCanvasCssSize(
+						{ width: canvasW, height: canvasH },
+						{ width: container.clientWidth, height: container.clientHeight },
+					);
 
 					initCanvas(canvasW, canvasH, cssW, cssH, computeUnitScale(canvasW, canvasH));
 
@@ -3132,16 +3123,11 @@ export function CanvasStage({
 			currentProjectIdRef.current = project.id;
 			currentProjectTitleRef.current = project.title;
 
-			// Fit CSS canvas dimensions to current container to prevent mobile clipping
-			const maxW = Math.max(280, container.clientWidth - 20);
-			const maxH = Math.max(280, container.clientHeight - 130);
-			let targetCssW = project.cssW;
-			let targetCssH = project.cssH;
-			if (targetCssW > maxW || targetCssH > maxH) {
-				const fitScale = Math.min(maxW / targetCssW, maxH / targetCssH);
-				targetCssW = Math.max(200, Math.round(targetCssW * fitScale));
-				targetCssH = Math.max(200, Math.round(targetCssH * fitScale));
-			}
+			//! Fit CSS canvas dimensions to current container to prevent mobile clipping
+			const { width: targetCssW, height: targetCssH } = computeFitCanvasCssSize(
+				{ width: project.cssW, height: project.cssH },
+				{ width: container.clientWidth, height: container.clientHeight },
+			);
 
 			//! CSS-розмір підлаштовуємо під екран, а одиницю штампів беремо з проєкту — розмітка не «їде»
 			initCanvas(project.width, project.height, targetCssW, targetCssH, project.unitScale);
@@ -3798,7 +3784,27 @@ export function CanvasStage({
 		container.addEventListener('wheel', onWheel, { passive: false });
 		container.addEventListener('auxclick', onAuxClick);
 
+		//! Реакція на зміну розміру контейнера / поворот екрана: коригуємо панораму під нові межі вʼюпорту
+		let resizeObserver: ResizeObserver | null = null;
+		if (typeof ResizeObserver !== 'undefined') {
+			resizeObserver = new ResizeObserver(() => {
+				applyTransform();
+			});
+			resizeObserver.observe(container);
+		}
+
+		const onWindowResize = () => {
+			applyTransform();
+		};
+		window.addEventListener('resize', onWindowResize);
+		window.addEventListener('orientationchange', onWindowResize);
+
 		return () => {
+			if (resizeObserver) {
+				resizeObserver.disconnect();
+			}
+			window.removeEventListener('resize', onWindowResize);
+			window.removeEventListener('orientationchange', onWindowResize);
 			container.removeEventListener('pointerdown', onPointerDown);
 			container.removeEventListener('pointermove', onPointerMove);
 			container.removeEventListener('pointerup', onPointerUp);

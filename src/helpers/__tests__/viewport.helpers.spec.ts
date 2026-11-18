@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { MIN_VISIBLE_SHEET_PX, clampPan } from '@/helpers/viewport.helpers';
+import {
+	CONTAINER_MARGIN_X,
+	CONTAINER_MARGIN_Y,
+	MIN_CANVAS_CSS_SIDE,
+	MIN_VISIBLE_SHEET_PX,
+	clampPan,
+	computeFitCanvasCssSize,
+} from '@/helpers/viewport.helpers';
 
 const viewport = { width: 1000, height: 800 };
 const sheet = { width: 600, height: 400 };
@@ -49,5 +56,45 @@ describe('clampPan', () => {
 	it('honours a custom visible strip', () => {
 		const result = clampPan({ x: 5000, y: 0 }, 1, sheet, viewport, 200);
 		expect(result.x).toBe(viewport.width - 200 - 200);
+	});
+});
+
+describe('computeFitCanvasCssSize', () => {
+	it('fits canvas within container preserving aspect ratio when height is constrained', () => {
+		const canvas = { width: 1240, height: 1754 };
+		const container = { width: 800, height: 600 };
+		const fit = computeFitCanvasCssSize(canvas, container);
+
+		const availableH = container.height - CONTAINER_MARGIN_Y;
+		expect(fit.height).toBe(availableH);
+		expect(fit.width).toBe(Math.round(availableH * (1240 / 1754)));
+	});
+
+	it('fits canvas within container preserving aspect ratio when width is constrained', () => {
+		const canvas = { width: 1754, height: 1240 };
+		const container = { width: 500, height: 800 };
+		const fit = computeFitCanvasCssSize(canvas, container);
+
+		const availableW = container.width - CONTAINER_MARGIN_X;
+		expect(fit.width).toBe(availableW);
+		expect(fit.height).toBe(Math.round(availableW * (1240 / 1754)));
+	});
+
+	it('respects custom margins', () => {
+		const canvas = { width: 1000, height: 1000 };
+		const container = { width: 500, height: 500 };
+		const fit = computeFitCanvasCssSize(canvas, container, { marginX: 100, marginY: 50 });
+
+		expect(fit.width).toBe(400);
+		expect(fit.height).toBe(400);
+	});
+
+	it('clamps to MIN_CANVAS_CSS_SIDE on very small screens', () => {
+		const canvas = { width: 1000, height: 1000 };
+		const container = { width: 100, height: 100 };
+		const fit = computeFitCanvasCssSize(canvas, container);
+
+		expect(fit.width).toBe(MIN_CANVAS_CSS_SIDE);
+		expect(fit.height).toBe(MIN_CANVAS_CSS_SIDE);
 	});
 });
