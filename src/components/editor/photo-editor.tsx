@@ -46,13 +46,11 @@ import {
 	buildChordText,
 	ChordParts,
 	getNextChordRoot,
-	parseChordText,
 	toggleChordPart,
 } from '@/helpers/chord.helpers';
 import { isKeyboardOwnedByTarget, resolveHotkey, stepToolSize } from '@/helpers/hotkeys.helpers';
 import { getRememberedStampSize } from '@/helpers/stamp-size.helpers';
 import { pickFallbackItem, toggleVisibility } from '@/helpers/visibility.helpers';
-import { getStampCategory } from '@/helpers/stamp.helpers';
 import {
 	clearAllStorage,
 	deleteProject,
@@ -72,6 +70,7 @@ import {
 	resolveStrokeColor,
 	resolveToolSize,
 } from '@/helpers/tool-style.helpers';
+import { deriveSelectionFromStamp } from '@/helpers/stamp-selection.helpers';
 import { useAutoCount } from '@/hooks/use-auto-count';
 import { useProjectPersistence } from '@/hooks/use-project-persistence';
 import { useRulerSettings } from '@/hooks/use-ruler-settings';
@@ -1077,77 +1076,47 @@ export function PhotoEditor() {
 		}
 	}, [currentMode, currentSize, noteSizes, selectedShape, stampCategory]);
 
-	const handleSelectStampFromCanvas = useCallback((stamp: StampItem) => {
-		setToolSizes((prev) => ({
-			...prev,
-			stamp: stamp.size,
-		}));
-		setToolColors((prev) => ({
-			...prev,
-			stamp: { main: stamp.mainColor, stroke: stamp.strokeColor },
-		}));
-		const cat = getStampCategory(stamp);
-		setStampCategory(cat);
-		setCategoryColors((prev) => ({
-			...prev,
-			[cat]: { main: stamp.mainColor, stroke: stamp.strokeColor },
-		}));
+	//! Що показати в панелях для штампа з полотна вирішує чиста deriveSelectionFromStamp; тут лише застосування
+	const handleSelectStampFromCanvas = useCallback(
+		(stamp: StampItem) => {
+			const patch = deriveSelectionFromStamp(stamp);
+			const colors = { main: patch.main, stroke: patch.stroke };
 
-		setActiveStampText(stamp.text);
+			setToolSizes((prev) => ({ ...prev, stamp: patch.size }));
+			setToolColors((prev) => ({ ...prev, stamp: colors }));
+			setStampCategory(patch.stampCategory);
+			setCategoryColors((prev) => ({ ...prev, [patch.colorCategory]: colors }));
+			setActiveStampText(patch.text);
 
-		if (cat === 'notes') {
-			const acc = stamp.text.match(/[♭♯]$/);
-			const accidental = acc ? acc[0] : '';
-			const note = stamp.text.replace(/[♭♯]$/, '');
-			if (NOTES.includes(note)) {
-				setSelectedNote(note);
-				setSelectedAccidental(accidental);
+			if (patch.note) {
+				setSelectedNote(patch.note.note);
+				setSelectedAccidental(patch.note.accidental);
 			}
-		} else if (cat === 'count') {
-			if (COUNT_ITEMS.includes(stamp.text)) {
-				setSelectedCount(stamp.text);
+			if (patch.count !== undefined) setSelectedCount(patch.count);
+			if (patch.custom !== undefined) setSelectedCustom(patch.custom);
+			if (patch.customText !== undefined) setCustomText(patch.customText);
+			if (patch.chord) {
+				setSelectedChordRoot(patch.chord.root);
+				setSelectedChordAccidental(patch.chord.accidental);
+				setSelectedChordModifier(patch.chord.modifier);
+				setSelectedChordSlash(patch.chord.hasSlash);
+				setSelectedChordBassRoot(patch.chord.bassRoot);
+				setSelectedChordBassAccidental(patch.chord.bassAccidental);
 			}
-		} else if (cat === 'custom') {
-			setSelectedCustom(stamp.text);
-		} else if (cat === 'text') {
-			setCustomText(stamp.text);
-		} else if (cat === 'chords') {
-			//! Відновлюємо всю панель акорду (знак, модифікатор, бас), а не лише корінь
-			const chord = parseChordText(stamp.text);
-			if (chord) {
-				setSelectedChordRoot(chord.root);
-				setSelectedChordAccidental(chord.accidental);
-				setSelectedChordModifier(chord.modifier);
-				setSelectedChordSlash(chord.hasSlash);
-				setSelectedChordBassRoot(chord.bassRoot);
-				setSelectedChordBassAccidental(chord.bassAccidental);
+			if (patch.shape) {
+				const { type, size, main, stroke } = patch.shape;
+				setSelectedShape(type);
+				setShapeSizes((prev) => ({ ...prev, [type]: size }));
+				setShapeColors((prev) => ({ ...prev, [type]: { main, stroke } }));
 			}
-		} else if (cat === 'shapes') {
-			if (stamp.shapeType) {
-				const shape = stamp.shapeType;
-				setSelectedShape(shape);
-				const shapeSz = stamp.strokeWidth || stamp.size || 2;
-				setShapeSizes((prev) => ({
-					...prev,
-					[shape]: shapeSz,
-				}));
-				setShapeColors((prev) => ({
-					...prev,
-					[shape]: {
-						main: stamp.mainColor || 'transparent',
-						stroke: stamp.strokeColor || '#ef4444',
-					},
-				}));
+			if (patch.autoCount) {
+				setIsAutoCountMode(true);
+				const text = syncAutoCountToStamp(patch.autoCount.index);
+				if (text !== null) setActiveStampText(text);
 			}
-		}
-
-		if (stamp.isAutoCount) {
-			setStampCategory('count');
-			setIsAutoCountMode(true);
-			const text = syncAutoCountToStamp(stamp.autoCountIndex);
-			if (text !== null) setActiveStampText(text);
-		}
-	}, [setIsAutoCountMode, syncAutoCountToStamp]);
+		},
+		[setIsAutoCountMode, syncAutoCountToStamp],
+	);
 
 	const handleToggleDeleteBtn = useCallback(() => {
 		setDeleteBtnOn((prev) => !prev);
