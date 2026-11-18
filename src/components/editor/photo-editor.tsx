@@ -224,6 +224,7 @@ export function PhotoEditor() {
 	const [isPaletteOpen, setIsPaletteOpen] = useState<boolean>(false);
 	const [isHistoryOpen, setIsHistoryOpen] = useState<boolean>(false);
 	const [isClearConfirmOpen, setIsClearConfirmOpen] = useState<boolean>(false);
+	const [projectToDelete, setProjectToDelete] = useState<ProjectMeta | null>(null);
 	const [projectsList, setProjectsList] = useState<ProjectMeta[]>([]);
 
 	// Image crop & edit modal state
@@ -1376,20 +1377,31 @@ export function PhotoEditor() {
 	);
 
 	const handleDeleteProject = useCallback(
-		async (id: string, e: React.MouseEvent) => {
+		(id: string, e: React.MouseEvent) => {
 			e.stopPropagation();
-			try {
-				await deleteProject(id);
-			} catch (error) {
-				console.warn('Failed to delete project:', error);
-				showToast('Не вдалося видалити проєкт');
-				return;
+			const target = projectsList.find((p) => p.id === id);
+			if (target) {
+				setProjectToDelete(target);
 			}
-			setProjectsList((prev) => prev.filter((p) => p.id !== id));
-			showToast('Проект видалено');
 		},
-		[showToast],
+		[projectsList],
 	);
+
+	const handleConfirmDeleteProject = useCallback(async () => {
+		if (!projectToDelete) return;
+		const id = projectToDelete.id;
+		try {
+			await deleteProject(id);
+		} catch (error) {
+			console.warn('Failed to delete project:', error);
+			showToast('Не вдалося видалити проєкт');
+			setProjectToDelete(null);
+			return;
+		}
+		setProjectsList((prev) => prev.filter((p) => p.id !== id));
+		setProjectToDelete(null);
+		showToast('Проєкт видалено');
+	}, [projectToDelete, showToast]);
 
 	return (
 		<Box className={classes.root}>
@@ -1590,6 +1602,15 @@ export function PhotoEditor() {
 					stageRef.current?.clear();
 				}}
 				onCancel={() => setIsClearConfirmOpen(false)}
+			/>
+
+			<ConfirmModal
+				opened={projectToDelete !== null}
+				title="Видалити проєкт?"
+				message={`Проєкт «${projectToDelete?.title ?? ''}» буде назавжди видалено зі сховища. Цю дію неможливо скасувати.`}
+				confirmLabel="Видалити"
+				onConfirm={handleConfirmDeleteProject}
+				onCancel={() => setProjectToDelete(null)}
 			/>
 
 			<CustomStampModal
