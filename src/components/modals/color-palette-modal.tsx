@@ -140,7 +140,7 @@ interface PipettePickerProps {
 
 function PipettePicker({ value, onChange }: PipettePickerProps) {
 	return (
-		<Box component="label" className={classes.pipetteLabel}>
+		<Box component="label" className={classes.pipetteLabel} onClick={(e) => e.stopPropagation()}>
 			<Pipette size={12} strokeWidth={2} />
 			<Text size="xs" c="dimmed">
 				Свій
@@ -149,6 +149,7 @@ function PipettePicker({ value, onChange }: PipettePickerProps) {
 				type="color"
 				value={value.startsWith('#') ? value : '#ef4444'}
 				onChange={(e) => onChange(e.target.value)}
+				onClick={(e) => e.stopPropagation()}
 				className={classes.pipetteInput}
 			/>
 		</Box>

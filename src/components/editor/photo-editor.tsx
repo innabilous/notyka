@@ -258,6 +258,15 @@ export function PhotoEditor() {
 	// Outside click listener for popups
 	useEffect(() => {
 		const handleDocClick = (e: MouseEvent) => {
+			//! Не закриваємо палітру, якщо фокус або клік на системному input[type="color"] (iOS bug)
+			if (
+				(document.activeElement instanceof HTMLInputElement &&
+					document.activeElement.type === 'color') ||
+				(e.target instanceof HTMLInputElement && e.target.type === 'color')
+			) {
+				return;
+			}
+
 			const path = e.composedPath();
 			const isInsideMenu = path.some(
 				(el) =>
