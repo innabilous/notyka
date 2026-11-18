@@ -38,6 +38,12 @@ import {
 } from '@/types/editor.types';
 import { ProjectItem } from '@/types/storage.types';
 import { HistoryStack } from '@/services/history-stack.service';
+import {
+	RulerToolContext,
+	onRulerDown,
+	onRulerMove,
+	onRulerUp,
+} from '@/services/editor-tools/ruler-tool.service';
 import { drawStroke, replayStrokes } from '@/services/stroke-renderer.service';
 import { computeSafeExportScale } from '@/helpers/export-scale.helpers';
 import {
@@ -50,9 +56,7 @@ import {
 } from '@/helpers/geometry.helpers';
 import {
 	distributeRulersEvenly,
-	findRulerNearPoint,
 	getClosestRulerY,
-	isPointInRulerDelete,
 	isStampAttachedToRuler,
 } from '@/helpers/ruler.helpers';
 import { summarizeAutoCountStamps } from '@/helpers/auto-count.helpers';
@@ -2220,97 +2224,52 @@ export function CanvasStage({
 		[getPixelsPerCssPixel, onChangeSize, render, rulersSnap, rulersSnapItems],
 	);
 
+	const getRulerToolContext = useCallback(
+		(): RulerToolContext => ({
+			rulers: rulersListRef.current,
+			activeRulerId: activeRulerIdRef.current,
+			isDragging: isDraggingRulerRef.current,
+			dragMoved: dragMovedRef.current,
+			dragOffset: dragOffsetRef.current,
+			draggedStampIds: draggedStampIdsRef.current,
+			rulersVisible,
+			rulersLockEqualDistance,
+			rulersAttachContent,
+			layers: layersRef.current,
+			activeStamp: activeStampRef.current,
+			canvasHeight: canvasRef.current?.height ?? 1000,
+			U: uRef.current,
+			ctx: canvasRef.current?.getContext('2d') ?? null,
+			getStamps,
+			saveHistory,
+			scheduleRender,
+			onEnableRulers,
+			onNotify,
+			onRulersCountChange,
+		}),
+		[
+			onEnableRulers,
+			onNotify,
+			onRulersCountChange,
+			rulersAttachContent,
+			rulersLockEqualDistance,
+			rulersVisible,
+			saveHistory,
+			scheduleRender,
+		],
+	);
+
 	const pointerDown = useCallback(
 		(pt: Point) => {
 			if (currentMode === 'ruler') {
-				// Auto-enable rulers if editing in ruler mode while hidden (UX-8)
-				if (!rulersVisible) {
-					onEnableRulers?.();
-					onNotify('Відображення лінійок увімкнено');
-				}
-
-				// 0. Trash button click on active ruler
-				if (activeRulerIdRef.current) {
-					const activeRuler = rulersListRef.current.find(
-						(r) => r.id === activeRulerIdRef.current,
-					);
-					if (activeRuler && isPointInRulerDelete(pt, activeRuler, uRef.current)) {
-						rulersListRef.current = rulersListRef.current.filter(
-							(r) => r.id !== activeRuler.id,
-						);
-						activeRulerIdRef.current = null;
-						isDraggingRulerRef.current = false;
-						saveHistory();
-						scheduleRender();
-						onRulersCountChange?.(rulersListRef.current.length);
-						return;
-					}
-				}
-
-				// 1. Click near existing ruler to activate and drag it
-				const nearRuler = findRulerNearPoint(pt, rulersListRef.current, uRef.current);
-				if (nearRuler) {
-					activeRulerIdRef.current = nearRuler.id;
-					isDraggingRulerRef.current = true;
-					dragMovedRef.current = false;
-					dragOffsetRef.current = { x: 0, y: pt.y - nearRuler.y };
-					if (rulersAttachContent) {
-						if (rulersLockEqualDistance) {
-							draggedStampIdsRef.current = getStamps()
-								.filter((s) =>
-									rulersListRef.current.some((r) =>
-										isStampAttachedToRuler(s, r, rulersListRef.current, uRef.current),
-									),
-								)
-								.map((s) => s.id);
-						} else {
-							draggedStampIdsRef.current = getStamps()
-								.filter((s) =>
-									isStampAttachedToRuler(
-										s,
-										nearRuler,
-										rulersListRef.current,
-										uRef.current,
-									),
-								)
-								.map((s) => s.id);
-						}
-					} else {
-						draggedStampIdsRef.current = [];
-					}
-					scheduleRender();
-					return;
-				}
-
-				// 2. Click empty canvas -> create new ruler
-				const newRuler: RulerItem = {
-					id: createId('ruler'),
-					y: pt.y,
-				};
-				rulersListRef.current.push(newRuler);
-				activeRulerIdRef.current = newRuler.id;
-				isDraggingRulerRef.current = true;
-				dragMovedRef.current = false;
-				dragOffsetRef.current = { x: 0, y: 0 };
-				draggedStampIdsRef.current = [];
-
-				if (rulersLockEqualDistance && rulersListRef.current.length >= 3) {
-					// Automatically redistribute rulers evenly when equal-distance lock is enabled
-					const sorted = [...rulersListRef.current].sort((a, b) => a.y - b.y);
-					const top = sorted[0].y;
-					const bottom = sorted[sorted.length - 1].y;
-					const totalDist = bottom - top;
-					if (totalDist > 0) {
-						const step = totalDist / (sorted.length - 1);
-						sorted.forEach((r, idx) => {
-							r.y = Math.round(top + idx * step);
-						});
-					}
-				}
-
-				onRulersCountChange?.(rulersListRef.current.length);
-				saveHistory();
-				scheduleRender();
+				const ctx = getRulerToolContext();
+				onRulerDown(pt, ctx);
+				rulersListRef.current = ctx.rulers;
+				activeRulerIdRef.current = ctx.activeRulerId;
+				isDraggingRulerRef.current = ctx.isDragging;
+				dragMovedRef.current = ctx.dragMoved;
+				dragOffsetRef.current = ctx.dragOffset;
+				draggedStampIdsRef.current = ctx.draggedStampIds;
 				return;
 			}
 
@@ -2369,180 +2328,19 @@ export function CanvasStage({
 			currentMode,
 			currentSize,
 			drawPencilStroke,
+			getRulerToolContext,
 			mainColor,
-			onEnableRulers,
-			onNotify,
-			onRulersCountChange,
 			placeStamp,
-			rulersAttachContent,
-			rulersLockEqualDistance,
 			rulersSnap,
-			rulersVisible,
-			saveHistory,
-			scheduleRender,
 		],
 	);
 
 	const pointerMove = useCallback(
 		(pt: Point) => {
 			if (currentMode === 'ruler') {
-				if (isDraggingRulerRef.current && activeRulerIdRef.current) {
-					const canvas = canvasRef.current;
-					if (!canvas) return;
-					const ruler = rulersListRef.current.find((r) => r.id === activeRulerIdRef.current);
-					if (ruler) {
-						const prevY = ruler.y;
-						const newY = Math.max(0, Math.min(canvas.height, pt.y - dragOffsetRef.current.y));
-						const dy = newY - prevY;
-						if (dy !== 0) {
-							dragMovedRef.current = true;
-
-							if (rulersLockEqualDistance && rulersListRef.current.length >= 3) {
-								const sorted = [...rulersListRef.current].sort((a, b) => a.y - b.y);
-								const isTop = ruler.id === sorted[0].id;
-								const isBottom = ruler.id === sorted[sorted.length - 1].id;
-
-								if (isTop || isBottom) {
-									// Dragging an outer ruler: intermediate rulers adjust automatically to maintain equal spacing
-									ruler.y = newY;
-									const currentSorted = [...rulersListRef.current].sort(
-										(a, b) => a.y - b.y,
-									);
-									const topY = currentSorted[0].y;
-									const bottomY = currentSorted[currentSorted.length - 1].y;
-									const totalDist = bottomY - topY;
-									const step = totalDist / (currentSorted.length - 1);
-
-									currentSorted.forEach((r, idx) => {
-										if (idx === 0 || idx === currentSorted.length - 1) return;
-										const targetY = Math.round(topY + idx * step);
-										const deltaY = targetY - r.y;
-										if (rulersAttachContent && deltaY !== 0) {
-											layersRef.current.forEach((l) => {
-												if (
-													l.type === 'stamp' &&
-													isStampAttachedToRuler(
-														l.stamp,
-														r,
-														currentSorted,
-														uRef.current,
-													)
-												) {
-													l.stamp.y += deltaY;
-												}
-											});
-											if (
-												activeStampRef.current &&
-												isStampAttachedToRuler(
-													activeStampRef.current,
-													r,
-													currentSorted,
-													uRef.current,
-												)
-											) {
-												activeStampRef.current.y += deltaY;
-											}
-										}
-										r.y = targetY;
-									});
-								} else {
-									// Dragging an inner ruler: all rulers translate together with locked spacing
-									rulersListRef.current.forEach((r) => {
-										if (r.id === ruler.id) {
-											r.y = newY;
-										} else {
-											r.y = Math.max(0, Math.min(canvas.height, r.y + dy));
-										}
-									});
-									if (rulersAttachContent && draggedStampIdsRef.current.length > 0) {
-										const ctx = canvas.getContext('2d');
-										for (const l of layersRef.current) {
-											if (
-												l.type === 'stamp' &&
-												draggedStampIdsRef.current.includes(l.stamp.id)
-											) {
-												const st = l.stamp;
-												st.y += dy;
-												if (ctx) {
-													const clamped = clampStampPosition(
-														st.x,
-														st.y,
-														st,
-														uRef.current,
-														ctx,
-													);
-													st.x = clamped.x;
-													st.y = clamped.y;
-												}
-											}
-										}
-										if (
-											activeStampRef.current &&
-											draggedStampIdsRef.current.includes(activeStampRef.current.id)
-										) {
-											activeStampRef.current.y += dy;
-											if (ctx) {
-												const clamped = clampStampPosition(
-													activeStampRef.current.x,
-													activeStampRef.current.y,
-													activeStampRef.current,
-													uRef.current,
-													ctx,
-												);
-												activeStampRef.current.x = clamped.x;
-												activeStampRef.current.y = clamped.y;
-											}
-										}
-									}
-								}
-							} else {
-								// Standard free movement of a single ruler
-								ruler.y = newY;
-								if (rulersAttachContent && draggedStampIdsRef.current.length > 0) {
-									const ctx = canvas.getContext('2d');
-									for (const l of layersRef.current) {
-										if (
-											l.type === 'stamp' &&
-											draggedStampIdsRef.current.includes(l.stamp.id)
-										) {
-											const st = l.stamp;
-											st.y += dy;
-											if (ctx) {
-												const clamped = clampStampPosition(
-													st.x,
-													st.y,
-													st,
-													uRef.current,
-													ctx,
-												);
-												st.x = clamped.x;
-												st.y = clamped.y;
-											}
-										}
-									}
-									if (
-										activeStampRef.current &&
-										draggedStampIdsRef.current.includes(activeStampRef.current.id)
-									) {
-										activeStampRef.current.y += dy;
-										if (ctx) {
-											const clamped = clampStampPosition(
-												activeStampRef.current.x,
-												activeStampRef.current.y,
-												activeStampRef.current,
-												uRef.current,
-												ctx,
-											);
-											activeStampRef.current.x = clamped.x;
-											activeStampRef.current.y = clamped.y;
-										}
-									}
-								}
-							}
-							scheduleRender();
-						}
-					}
-				}
+				const ctx = getRulerToolContext();
+				onRulerMove(pt, ctx);
+				dragMovedRef.current = ctx.dragMoved;
 				return;
 			}
 
@@ -2653,9 +2451,8 @@ export function CanvasStage({
 			currentMode,
 			currentSize,
 			drawPencilStroke,
+			getRulerToolContext,
 			moveActive,
-			rulersAttachContent,
-			rulersLockEqualDistance,
 			rulersSnap,
 			scheduleRender,
 			selectionShape,
@@ -2725,11 +2522,10 @@ export function CanvasStage({
 
 	const pointerUp = useCallback(() => {
 		if (isDraggingRulerRef.current) {
-			isDraggingRulerRef.current = false;
-			draggedStampIdsRef.current = [];
-			if (dragMovedRef.current) {
-				saveHistory();
-			}
+			const ctx = getRulerToolContext();
+			onRulerUp(ctx);
+			isDraggingRulerRef.current = ctx.isDragging;
+			draggedStampIdsRef.current = ctx.draggedStampIds;
 			return;
 		}
 
@@ -2948,6 +2744,7 @@ export function CanvasStage({
 		currentMode,
 		currentSize,
 		finalizeDrawingStamp,
+		getRulerToolContext,
 		onDrawingPendingChange,
 		onSelectStamp,
 		onSelectedCountChange,
