@@ -1236,7 +1236,7 @@ export function PhotoEditor() {
 			//! помилка збереження не має блокувати експорт зображення
 			await persistProject();
 
-			const blob = await stageRef.current.getExportBlob(mimeType, 0.92);
+			const blob = await stageRef.current.getExportBlob(mimeType, 0.92, 2);
 			if (!blob) {
 				showToast('Помилка створення файлу');
 				return;
@@ -1272,7 +1272,7 @@ export function PhotoEditor() {
 			return;
 		}
 
-		const blob = await stageRef.current.getExportBlob('image/png');
+		const blob = await stageRef.current.getExportBlob('image/png', 0.92, 2);
 		if (!blob) {
 			showToast('Помилка підготовки до друку');
 			return;
@@ -1316,7 +1316,7 @@ export function PhotoEditor() {
 			return;
 		}
 
-		const blob = await stageRef.current.getExportBlob('image/png');
+		const blob = await stageRef.current.getExportBlob('image/png', 0.92, 2);
 		if (!blob) {
 			showToast('Помилка створення файлу');
 			return;

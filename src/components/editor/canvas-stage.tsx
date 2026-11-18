@@ -35,7 +35,8 @@ import {
 } from '@/types/editor.types';
 import { ProjectItem } from '@/types/storage.types';
 import { HistoryStack } from '@/services/history-stack.service';
-import { replayStrokes } from '@/services/stroke-renderer.service';
+import { drawStroke, replayStrokes } from '@/services/stroke-renderer.service';
+import { computeSafeExportScale } from '@/helpers/export-scale.helpers';
 import {
 	buildShapePreset,
 	clampArrowHead,
@@ -52,7 +53,13 @@ import {
 } from '@/helpers/ruler.helpers';
 import { summarizeAutoCountStamps } from '@/helpers/auto-count.helpers';
 import { getStampCategory } from '@/helpers/stamp.helpers';
-import { getNextStrokeSeq, roundPoints, lerpPoint, midPoint } from '@/helpers/stroke.helpers';
+import {
+	getNextStrokeSeq,
+	mergeStrokeSequence,
+	roundPoints,
+	lerpPoint,
+	midPoint,
+} from '@/helpers/stroke.helpers';
 import {
 	deserializeHistory,
 	isSameHistoryState,
@@ -204,7 +211,11 @@ export interface CanvasStageHandle {
 	clearSelection: () => void;
 	syncCategorySizes: (category: StampCategory, size: number, shapeType?: ShapeType) => void;
 	prepareExport: () => void;
-	getExportBlob: (format?: 'image/png' | 'image/jpeg', quality?: number) => Promise<Blob | null>;
+	getExportBlob: (
+		format?: 'image/png' | 'image/jpeg',
+		quality?: number,
+		scale?: number,
+	) => Promise<Blob | null>;
 	getProjectTitle: () => string;
 	serializeProject: (title?: string) => Promise<ProjectItem | null>;
 	loadProject: (project: ProjectItem) => Promise<void>;
@@ -2936,14 +2947,19 @@ export function CanvasStage({
 		selectionShape,
 	]);
 
-	const buildExportCanvas = useCallback((): HTMLCanvasElement | null => {
+	const buildExportCanvas = useCallback((customScale?: number): HTMLCanvasElement | null => {
 		const base = baseCanvasRef.current;
 		const bg = bgCanvasRef.current;
 		if (!base || !bg) return null;
 
+		const scale =
+			customScale && customScale > 1
+				? computeSafeExportScale(base.width, base.height, customScale)
+				: 1;
+
 		const exportCanvas = document.createElement('canvas');
-		exportCanvas.width = base.width;
-		exportCanvas.height = base.height;
+		exportCanvas.width = Math.round(base.width * scale);
+		exportCanvas.height = Math.round(base.height * scale);
 		const expCtx = exportCanvas.getContext('2d');
 		if (!expCtx) return null;
 
@@ -2951,8 +2967,14 @@ export function CanvasStage({
 		expCtx.imageSmoothingQuality = 'high';
 		expCtx.fillStyle = '#ffffff';
 		expCtx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+
+		if (scale > 1) {
+			expCtx.save();
+			expCtx.scale(scale, scale);
+		}
+
 		if (currentImageRef.current) {
-			expCtx.drawImage(bg, 0, 0);
+			expCtx.drawImage(bg, 0, 0, base.width, base.height);
 		}
 
 		if (layersRef.current.length === 0) {
@@ -2960,9 +2982,16 @@ export function CanvasStage({
 		} else {
 			layersRef.current.forEach((layer) => {
 				if (layer.type === 'stroke') {
-					expCtx.drawImage(layer.canvas, 0, 0);
+					if (scale > 1) {
+						// Replay vector strokes directly onto scaled export context for vector sharpness
+						for (const stroke of mergeStrokeSequence(layer.strokes, erasersRef.current)) {
+							drawStroke(expCtx, stroke);
+						}
+					} else {
+						expCtx.drawImage(layer.canvas, 0, 0);
+					}
 				} else {
-					drawStamp(layer.stamp, false, expCtx, uRef.current, false);
+					drawStamp(layer.stamp, false, expCtx, uRef.current, false, false);
 				}
 			});
 		}
@@ -2971,7 +3000,11 @@ export function CanvasStage({
 			activeStampRef.current &&
 			!layersRef.current.some((l) => l.type === 'stamp' && l.id === activeStampRef.current?.id)
 		) {
-			drawStamp(activeStampRef.current, false, expCtx, uRef.current, false);
+			drawStamp(activeStampRef.current, false, expCtx, uRef.current, false, false);
+		}
+
+		if (scale > 1) {
+			expCtx.restore();
 		}
 
 		return exportCanvas;
@@ -3263,9 +3296,10 @@ export function CanvasStage({
 			clearSelection,
 			syncCategorySizes,
 			prepareExport,
-			getExportBlob: async (format = 'image/png', quality = 0.92) => {
-				if (format === 'image/png' && exportBlobRef.current) return exportBlobRef.current;
-				const exp = buildExportCanvas();
+			getExportBlob: async (format = 'image/png', quality = 0.92, scale = 2) => {
+				if (scale === 1 && format === 'image/png' && exportBlobRef.current)
+					return exportBlobRef.current;
+				const exp = buildExportCanvas(scale);
 				if (!exp) return null;
 				return new Promise<Blob | null>((res) => exp.toBlob(res, format, quality));
 			},
