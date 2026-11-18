@@ -14,7 +14,6 @@ import {
 	Stack,
 	Switch,
 	Text,
-	UnstyledButton,
 	useComputedColorScheme,
 	useMantineColorScheme,
 } from '@mantine/core';

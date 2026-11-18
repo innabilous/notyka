@@ -43,3 +43,12 @@
 	color: var(--danger);
 	border-radius: var(--radius-md);
 }
+
+.actionBtn {
+	color: var(--muted);
+	border-radius: var(--radius-md);
+}
+
+.actionBtn:hover {
+	color: var(--fg);
+}

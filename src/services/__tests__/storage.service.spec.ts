@@ -10,6 +10,7 @@ import {
 	loadSettings,
 	readProjectsList,
 	readSettings,
+	renameProject,
 	saveProject,
 	saveProjectAsCurrent,
 	saveSettings,
@@ -471,6 +472,24 @@ describe('light list and heavy bodies', () => {
 		await deleteProject('a');
 		expect(await rawGet('projects', 'a')).toBeUndefined();
 		expect(await rawGet('project-meta', 'a')).toBeUndefined();
+	});
+
+	it('renames project title across project and meta stores', async () => {
+		await saveProject(makeProject({ id: 'proj_rename', title: 'Old Title' }));
+		const ok = await renameProject('proj_rename', 'New Title');
+		expect(ok).toBe(true);
+
+		const updatedProject = await loadProject('proj_rename');
+		expect(updatedProject?.title).toBe('New Title');
+
+		const list = await getProjectsList();
+		expect(list.find((p) => p.id === 'proj_rename')?.title).toBe('New Title');
+	});
+
+	it('ignores rename with empty or whitespace title or non-existent id', async () => {
+		await saveProject(makeProject({ id: 'proj_stay', title: 'Stay' }));
+		expect(await renameProject('proj_stay', '   ')).toBe(false);
+		expect(await renameProject('missing', 'Valid')).toBe(false);
 	});
 
 	it('removes bodies of evicted projects too', async () => {

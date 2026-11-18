@@ -254,6 +254,44 @@ export async function loadProject(id: string): Promise<ProjectItem | null> {
 	return project ?? null;
 }
 
+/** Updates the title of an existing project in both STORE_PROJECTS and STORE_META */
+export async function renameProject(id: string, newTitle: string): Promise<boolean> {
+	const trimmed = newTitle.trim();
+	if (!trimmed) return false;
+
+	const res = await runTransaction<boolean>(
+		[STORE_PROJECTS, STORE_META],
+		'readwrite',
+		(tx, setResult) => {
+			setResult(false);
+			const projectStore = tx.objectStore(STORE_PROJECTS);
+			const metaStore = tx.objectStore(STORE_META);
+
+			const req = projectStore.get(id);
+			req.onsuccess = () => {
+				const projectParsed = ProjectItemSchema.safeParse(req.result);
+				if (!projectParsed.success) return;
+
+				const project = projectParsed.data;
+				project.title = trimmed;
+				projectStore.put(project);
+
+				const metaReq = metaStore.get(id);
+				metaReq.onsuccess = () => {
+					const metaParsed = ProjectMetaSchema.safeParse(metaReq.result);
+					if (metaParsed.success) {
+						const meta = metaParsed.data;
+						meta.title = trimmed;
+						metaStore.put(meta);
+					}
+					setResult(true);
+				};
+			};
+		},
+	);
+	return res ?? false;
+}
+
 export interface ProjectsListResult {
 	projects: ProjectMeta[];
 	/** Stored records that failed validation and are left out of `projects` */

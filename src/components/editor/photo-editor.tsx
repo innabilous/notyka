@@ -54,6 +54,7 @@ import {
 	loadProject,
 	readProjectsList,
 	readSettings,
+	renameProject,
 	setCurrentProject,
 	saveSettings,
 } from '@/services/storage.service';
@@ -1464,6 +1465,24 @@ export function PhotoEditor() {
 		showToast('Проєкт видалено');
 	}, [projectToDelete, showToast]);
 
+	const handleRenameProject = useCallback(
+		async (id: string, newTitle: string) => {
+			const trimmed = newTitle.trim();
+			if (!trimmed) return;
+			try {
+				await renameProject(id, trimmed);
+				setProjectsList((prev) =>
+					prev.map((p) => (p.id === id ? { ...p, title: trimmed } : p)),
+				);
+				showToast('Назву проєкту оновлено');
+			} catch (error) {
+				console.warn('Failed to rename project:', error);
+				showToast('Не вдалося перейменувати проєкт');
+			}
+		},
+		[showToast],
+	);
+
 	return (
 		<Box className={classes.root}>
 			<AppPreloader isLoading={isLoading} />
@@ -1641,6 +1660,7 @@ export function PhotoEditor() {
 				projects={projectsList}
 				onSelectProject={handleSelectProject}
 				onDeleteProject={handleDeleteProject}
+				onRenameProject={handleRenameProject}
 				onClose={() => setIsHistoryOpen(false)}
 			/>
 
