@@ -49,6 +49,12 @@ import {
 	onPencilMove,
 	onPencilUp,
 } from '@/services/editor-tools/pencil-tool.service';
+import {
+	EraserToolContext,
+	onEraserDown,
+	onEraserMove,
+	onEraserUp,
+} from '@/services/editor-tools/eraser-tool.service';
 import { drawStroke, replayStrokes } from '@/services/stroke-renderer.service';
 import { computeSafeExportScale } from '@/helpers/export-scale.helpers';
 import {
@@ -66,7 +72,7 @@ import {
 } from '@/helpers/ruler.helpers';
 import { summarizeAutoCountStamps } from '@/helpers/auto-count.helpers';
 import { getStampCategory } from '@/helpers/stamp.helpers';
-import { getNextStrokeSeq, mergeStrokeSequence, roundPoints } from '@/helpers/stroke.helpers';
+import { getNextStrokeSeq, mergeStrokeSequence } from '@/helpers/stroke.helpers';
 import {
 	deserializeHistory,
 	isSameHistoryState,
@@ -74,8 +80,6 @@ import {
 } from '@/helpers/project-history.helpers';
 import {
 	buildProjectLayers,
-	commitEraserStroke,
-	commitPencilStroke,
 	createStrokeLayerState,
 	extractStampsFromLayers,
 	LayerState,
@@ -115,7 +119,6 @@ import {
 	isPointInRotateHandle,
 	isPointInStamp,
 	isPointInStampBounds,
-	isPointInStampCenter,
 	isStampInSelection,
 	invalidateCanvasThemeCache,
 } from '@/services/canvas-renderer.service';
@@ -653,28 +656,6 @@ export function CanvasStage({
 		}
 		saveHistory();
 	}, [history, onContentChange, saveHistory]);
-
-	// Turns the stroke that was just drawn into data. The canvas already shows it (drawn live),
-	// so the layer's `rendered` marker is moved forward and a later restore can skip the replay
-	const commitStrokeDraft = useCallback(() => {
-		const draft = strokeDraftRef.current;
-		strokeDraftRef.current = null;
-		if (!draft) return;
-
-		const stroke: StrokeItem = { ...draft, points: roundPoints(draft.points) };
-
-		if (stroke.kind === 'eraser') {
-			erasersRef.current = commitEraserStroke(layersRef.current, erasersRef.current, stroke);
-			return;
-		}
-
-		commitPencilStroke(
-			layersRef.current,
-			activeStrokeCanvasRef.current,
-			erasersRef.current,
-			stroke,
-		);
-	}, []);
 
 	const finalizeDrawingStamp = useCallback(() => {
 		if (drawDebounceTimerRef.current) {
@@ -1739,79 +1720,6 @@ export function CanvasStage({
 		],
 	);
 
-	const drawPencilStroke = useCallback(
-		(fx: number, fy: number, tx: number, ty: number) => {
-			const targetCanvas = activeStrokeCanvasRef.current || baseCanvasRef.current;
-			if (!targetCanvas) return;
-			const bctx = targetCanvas.getContext('2d');
-			if (!bctx) return;
-
-			bctx.save();
-			bctx.lineCap = 'round';
-			bctx.lineJoin = 'round';
-
-			const isDot = fx === tx && fy === ty;
-			const isEraser = currentMode === 'eraser';
-			const w = (isEraser ? currentSize * 1.5 : currentSize) * uRef.current;
-
-			if (isEraser) {
-				layersRef.current.forEach((layer) => {
-					if (layer.type === 'stroke') {
-						const lctx = layer.canvas.getContext('2d');
-						if (lctx) {
-							lctx.save();
-							lctx.lineCap = 'round';
-							lctx.lineJoin = 'round';
-							lctx.globalCompositeOperation = 'destination-out';
-							lctx.beginPath();
-							if (isDot) {
-								lctx.arc(tx, ty, w / 2, 0, Math.PI * 2);
-								lctx.fill();
-							} else {
-								lctx.lineWidth = w;
-								lctx.moveTo(fx, fy);
-								lctx.lineTo(tx, ty);
-								lctx.stroke();
-							}
-							lctx.restore();
-						}
-					}
-				});
-
-				const canvas = canvasRef.current;
-				const ctx = canvas?.getContext('2d');
-				if (ctx) {
-					layersRef.current = layersRef.current.filter((l) => {
-						if (l.type === 'stamp') {
-							//! Стираємо штамп гумкою лише за прямим попаданням у центральне ядро (UX-7),
-							//! щоб випадковий дотик поруч не стирав штамп цілком
-							return !isPointInStampCenter({ x: tx, y: ty }, l.stamp, uRef.current, ctx);
-						}
-						return true;
-					});
-				}
-				scheduleRender();
-				return;
-			}
-
-			bctx.beginPath();
-			if (isDot) {
-				bctx.fillStyle = mainColor;
-				bctx.arc(tx, ty, w / 2, 0, Math.PI * 2);
-				bctx.fill();
-			} else {
-				bctx.strokeStyle = mainColor;
-				bctx.lineWidth = w;
-				bctx.moveTo(fx, fy);
-				bctx.lineTo(tx, ty);
-				bctx.stroke();
-			}
-			bctx.restore();
-			scheduleRender();
-		},
-		[currentMode, currentSize, mainColor, scheduleRender],
-	);
-
 	const moveActive = useCallback(
 		(pt: Point) => {
 			const active = activeStampRef.current;
@@ -2234,6 +2142,26 @@ export function CanvasStage({
 		[currentSize, mainColor, rulersSnap, saveHistory, scheduleRender],
 	);
 
+	const getEraserToolContext = useCallback(
+		(): EraserToolContext => ({
+			layers: layersRef.current,
+			erasers: erasersRef.current,
+			rulers: rulersListRef.current,
+			rulersSnap,
+			size: currentSize,
+			U: uRef.current,
+			strokeSeq: strokeSeqRef.current,
+			strokeDraft: strokeDraftRef.current,
+			lastCoords: lastCoordsRef.current,
+			cursorPos: cursorPosRef.current,
+			isDrawing: isDrawingRef.current,
+			measureCtx: canvasRef.current?.getContext('2d') ?? null,
+			saveHistory,
+			scheduleRender,
+		}),
+		[currentSize, rulersSnap, saveHistory, scheduleRender],
+	);
+
 	const pointerDown = useCallback(
 		(pt: Point) => {
 			if (currentMode === 'ruler') {
@@ -2267,39 +2195,26 @@ export function CanvasStage({
 				return;
 			}
 
-			commitActiveStamp();
-			isDrawingRef.current = true;
-			lastCoordsRef.current = pt;
-
-			const snapY = rulersSnap
-				? getClosestRulerY(pt.y, rulersListRef.current, 14 * uRef.current)
-				: null;
-			const finalPt = snapY !== null ? { x: pt.x, y: snapY } : pt;
-
-			cursorPosRef.current = finalPt;
-
-			// Start recording the stroke as data; the canvas keeps being drawn incrementally for speed
-			strokeDraftRef.current = {
-				id: createId('stroke'),
-				kind: 'eraser',
-				color: mainColor,
-				width: currentSize * 1.5 * uRef.current,
-				seq: strokeSeqRef.current++,
-				points: [finalPt.x, finalPt.y],
-			};
-
-			drawPencilStroke(finalPt.x, finalPt.y, finalPt.x, finalPt.y);
+			if (currentMode === 'eraser') {
+				commitActiveStamp();
+				const ctx = getEraserToolContext();
+				onEraserDown(pt, ctx);
+				layersRef.current = ctx.layers;
+				strokeSeqRef.current = ctx.strokeSeq;
+				strokeDraftRef.current = ctx.strokeDraft;
+				lastCoordsRef.current = ctx.lastCoords;
+				cursorPosRef.current = ctx.cursorPos;
+				isDrawingRef.current = ctx.isDrawing;
+				return;
+			}
 		},
 		[
 			commitActiveStamp,
 			currentMode,
-			currentSize,
-			drawPencilStroke,
+			getEraserToolContext,
 			getPencilToolContext,
 			getRulerToolContext,
-			mainColor,
 			placeStamp,
-			rulersSnap,
 		],
 	);
 
@@ -2323,24 +2238,16 @@ export function CanvasStage({
 				return;
 			}
 
-			if (isDrawingRef.current) {
-				const snapY = rulersSnap
-					? getClosestRulerY(pt.y, rulersListRef.current, 14 * uRef.current)
-					: null;
-				const finalPt = snapY !== null ? { x: pt.x, y: snapY } : pt;
+			if (currentMode === 'eraser') {
+				const ctx = getEraserToolContext();
+				onEraserMove(pt, ctx);
+				layersRef.current = ctx.layers;
+				lastCoordsRef.current = ctx.lastCoords;
+				cursorPosRef.current = ctx.cursorPos;
+				return;
+			}
 
-				cursorPosRef.current = finalPt;
-				if (lastCoordsRef.current) {
-					drawPencilStroke(
-						lastCoordsRef.current.x,
-						lastCoordsRef.current.y,
-						finalPt.x,
-						finalPt.y,
-					);
-					strokeDraftRef.current?.points.push(finalPt.x, finalPt.y);
-				}
-				lastCoordsRef.current = finalPt;
-			} else if (currentMode === 'stamp' || currentMode === 'select') {
+			if (currentMode === 'stamp' || currentMode === 'select') {
 				// 0. Area selection (marquee rectangle or lasso)
 				if (isAreaSelectingRef.current) {
 					dragMovedRef.current = true;
@@ -2425,11 +2332,10 @@ export function CanvasStage({
 		[
 			currentMode,
 			currentSize,
-			drawPencilStroke,
+			getEraserToolContext,
 			getPencilToolContext,
 			getRulerToolContext,
 			moveActive,
-			rulersSnap,
 			scheduleRender,
 			selectionShape,
 		],
@@ -2694,15 +2600,18 @@ export function CanvasStage({
 			return;
 		}
 
-		if (isDrawingRef.current) {
-			isDrawingRef.current = false;
-			lastCoordsRef.current = null;
-			smoothPosRef.current = null;
-			lastMidRef.current = null;
+		if (isDrawingRef.current && currentMode === 'eraser') {
+			const ctx = getEraserToolContext();
+			onEraserUp(ctx);
+			erasersRef.current = ctx.erasers;
+			isDrawingRef.current = ctx.isDrawing;
+			lastCoordsRef.current = ctx.lastCoords;
+			strokeDraftRef.current = ctx.strokeDraft;
 			dragMovedRef.current = false;
-			commitStrokeDraft();
-			saveHistory();
-		} else if (dragMovedRef.current) {
+			return;
+		}
+
+		if (dragMovedRef.current) {
 			dragMovedRef.current = false;
 			saveHistory();
 		}
@@ -2717,10 +2626,10 @@ export function CanvasStage({
 		}
 	}, [
 		commitActiveStamp,
-		commitStrokeDraft,
 		currentMode,
 		currentSize,
 		finalizeDrawingStamp,
+		getEraserToolContext,
 		getPencilToolContext,
 		getRulerToolContext,
 		onDrawingPendingChange,

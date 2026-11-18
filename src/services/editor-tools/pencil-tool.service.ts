@@ -24,6 +24,7 @@ export interface PencilCanvasContext {
 	fillStyle: string | CanvasGradient | CanvasPattern;
 	strokeStyle: string | CanvasGradient | CanvasPattern;
 	lineWidth: number;
+	globalCompositeOperation?: GlobalCompositeOperation;
 }
 
 export interface PencilCanvasElement {
