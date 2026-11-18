@@ -1582,7 +1582,7 @@ export function PhotoEditor() {
 				onInitBlank={() => setHasCanvas(true)}
 				onContentChange={scheduleAutoSave}
 				onDrawingPendingChange={setIsDrawingPending}
-				stageRef={stageRef}
+				ref={stageRef}
 			/>
 
 			{Math.abs(zoomRatio - 1) > 0.05 && (

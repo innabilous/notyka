@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Box } from '@mantine/core';
 import clsx from 'clsx';
 import { FilePlus } from 'lucide-react';
@@ -201,7 +201,7 @@ interface CanvasStageProps {
 	onInitBlank: () => void;
 	onContentChange?: () => void;
 	onDrawingPendingChange?: (isPending: boolean) => void;
-	stageRef: React.MutableRefObject<CanvasStageHandle | null>;
+	ref?: React.Ref<CanvasStageHandle>;
 }
 
 export interface CanvasStageHandle {
@@ -279,7 +279,7 @@ export function CanvasStage({
 	onInitBlank,
 	onContentChange,
 	onDrawingPendingChange,
-	stageRef,
+	ref,
 }: CanvasStageProps) {
 	const containerRef = useRef<HTMLDivElement>(null);
 	const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -3334,9 +3334,10 @@ export function CanvasStage({
 		}
 	}, [distributeRulers, rulersLockEqualDistance]);
 
-	// Attach stageRef imperative handle
-	useEffect(() => {
-		stageRef.current = {
+	//! Attach imperative handle via useImperativeHandle (A-5)
+	useImperativeHandle(
+		ref,
+		() => ({
 			createBlank,
 			loadImage,
 			clear: clearCanvas,
@@ -3406,36 +3407,32 @@ export function CanvasStage({
 					}, NUDGE_HISTORY_DELAY_MS);
 				}
 			},
-		};
-	}, [
-		buildExportCanvas,
-		clearCanvas,
-		resetCanvas,
-		clearRulers,
-		clearSelection,
-		commitActiveStamp,
-		createBlank,
-		deleteSelectedStamps,
-		distributeRulers,
-		duplicateActiveStamp,
-		finalizeDrawingStamp,
-		handleRedo,
-		handleUndo,
-		loadImage,
-		nudgeSelection,
-		loadProject,
-		onContentChange,
-		onNotify,
-		prepareExport,
-		render,
-		resetTransform,
-		rulersAttachContent,
-		saveHistory,
-		saveHistoryIfChanged,
-		serializeProject,
-		stageRef,
-		syncCategorySizes,
-	]);
+		}),
+		[
+			buildExportCanvas,
+			clearCanvas,
+			resetCanvas,
+			clearRulers,
+			clearSelection,
+			commitActiveStamp,
+			createBlank,
+			deleteSelectedStamps,
+			duplicateActiveStamp,
+			finalizeDrawingStamp,
+			handleRedo,
+			handleUndo,
+			loadImage,
+			nudgeSelection,
+			loadProject,
+			onContentChange,
+			prepareExport,
+			render,
+			resetTransform,
+			saveHistoryIfChanged,
+			serializeProject,
+			syncCategorySizes,
+		],
+	);
 
 	// Re-render when size/mode/colors change
 	useEffect(() => {
