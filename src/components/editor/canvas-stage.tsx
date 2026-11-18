@@ -74,8 +74,8 @@ import {
 	commitPencilStroke,
 	createStrokeLayerState,
 	extractStampsFromLayers,
-	isLayerRendered,
 	LayerState,
+	rebuildLayers,
 	snapshotLayers,
 	StrokeLayerState,
 } from '@/helpers/stroke-layers.helpers';
@@ -1104,30 +1104,17 @@ export function CanvasStage({
 			if (!base) return;
 
 			const autoCountBefore = summarizeAutoCountStamps(getStamps());
-			const previousStrokeLayers = new Map<string, StrokeLayer>();
-			layersRef.current.forEach((layer) => {
-				if (layer.type === 'stroke') previousStrokeLayers.set(layer.id, layer);
+			const restoredLayers = rebuildLayers({
+				sourceLayers: item.layers,
+				erasers: item.erasers,
+				previousLayers: layersRef.current,
+				createCanvas: () => createLayerCanvas(base.width, base.height),
+				baseCanvas: base,
+				replay: (c, strokes, erasers) => {
+					const ctx = c.getContext('2d');
+					if (ctx) replayStrokes(ctx, c.width, c.height, strokes, erasers);
+				},
 			});
-
-			const restoredLayers: EditorLayer[] = [];
-			for (const l of item.layers) {
-				if (l.type === 'stamp') {
-					restoredLayers.push({
-						type: 'stamp',
-						id: l.id,
-						stamp: structuredClone(l.stamp),
-					});
-					continue;
-				}
-
-				const previous = previousStrokeLayers.get(l.id);
-				const canvas = previous?.canvas ?? createLayerCanvas(base.width, base.height);
-				if (!isLayerRendered(previous?.rendered, l.strokes, item.erasers)) {
-					const ctx = canvas.getContext('2d');
-					if (ctx) replayStrokes(ctx, canvas.width, canvas.height, l.strokes, item.erasers);
-				}
-				restoredLayers.push(createStrokeLayer(l.id, canvas, l.strokes, item.erasers));
-			}
 			layersRef.current = restoredLayers;
 			erasersRef.current = item.erasers;
 			strokeDraftRef.current = null;
@@ -3173,33 +3160,18 @@ export function CanvasStage({
 			const isHistoryCurrent = !!savedStep && isSameHistoryState(savedStep, savedState);
 			const source: HistoryItem = isHistoryCurrent && savedStep ? savedStep : savedState;
 
-			//! Растр штрихів відновлюємо з даних: кожен шар перемальовується один раз при відкритті
-			const restoredLayers: EditorLayer[] = [];
-			if (!source.layers.some((l) => l.type === 'stroke' && l.id === 'base')) {
-				restoredLayers.push(createStrokeLayer('base', base, [], source.erasers));
-			}
-			for (const l of source.layers) {
-				if (l.type === 'stamp') {
-					restoredLayers.push({
-						type: 'stamp',
-						id: l.id,
-						stamp: structuredClone(l.stamp),
-					});
-					continue;
-				}
-				const layerCanvas = l.id === 'base' ? base : createLayerCanvas(base.width, base.height);
-				const layerCtx = layerCanvas.getContext('2d');
-				if (layerCtx) {
-					replayStrokes(
-						layerCtx,
-						layerCanvas.width,
-						layerCanvas.height,
-						l.strokes,
-						source.erasers,
-					);
-				}
-				restoredLayers.push(createStrokeLayer(l.id, layerCanvas, l.strokes, source.erasers));
-			}
+			//! Растр штрихів відновлюємо через чистий хелпер rebuildLayers (Task 103)
+			const restoredLayers = rebuildLayers({
+				sourceLayers: source.layers,
+				erasers: source.erasers,
+				previousLayers: [],
+				createCanvas: () => createLayerCanvas(base.width, base.height),
+				baseCanvas: base,
+				replay: (c, strokes, erasers) => {
+					const ctx = c.getContext('2d');
+					if (ctx) replayStrokes(ctx, c.width, c.height, strokes, erasers);
+				},
+			});
 			layersRef.current = restoredLayers;
 			erasersRef.current = source.erasers;
 			strokeSeqRef.current = getNextStrokeSeq(

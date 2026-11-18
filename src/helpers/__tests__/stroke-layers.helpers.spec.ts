@@ -7,6 +7,7 @@ import {
 	extractStampsFromLayers,
 	isLayerRendered,
 	LayerState,
+	rebuildLayers,
 	snapshotLayers,
 	StrokeLayerState,
 } from '@/helpers/stroke-layers.helpers';
@@ -248,5 +249,81 @@ describe('extractStampsFromLayers', () => {
 
 	it('returns empty array when no stamp layers exist', () => {
 		expect(extractStampsFromLayers([{ type: 'stroke', id: 'base', strokes: [] }])).toEqual([]);
+	});
+});
+
+describe('rebuildLayers (Task 103)', () => {
+	it('ensures base layer always exists even if not provided in sourceLayers', () => {
+		const base = canvas('base');
+		const result = rebuildLayers({
+			sourceLayers: [{ type: 'stamp', id: 'st1', stamp: stamp('st1') }],
+			erasers: [],
+			previousLayers: [],
+			createCanvas: (id) => canvas(id),
+			baseCanvas: base,
+			replay: () => {},
+		});
+
+		expect(result[0]).toEqual({
+			type: 'stroke',
+			id: 'base',
+			canvas: base,
+			strokes: [],
+			rendered: { strokes: [], erasers: [] },
+		});
+		expect(result[1].type).toBe('stamp');
+	});
+
+	it('preserves z-order and reuses previous canvas instances', () => {
+		const base = canvas('base');
+		const extra = canvas('extra');
+		const initialStrokes = [stroke('s1')];
+		const sharedErasers: StrokeItem[] = [];
+		const previousLayers = [
+			createStrokeLayerState('base', base, [], sharedErasers),
+			createStrokeLayerState('extra', extra, initialStrokes, sharedErasers),
+		];
+
+		const replayed: string[] = [];
+		const result = rebuildLayers({
+			sourceLayers: [
+				{ type: 'stroke', id: 'base', strokes: [] },
+				{ type: 'stamp', id: 'st1', stamp: stamp('st1') },
+				{ type: 'stroke', id: 'extra', strokes: initialStrokes },
+			],
+			erasers: sharedErasers,
+			previousLayers,
+			createCanvas: (id) => canvas(`new_${id}`),
+			baseCanvas: base,
+			replay: (c) => replayed.push(c.name),
+		});
+
+		expect(result).toHaveLength(3);
+		expect(result[0].type === 'stroke' && result[0].canvas).toBe(base);
+		expect(result[1].type).toBe('stamp');
+		expect(result[2].type === 'stroke' && result[2].canvas).toBe(extra);
+		// extra already had matching rendered strokes, so replay should not be called for it
+		expect(replayed).not.includes('extra');
+	});
+
+	it('replays strokes when layer strokes or erasers change', () => {
+		const base = canvas('base');
+		const oldStrokes = [stroke('s1')];
+		const newStrokes = [stroke('s1'), stroke('s2')];
+		const previousLayers = [createStrokeLayerState('base', base, oldStrokes, [])];
+
+		let replayCalled = false;
+		rebuildLayers({
+			sourceLayers: [{ type: 'stroke', id: 'base', strokes: newStrokes }],
+			erasers: [],
+			previousLayers,
+			createCanvas: (id) => canvas(id),
+			baseCanvas: base,
+			replay: () => {
+				replayCalled = true;
+			},
+		});
+
+		expect(replayCalled).toBe(true);
 	});
 });

@@ -143,3 +143,62 @@ export function extractStampsFromLayers(layers: readonly CanvasLayerItem[]): Sta
 	}
 	return stamps;
 }
+
+export interface RebuildLayersOptions<TCanvas> {
+	sourceLayers: readonly CanvasLayerItem[];
+	erasers: readonly StrokeItem[];
+	previousLayers: readonly LayerState<TCanvas>[];
+	createCanvas: (id: string) => TCanvas;
+	baseCanvas: TCanvas;
+	replay: (
+		canvas: TCanvas,
+		strokes: readonly StrokeItem[],
+		erasers: readonly StrokeItem[],
+	) => void;
+}
+
+/**
+ * Reconstructs runtime layer states from serialized layers and erasers (Task 103).
+ * Guarantees 'base' layer exists, preserves z-order, reuses existing canvas instances,
+ * and replays only layers whose rendered state differs.
+ */
+export function rebuildLayers<TCanvas>({
+	sourceLayers,
+	erasers,
+	previousLayers,
+	createCanvas,
+	baseCanvas,
+	replay,
+}: RebuildLayersOptions<TCanvas>): LayerState<TCanvas>[] {
+	const previousStrokeLayers = new Map<string, StrokeLayerState<TCanvas>>();
+	for (const layer of previousLayers) {
+		if (layer.type === 'stroke') {
+			previousStrokeLayers.set(layer.id, layer);
+		}
+	}
+
+	const restoredLayers: LayerState<TCanvas>[] = [];
+	for (const l of sourceLayers) {
+		if (l.type === 'stamp') {
+			restoredLayers.push({
+				type: 'stamp',
+				id: l.id,
+				stamp: structuredClone(l.stamp),
+			});
+			continue;
+		}
+
+		const previous = previousStrokeLayers.get(l.id);
+		const canvas = l.id === 'base' ? baseCanvas : (previous?.canvas ?? createCanvas(l.id));
+		if (!isLayerRendered(previous?.rendered, l.strokes, erasers)) {
+			replay(canvas, l.strokes, erasers);
+		}
+		restoredLayers.push(createStrokeLayerState(l.id, canvas, l.strokes, erasers));
+	}
+
+	if (!restoredLayers.some((l) => l.type === 'stroke' && l.id === 'base')) {
+		restoredLayers.unshift(createStrokeLayerState('base', baseCanvas, [], erasers));
+	}
+
+	return restoredLayers;
+}
