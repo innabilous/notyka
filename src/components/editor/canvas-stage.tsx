@@ -159,8 +159,6 @@ interface CanvasStageProps {
 	mainColor: string;
 	strokeColor: string;
 	currentSize: number;
-	selectedNote: string;
-	selectedAccidental: string;
 	selectedShape?: ShapeType;
 	activeStampText?: string;
 	stampBadgeMode?: boolean;
@@ -209,8 +207,6 @@ export interface CanvasStageHandle {
 	clearRulers: () => void;
 	undo: () => void;
 	redo: () => void;
-	distributeRulers: () => void;
-	getRulersCount: () => number;
 	commitActiveStamp: (save?: boolean) => void;
 	duplicateActiveStamp: () => void;
 	finalizeDrawingStamp: () => void;
@@ -242,8 +238,6 @@ export function CanvasStage({
 	mainColor,
 	strokeColor,
 	currentSize,
-	selectedNote,
-	selectedAccidental,
 	selectedShape = 'rect',
 	activeStampText,
 	stampBadgeMode = false,
@@ -1791,8 +1785,6 @@ export function CanvasStage({
 			rulersSnapItems,
 			saveHistory,
 			scheduleRender,
-			selectedAccidental,
-			selectedNote,
 			selectedShape,
 			selectFilterCategory,
 			stampBadgeMode,
@@ -3347,8 +3339,6 @@ export function CanvasStage({
 			clearRulers,
 			undo: handleUndo,
 			redo: handleRedo,
-			distributeRulers: () => distributeRulers(true),
-			getRulersCount: () => rulersListRef.current.length,
 			commitActiveStamp,
 			duplicateActiveStamp,
 			finalizeDrawingStamp,

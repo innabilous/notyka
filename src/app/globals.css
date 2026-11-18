@@ -266,20 +266,6 @@ textarea:focus-visible {
 	max-width: 340px;
 }
 
-#placeholder .music-badge {
-	width: 3.25rem;
-	height: 3.25rem;
-	border-radius: 16px;
-	background: var(--panel-2);
-	border: none;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	color: var(--accent-text);
-	margin-bottom: 1rem;
-	box-shadow: none;
-}
-
 #placeholder h2 {
 	font-size: 1.15rem;
 	font-weight: 600;

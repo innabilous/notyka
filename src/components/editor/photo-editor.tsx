@@ -15,7 +15,7 @@ import { SettingsModal } from '@/components/modals/settings-modal';
 import { RulerSettings } from '@/components/settings/ruler-settings';
 import { SelectCategoryBar } from '@/components/settings/select-category-bar';
 import { SideSizeSlider } from '@/components/settings/side-size-slider';
-import { StampCategory, StampSettings } from '@/components/settings/stamp-settings';
+import { StampSettings } from '@/components/settings/stamp-settings';
 import { BottomToolbar } from '@/components/toolbar/bottom-toolbar';
 import { ToolbarSkeleton } from '@/components/toolbar/toolbar-skeleton';
 import { TopToolbar } from '@/components/toolbar/top-toolbar';
@@ -30,6 +30,7 @@ import {
 	SelectionMode,
 	SelectionShape,
 	ShapeType,
+	StampCategory,
 	StampItem,
 	TOOL_MODES,
 	ToolMode,
@@ -78,8 +79,6 @@ import { useStampPanel } from '@/hooks/use-stamp-panel';
 import { useToast } from '@/hooks/use-toast';
 import { CanvasStage, CanvasStageHandle } from './canvas-stage';
 import classes from './photo-editor.module.css';
-
-export { buildChordText };
 
 export function PhotoEditor() {
 	const stageRef = useRef<CanvasStageHandle | null>(null);
@@ -1544,8 +1543,6 @@ export function PhotoEditor() {
 				mainColor={currentMainColor}
 				strokeColor={currentStrokeColor}
 				currentSize={currentSize}
-				selectedNote={selectedNote}
-				selectedAccidental={selectedAccidental}
 				selectedShape={selectedShape}
 				activeStampText={activeStampText}
 				stampBadgeMode={stampBadgeMode}

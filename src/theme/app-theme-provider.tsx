@@ -17,8 +17,6 @@ import {
 } from '@/types/appearance.types';
 import { parseAppearanceConfig } from '@/helpers/appearance.helpers';
 
-export { parseAppearanceConfig };
-
 interface AppearanceContextValue {
 	config: AppearanceConfig;
 	setAccentSkin: (skin: AccentSkin) => void;

@@ -62,37 +62,3 @@ export const DEFAULT_COUNT_PATTERN: readonly string[] = [
 export const MAX_COUNT_PATTERN_LENGTH = 64;
 export const MIN_COUNT_PATTERN_LENGTH = 16;
 export const COUNT_PATTERN_STEP = 16;
-
-export const DEFAULT_AUTO_COUNT_SEQUENCE = [
-	{ id: 'ac_1', text: '1', enabled: true },
-	{ id: 'ac_2', text: 'та', enabled: true },
-	{ id: 'ac_3', text: 'і', enabled: true },
-	{ id: 'ac_4', text: 'та', enabled: true },
-	{ id: 'ac_5', text: '2', enabled: true },
-	{ id: 'ac_6', text: 'та', enabled: true },
-	{ id: 'ac_7', text: 'і', enabled: true },
-	{ id: 'ac_8', text: 'та', enabled: true },
-	{ id: 'ac_9', text: '3', enabled: true },
-	{ id: 'ac_10', text: 'та', enabled: true },
-	{ id: 'ac_11', text: 'і', enabled: true },
-	{ id: 'ac_12', text: 'та', enabled: true },
-	{ id: 'ac_13', text: '4', enabled: true },
-	{ id: 'ac_14', text: 'та', enabled: true },
-	{ id: 'ac_15', text: 'і', enabled: true },
-	{ id: 'ac_16', text: 'та', enabled: true },
-];
-
-export const REMARKS_ITEMS = [
-	'p',
-	'mp',
-	'mf',
-	'f',
-	'ff',
-	'rit.',
-	'cresc.',
-	'dim.',
-	'fine',
-	'V',
-	'П',
-	'𝄐',
-] as const;

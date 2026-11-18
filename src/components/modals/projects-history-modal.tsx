@@ -32,8 +32,6 @@ interface ProjectsHistoryModalProps {
 	onClose: () => void;
 }
 
-export { formatDate, formatElementsCount };
-
 function isProjectSortOption(val: string | null): val is ProjectSortOption {
 	return val === 'date-desc' || val === 'date-asc' || val === 'title-asc' || val === 'title-desc';
 }

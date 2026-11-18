@@ -592,6 +592,3 @@ export function createNotykaCssVariablesResolver(
 		},
 	});
 }
-
-export const theme = createNotykaTheme(DEFAULT_APPEARANCE_CONFIG);
-export const cssVariablesResolver = createNotykaCssVariablesResolver(DEFAULT_APPEARANCE_CONFIG);

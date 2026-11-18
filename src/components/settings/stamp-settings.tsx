@@ -33,10 +33,8 @@ import {
 	NOTES,
 	STAMP_CATEGORIES,
 } from '@/constants/stamps.constants';
-import { AutoCountItem, ShapeType, StampCategory, isStampCategory } from '@/types/editor.types';
+import { ShapeType, StampCategory, isStampCategory } from '@/types/editor.types';
 import classes from './stamp-settings.module.css';
-
-export type { StampCategory };
 
 const ALL_STAMP_CATEGORIES_DATA = STAMP_CATEGORIES.map((c) => ({
 	label: c.label,
@@ -62,8 +60,6 @@ interface StampSettingsProps {
 	countPattern?: readonly string[];
 	currentAutoCountIndex?: number;
 	selectedStepIndex?: number;
-	autoCountSequence?: AutoCountItem[];
-	currentAutoCountItemId?: string;
 	onChangeCategory: (cat: StampCategory) => void;
 	onSelectShape?: (shape: ShapeType) => void;
 	onSelectNote: (note: string) => void;
@@ -90,11 +86,6 @@ interface StampSettingsProps {
 	onResetCountPattern?: () => void;
 	onAddSteps?: () => void;
 	onRemoveSteps?: () => void;
-	onReorderAutoCount?: (fromIndex: number, toIndex: number) => void;
-	onToggleAutoCountItem?: (id: string) => void;
-	onDuplicateAutoCountItem?: (id: string) => void;
-	onDeleteAutoCountItem?: (id: string) => void;
-	onSelectAutoCountItem?: (id: string) => void;
 }
 
 export function StampSettings({
