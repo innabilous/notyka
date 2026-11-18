@@ -23,11 +23,7 @@ export const STAMP_CATEGORY_IDS: readonly StampCategory[] = [
 // Type guards for safe boundary narrowing without type assertions (`as`)
 export function isToolMode(val: unknown): val is ToolMode {
 	return (
-		val === 'select' ||
-		val === 'pencil' ||
-		val === 'stamp' ||
-		val === 'eraser' ||
-		val === 'ruler'
+		val === 'select' || val === 'pencil' || val === 'stamp' || val === 'eraser' || val === 'ruler'
 	);
 }
 
@@ -49,11 +45,7 @@ export function isSelectFilterCategory(val: unknown): val is SelectFilterCategor
 
 export function isAccentSkin(val: unknown): val is AccentSkin {
 	return (
-		val === 'orange' ||
-		val === 'cobalt' ||
-		val === 'purple' ||
-		val === 'lime' ||
-		val === 'amber'
+		val === 'orange' || val === 'cobalt' || val === 'purple' || val === 'lime' || val === 'amber'
 	);
 }
 

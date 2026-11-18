@@ -37,7 +37,8 @@ const STRATEGY = {
 /** Build assets referenced by the page HTML (script tags and the inline Next.js payload) */
 function extractAssetUrls(html) {
 	const found = new Set();
-	const pattern = /(?:\/_next\/)?(static\/(?:chunks|css|media)\/[A-Za-z0-9_\-.%~/]+?\.(?:js|css|woff2?))/g;
+	const pattern =
+		/(?:\/_next\/)?(static\/(?:chunks|css|media)\/[A-Za-z0-9_\-.%~/]+?\.(?:js|css|woff2?))/g;
 	let match = pattern.exec(html);
 	while (match !== null) {
 		found.add(`/_next/${match[1]}`);
@@ -103,10 +104,14 @@ async function cacheFirst(request) {
 async function networkFirst(request) {
 	const cache = await caches.open(PAGES_CACHE);
 	const key = pageKey(request);
-	const fallback = (await cache.match(key)) ?? (await cache.match(new URL(SHELL_URL, self.location.origin).href));
+	const fallback =
+		(await cache.match(key)) ??
+		(await cache.match(new URL(SHELL_URL, self.location.origin).href));
 
 	try {
-		const response = fallback ? await fetchWithTimeout(request, NAVIGATION_TIMEOUT_MS) : await fetch(request);
+		const response = fallback
+			? await fetchWithTimeout(request, NAVIGATION_TIMEOUT_MS)
+			: await fetch(request);
 		if (isCacheable(response)) await cache.put(key, response.clone());
 		return response;
 	} catch (error) {
@@ -143,7 +148,11 @@ async function precache() {
 		assets.map(async (url) => {
 			try {
 				const response = await fetch(url);
-				await putSafely(STATIC_CACHE, new Request(new URL(url, self.location.origin).href), response);
+				await putSafely(
+					STATIC_CACHE,
+					new Request(new URL(url, self.location.origin).href),
+					response,
+				);
 			} catch {
 				// Ignored on purpose
 			}
@@ -153,7 +162,11 @@ async function precache() {
 		EXTRA_PRECACHE_URLS.map(async (url) => {
 			try {
 				const response = await fetch(url);
-				await putSafely(RUNTIME_CACHE, new Request(new URL(url, self.location.origin).href), response);
+				await putSafely(
+					RUNTIME_CACHE,
+					new Request(new URL(url, self.location.origin).href),
+					response,
+				);
 			} catch {
 				// Ignored on purpose
 			}

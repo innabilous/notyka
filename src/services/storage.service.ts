@@ -33,9 +33,7 @@ export function clearSettings(): void {
  * - `invalid`: something is saved but unreadable (broken JSON or a failed schema check)
  */
 export type SettingsLoad =
-	| { status: 'loaded'; settings: EditorSettings }
-	| { status: 'missing' }
-	| { status: 'invalid' };
+	{ status: 'loaded'; settings: EditorSettings } | { status: 'missing' } | { status: 'invalid' };
 
 export function readSettings(): SettingsLoad {
 	if (typeof window === 'undefined') return { status: 'missing' };

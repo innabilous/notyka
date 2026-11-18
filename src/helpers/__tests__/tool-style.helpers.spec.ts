@@ -51,12 +51,22 @@ describe('resolveToolSize', () => {
 	});
 
 	it('uses the shape size while a shape stamp is active', () => {
-		expect(resolveToolSize(withState({ currentMode: 'stamp', stampCategory: 'shapes', selectedShape: 'circle' }))).toBe(6);
-		expect(resolveToolSize(withState({ currentMode: 'select', stampCategory: 'shapes', selectedShape: 'arrow' }))).toBe(7);
+		expect(
+			resolveToolSize(
+				withState({ currentMode: 'stamp', stampCategory: 'shapes', selectedShape: 'circle' }),
+			),
+		).toBe(6);
+		expect(
+			resolveToolSize(
+				withState({ currentMode: 'select', stampCategory: 'shapes', selectedShape: 'arrow' }),
+			),
+		).toBe(7);
 	});
 
 	it('ignores the shape size for tools that do not draw stamps', () => {
-		expect(resolveToolSize(withState({ currentMode: 'pencil', stampCategory: 'shapes' }))).toBe(3);
+		expect(resolveToolSize(withState({ currentMode: 'pencil', stampCategory: 'shapes' }))).toBe(
+			3,
+		);
 	});
 });
 
@@ -67,17 +77,33 @@ describe('resolveMainColor', () => {
 	});
 
 	it('uses the color of the stamp category', () => {
-		expect(resolveMainColor(withState({ currentMode: 'stamp', stampCategory: 'chords' }))).toBe('#00aa00');
-		expect(resolveMainColor(withState({ currentMode: 'select', stampCategory: 'notes' }))).toBe('#aa0000');
+		expect(resolveMainColor(withState({ currentMode: 'stamp', stampCategory: 'chords' }))).toBe(
+			'#00aa00',
+		);
+		expect(resolveMainColor(withState({ currentMode: 'select', stampCategory: 'notes' }))).toBe(
+			'#aa0000',
+		);
 	});
 
 	it('uses the fill color of the selected shape', () => {
-		expect(resolveMainColor(withState({ currentMode: 'stamp', stampCategory: 'shapes', selectedShape: 'circle' }))).toBe('#00ff00');
-		expect(resolveMainColor(withState({ currentMode: 'stamp', stampCategory: 'shapes', selectedShape: 'rect' }))).toBe('transparent');
+		expect(
+			resolveMainColor(
+				withState({ currentMode: 'stamp', stampCategory: 'shapes', selectedShape: 'circle' }),
+			),
+		).toBe('#00ff00');
+		expect(
+			resolveMainColor(
+				withState({ currentMode: 'stamp', stampCategory: 'shapes', selectedShape: 'rect' }),
+			),
+		).toBe('transparent');
 	});
 
 	it('draws an arrow in its outline color', () => {
-		expect(resolveMainColor(withState({ currentMode: 'stamp', stampCategory: 'shapes', selectedShape: 'arrow' }))).toBe('#fedcba');
+		expect(
+			resolveMainColor(
+				withState({ currentMode: 'stamp', stampCategory: 'shapes', selectedShape: 'arrow' }),
+			),
+		).toBe('#fedcba');
 	});
 });
 
@@ -87,12 +113,20 @@ describe('resolveStrokeColor', () => {
 	});
 
 	it('uses the outline color of the stamp category', () => {
-		expect(resolveStrokeColor(withState({ currentMode: 'stamp', stampCategory: 'chords' }))).toBe('#005500');
-		expect(resolveStrokeColor(withState({ currentMode: 'stamp', stampCategory: 'notes' }))).toBe('transparent');
+		expect(resolveStrokeColor(withState({ currentMode: 'stamp', stampCategory: 'chords' }))).toBe(
+			'#005500',
+		);
+		expect(resolveStrokeColor(withState({ currentMode: 'stamp', stampCategory: 'notes' }))).toBe(
+			'transparent',
+		);
 	});
 
 	it('uses the outline color of the selected shape', () => {
-		expect(resolveStrokeColor(withState({ currentMode: 'stamp', stampCategory: 'shapes', selectedShape: 'rect' }))).toBe('#ff0000');
+		expect(
+			resolveStrokeColor(
+				withState({ currentMode: 'stamp', stampCategory: 'shapes', selectedShape: 'rect' }),
+			),
+		).toBe('#ff0000');
 	});
 });
 
@@ -111,7 +145,9 @@ describe('arrow color', () => {
 	});
 
 	it('falls back to the accent color when both are transparent or empty', () => {
-		expect(resolveStrokeColor(arrow({ main: 'transparent', stroke: 'transparent' }))).toBe('#ef4444');
+		expect(resolveStrokeColor(arrow({ main: 'transparent', stroke: 'transparent' }))).toBe(
+			'#ef4444',
+		);
 		expect(resolveMainColor(arrow({ main: '', stroke: '' }))).toBe('#ef4444');
 	});
 
@@ -207,7 +243,9 @@ describe('applyColorChange', () => {
 		});
 
 		it('does not report a disabled outline for an arrow', () => {
-			expect(applyColorChange(shapeState('arrow'), 'stroke', 'transparent').outlineDisabled).toBe(false);
+			expect(
+				applyColorChange(shapeState('arrow'), 'stroke', 'transparent').outlineDisabled,
+			).toBe(false);
 		});
 	});
 
@@ -237,7 +275,8 @@ describe('applySizeChange', () => {
 		expect(applySizeChange(withState({ currentMode: 'stamp' }), 10).isRememberable).toBe(true);
 		expect(applySizeChange(withState({ currentMode: 'select' }), 10).isRememberable).toBe(true);
 		expect(
-			applySizeChange(withState({ currentMode: 'stamp', stampCategory: 'shapes' }), 10).isRememberable,
+			applySizeChange(withState({ currentMode: 'stamp', stampCategory: 'shapes' }), 10)
+				.isRememberable,
 		).toBe(false);
 	});
 

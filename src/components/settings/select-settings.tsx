@@ -29,11 +29,7 @@ export function SelectSettings({
 	onDeleteSelected,
 }: SelectSettingsProps) {
 	return (
-		<Box
-			id="select-settings"
-			className={classes.root}
-			aria-label="Панель налаштувань виділення"
-		>
+		<Box id="select-settings" className={classes.root} aria-label="Панель налаштувань виділення">
 			{/* Area selection toggle (off by default, single-click selection active) */}
 			<Box className={clsx('select-setting-group', classes.group)}>
 				<UnstyledButton
@@ -57,10 +53,7 @@ export function SelectSettings({
 					{/* Selection shape: Rectangle (default) or Lasso */}
 					<Box className={clsx('select-setting-group', classes.group)}>
 						<UnstyledButton
-							className={clsx(
-								'select-setting-btn',
-								selectionShape === 'rect' && 'active',
-							)}
+							className={clsx('select-setting-btn', selectionShape === 'rect' && 'active')}
 							onClick={() => onChangeShape('rect')}
 							title="Рамка (прямокутне виділення)"
 							aria-label="Прямокутна рамка"
@@ -69,10 +62,7 @@ export function SelectSettings({
 							<span className="btn-label">Рамка</span>
 						</UnstyledButton>
 						<UnstyledButton
-							className={clsx(
-								'select-setting-btn',
-								selectionShape === 'lasso' && 'active',
-							)}
+							className={clsx('select-setting-btn', selectionShape === 'lasso' && 'active')}
 							onClick={() => onChangeShape('lasso')}
 							title="Ласо (довільне виділення контуром)"
 							aria-label="Вільне ласо"
@@ -85,10 +75,7 @@ export function SelectSettings({
 					{/* Inclusion criteria: Fully inside or Intersect */}
 					<Box className={clsx('select-setting-group', classes.group)}>
 						<UnstyledButton
-							className={clsx(
-								'select-setting-btn',
-								selectionMode === 'inside' && 'active',
-							)}
+							className={clsx('select-setting-btn', selectionMode === 'inside' && 'active')}
 							onClick={() => onChangeMode('inside')}
 							title="Повністю (об'єкт має повністю увійти в область виділення)"
 							aria-label="Повністю всередині"
@@ -105,14 +92,7 @@ export function SelectSettings({
 								className="icon"
 								aria-hidden="true"
 							>
-								<rect
-									x="3"
-									y="3"
-									width="18"
-									height="18"
-									rx="2"
-									strokeDasharray="3 3"
-								/>
+								<rect x="3" y="3" width="18" height="18" rx="2" strokeDasharray="3 3" />
 								<rect
 									x="8"
 									y="8"
@@ -146,14 +126,7 @@ export function SelectSettings({
 								className="icon"
 								aria-hidden="true"
 							>
-								<rect
-									x="3"
-									y="3"
-									width="13"
-									height="13"
-									rx="2"
-									strokeDasharray="3 3"
-								/>
+								<rect x="3" y="3" width="13" height="13" rx="2" strokeDasharray="3 3" />
 								<rect
 									x="9"
 									y="9"
@@ -179,13 +152,7 @@ export function SelectSettings({
 					title={`Видалити виділені елементи (${selectedCount})`}
 					aria-label={`Видалити виділені елементи (${selectedCount})`}
 				>
-					<Indicator
-						inline
-						label={selectedCount}
-						size={16}
-						color="#ef4444"
-						offset={-2}
-					>
+					<Indicator inline label={selectedCount} size={16} color="#ef4444" offset={-2}>
 						<Trash2 className="icon" />
 					</Indicator>
 					<span className="btn-label">Видалити</span>

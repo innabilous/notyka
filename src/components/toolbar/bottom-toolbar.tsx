@@ -13,11 +13,7 @@ interface BottomToolbarProps {
 	onSelectMode: (mode: ToolMode) => void;
 }
 
-export function BottomToolbar({
-	currentMode,
-	visibleTools,
-	onSelectMode,
-}: BottomToolbarProps) {
+export function BottomToolbar({ currentMode, visibleTools, onSelectMode }: BottomToolbarProps) {
 	function isVisible(tool: ToolMode): boolean {
 		return visibleTools?.[tool] ?? true;
 	}

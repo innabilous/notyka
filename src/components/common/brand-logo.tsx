@@ -46,9 +46,7 @@ export function BrandLogo({
 				>
 					{animated && <Box className="notyka-surface-sheen" />}
 
-					<Music
-						className={clsx(classes.badgeIcon, animated && 'notyka-note-animated')}
-					/>
+					<Music className={clsx(classes.badgeIcon, animated && 'notyka-note-animated')} />
 				</Box>
 			) : (
 				<Music className={clsx(classes.bareIcon, animated && 'notyka-note-animated')} />

@@ -83,7 +83,9 @@ describe('serializeHistory', () => {
 		const atEnd = serializeHistory(items, 9, 4);
 		expect(atEnd.entries).toHaveLength(4);
 		expect(atEnd.step).toBe(3);
-		expect(atEnd.entries[3].layers[0]).toMatchObject({ strokes: Array.from({ length: 9 }, (_, i) => i) });
+		expect(atEnd.entries[3].layers[0]).toMatchObject({
+			strokes: Array.from({ length: 9 }, (_, i) => i),
+		});
 
 		// The cursor is old: the window must still contain it
 		const early = serializeHistory(items, 2, 4);
@@ -125,7 +127,11 @@ describe('deserializeHistory', () => {
 	it('restores what was saved', () => {
 		const a = stroke('a', 0);
 		const e = stroke('e', 1, 'eraser');
-		const items = [step([]), step([a], [], [{ type: 'stamp', id: 'st', stamp: stamp('st') }]), step([a], [e])];
+		const items = [
+			step([]),
+			step([a], [], [{ type: 'stamp', id: 'st', stamp: stamp('st') }]),
+			step([a], [e]),
+		];
 		const restored = deserializeHistory(serializeHistory(items, 2));
 
 		expect(restored?.step).toBe(2);
@@ -147,7 +153,9 @@ describe('deserializeHistory', () => {
 
 	it('shares stroke objects between steps', () => {
 		const a = stroke('a', 0);
-		const restored = deserializeHistory(serializeHistory([step([a]), step([a, stroke('b', 1)])], 1));
+		const restored = deserializeHistory(
+			serializeHistory([step([a]), step([a, stroke('b', 1)])], 1),
+		);
 		if (!restored) throw new Error('expected a history');
 		expect(layerStrokes(restored.items[1])[0]).toBe(layerStrokes(restored.items[0])[0]);
 	});
@@ -162,7 +170,9 @@ describe('deserializeHistory', () => {
 	it('returns null for a dangling stroke reference', () => {
 		const saved: ProjectHistory = {
 			strokes: [stroke('a', 0)],
-			entries: [{ rulers: [], erasers: [], layers: [{ type: 'stroke', id: 'base', strokes: [0, 5] }] }],
+			entries: [
+				{ rulers: [], erasers: [], layers: [{ type: 'stroke', id: 'base', strokes: [0, 5] }] },
+			],
 			step: 0,
 		};
 		expect(deserializeHistory(saved)).toBeNull();
@@ -189,12 +199,18 @@ describe('ProjectHistorySchema', () => {
 	const entry = { rulers: [], erasers: [], layers: [] };
 
 	it('accepts a valid history', () => {
-		expect(ProjectHistorySchema.safeParse({ strokes: [], entries: [entry], step: 0 }).success).toBe(true);
+		expect(
+			ProjectHistorySchema.safeParse({ strokes: [], entries: [entry], step: 0 }).success,
+		).toBe(true);
 	});
 
 	it('rejects an empty entry list and a step past the end', () => {
-		expect(ProjectHistorySchema.safeParse({ strokes: [], entries: [], step: 0 }).success).toBe(false);
-		expect(ProjectHistorySchema.safeParse({ strokes: [], entries: [entry], step: 1 }).success).toBe(false);
+		expect(ProjectHistorySchema.safeParse({ strokes: [], entries: [], step: 0 }).success).toBe(
+			false,
+		);
+		expect(
+			ProjectHistorySchema.safeParse({ strokes: [], entries: [entry], step: 1 }).success,
+		).toBe(false);
 	});
 
 	it('rejects negative or fractional references and corrupted pooled strokes', () => {
@@ -221,16 +237,25 @@ describe('isSameHistoryState', () => {
 
 	it('treats equal strokes, stamps and rulers as the same state', () => {
 		const first = step([a, b], [], [{ type: 'stamp', id: 'st', stamp: stamp('st') }]);
-		const second = step([{ ...a }, { ...b }], [], [{ type: 'stamp', id: 'st', stamp: stamp('st') }]);
+		const second = step(
+			[{ ...a }, { ...b }],
+			[],
+			[{ type: 'stamp', id: 'st', stamp: stamp('st') }],
+		);
 		expect(isSameHistoryState(first, second)).toBe(true);
 	});
 
 	it('detects a different stroke list, eraser list, stamp, ruler or layer order', () => {
 		const base = step([a], [], [{ type: 'stamp', id: 'st', stamp: stamp('st') }]);
 		expect(isSameHistoryState(base, step([a, b], [], base.layers.slice(1)))).toBe(false);
-		expect(isSameHistoryState(base, { ...base, erasers: [stroke('e', 5, 'eraser')] })).toBe(false);
+		expect(isSameHistoryState(base, { ...base, erasers: [stroke('e', 5, 'eraser')] })).toBe(
+			false,
+		);
 		expect(
-			isSameHistoryState(base, step([a], [], [{ type: 'stamp', id: 'st', stamp: stamp('st', 11) }])),
+			isSameHistoryState(
+				base,
+				step([a], [], [{ type: 'stamp', id: 'st', stamp: stamp('st', 11) }]),
+			),
 		).toBe(false);
 		expect(isSameHistoryState(base, { ...base, rulers: [{ id: 'r', y: 1 }] })).toBe(false);
 		expect(isSameHistoryState(base, { ...base, layers: [...base.layers].reverse() })).toBe(false);

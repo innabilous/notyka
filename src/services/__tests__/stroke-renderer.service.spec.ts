@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-	StrokeRenderContext,
-	drawStroke,
-	replayStrokes,
-} from '@/services/stroke-renderer.service';
+import { StrokeRenderContext, drawStroke, replayStrokes } from '@/services/stroke-renderer.service';
 import { StrokeItem } from '@/types/editor.types';
 
 interface PaintRecord {
@@ -17,7 +13,11 @@ interface PaintRecord {
 }
 
 // Records what is painted together with the context state at that moment
-function createRecordingContext(): { ctx: StrokeRenderContext; log: string[]; paints: PaintRecord[] } {
+function createRecordingContext(): {
+	ctx: StrokeRenderContext;
+	log: string[];
+	paints: PaintRecord[];
+} {
 	const log: string[] = [];
 	const paints: PaintRecord[] = [];
 	let path: string[] = [];
@@ -131,7 +131,11 @@ describe('drawStroke', () => {
 		const { ctx, paints } = createRecordingContext();
 		drawStroke(ctx, stroke({ kind: 'eraser', points: [0, 0, 5, 5], width: 12 }));
 
-		expect(paints[0]).toMatchObject({ method: 'stroke', composite: 'destination-out', width: 12 });
+		expect(paints[0]).toMatchObject({
+			method: 'stroke',
+			composite: 'destination-out',
+			width: 12,
+		});
 		expect(paints[0].path).toEqual(['M0,0', 'L5,5']);
 	});
 

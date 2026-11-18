@@ -19,12 +19,7 @@ import { StampCategory, StampSettings } from '@/components/settings/stamp-settin
 import { BottomToolbar } from '@/components/toolbar/bottom-toolbar';
 import { ToolbarSkeleton } from '@/components/toolbar/toolbar-skeleton';
 import { TopToolbar } from '@/components/toolbar/top-toolbar';
-import {
-	ACCIDENTALS,
-	CHORD_ROOTS,
-	COUNT_ITEMS,
-	NOTES,
-} from '@/constants/stamps.constants';
+import { ACCIDENTALS, CHORD_ROOTS, COUNT_ITEMS, NOTES } from '@/constants/stamps.constants';
 import {
 	DEFAULT_VISIBLE_STAMP_CATEGORIES,
 	DEFAULT_VISIBLE_TOOLS,
@@ -212,8 +207,9 @@ export function PhotoEditor() {
 	const [rulersCount, setRulersCount] = useState<number>(0);
 	const [visibleTools, setVisibleTools] =
 		useState<Record<ToolMode, boolean>>(DEFAULT_VISIBLE_TOOLS);
-	const [visibleStampCategories, setVisibleStampCategories] =
-		useState<Record<StampCategory, boolean>>(DEFAULT_VISIBLE_STAMP_CATEGORIES);
+	const [visibleStampCategories, setVisibleStampCategories] = useState<
+		Record<StampCategory, boolean>
+	>(DEFAULT_VISIBLE_STAMP_CATEGORIES);
 	const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
 	const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
 	const [isPaletteOpen, setIsPaletteOpen] = useState<boolean>(false);
@@ -228,11 +224,12 @@ export function PhotoEditor() {
 
 	// Custom toast state matching #toast from original code
 	const { toastText, showToast } = useToast();
-	const { persistProject, scheduleAutoSave, cancelAutoSave, flushPendingSave } = useProjectPersistence({
-		stageRef,
-		countPatternRef,
-		showToast,
-	});
+	const { persistProject, scheduleAutoSave, cancelAutoSave, flushPendingSave } =
+		useProjectPersistence({
+			stageRef,
+			countPatternRef,
+			showToast,
+		});
 
 	// Reset selection category filter to 'all' if the filtered category is no longer present on canvas
 	useEffect(() => {
@@ -250,8 +247,7 @@ export function PhotoEditor() {
 			const path = e.composedPath();
 			const isInsideMenu = path.some(
 				(el) =>
-					el instanceof HTMLElement &&
-					(el.id === 'image-menu' || el.id === 'btn-toggle-menu'),
+					el instanceof HTMLElement && (el.id === 'image-menu' || el.id === 'btn-toggle-menu'),
 			);
 			if (!isInsideMenu) {
 				setIsMenuOpen(false);
@@ -291,8 +287,7 @@ export function PhotoEditor() {
 			if (savedSettings.selectedNote) setSelectedNote(savedSettings.selectedNote);
 			if (savedSettings.selectedAccidental !== undefined)
 				setSelectedAccidental(savedSettings.selectedAccidental);
-			if (savedSettings.selectedChordRoot)
-				setSelectedChordRoot(savedSettings.selectedChordRoot);
+			if (savedSettings.selectedChordRoot) setSelectedChordRoot(savedSettings.selectedChordRoot);
 			if (savedSettings.selectedChordAccidental !== undefined)
 				setSelectedChordAccidental(savedSettings.selectedChordAccidental);
 			if (savedSettings.selectedChordModifier !== undefined)
@@ -317,7 +312,10 @@ export function PhotoEditor() {
 			if (savedSettings.visibleTools)
 				setVisibleTools((prev) => ({ ...prev, ...savedSettings.visibleTools }));
 			if (savedSettings.visibleStampCategories)
-				setVisibleStampCategories((prev) => ({ ...prev, ...savedSettings.visibleStampCategories }));
+				setVisibleStampCategories((prev) => ({
+					...prev,
+					...savedSettings.visibleStampCategories,
+				}));
 			restoreRulerSettings(savedSettings);
 			if (savedSettings.areaSelectEnabled !== undefined)
 				setAreaSelectEnabled(savedSettings.areaSelectEnabled);
@@ -647,7 +645,10 @@ export function PhotoEditor() {
 	// Select slash chord bass root (/B, /F, etc.); choosing a bass note implies slash mode
 	const handleSelectChordBassRoot = useCallback(
 		(root: string) => {
-			applyChordChange({ bassRoot: toggleChordPart(selectedChordBassRoot, root), hasSlash: true });
+			applyChordChange({
+				bassRoot: toggleChordPart(selectedChordBassRoot, root),
+				hasSlash: true,
+			});
 		},
 		[applyChordChange, selectedChordBassRoot],
 	);
@@ -918,14 +919,7 @@ export function PhotoEditor() {
 				}));
 			}
 		},
-		[
-			activeStampText,
-			getStampKey,
-			selectedAccidental,
-			selectedNote,
-			sizeLocked,
-			toolSizes.stamp,
-		],
+		[activeStampText, getStampKey, selectedAccidental, selectedNote, sizeLocked, toolSizes.stamp],
 	);
 
 	//! Заливка й обводка змінюються за одним правилом (applyColorChange): раніше це були два дзеркальні обробники по ~70 рядків
@@ -939,7 +933,8 @@ export function PhotoEditor() {
 
 			if (change.outlineDisabled) showToast('Обводку вимкнено');
 
-			const fallbackText = stampCategory === 'shapes' ? selectedShape : `${selectedNote}${selectedAccidental}`;
+			const fallbackText =
+				stampCategory === 'shapes' ? selectedShape : `${selectedNote}${selectedAccidental}`;
 			// Only an outline change of a non-arrow stamp also tells the stage about the badge mode
 			const badgeMode = kind === 'stroke' && !change.isArrow ? stampBadgeMode : undefined;
 			stageRef.current?.updateActiveStampProps(
@@ -1717,7 +1712,13 @@ export function PhotoEditor() {
 				</Box>
 			)}
 
-			<Box id="toast" className={clsx(toastText && 'show')} role="status" aria-live="polite" aria-atomic="true">
+			<Box
+				id="toast"
+				className={clsx(toastText && 'show')}
+				role="status"
+				aria-live="polite"
+				aria-atomic="true"
+			>
 				{toastText}
 			</Box>
 		</Box>

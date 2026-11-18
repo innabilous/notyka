@@ -19,7 +19,9 @@
 }
 
 .swatchSelected {
-	box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--accent);
+	box-shadow:
+		0 0 0 2px var(--panel),
+		0 0 0 3.5px var(--accent);
 }
 
 .checkIcon {
@@ -35,7 +37,9 @@
 }
 
 .transparentBtnSelected {
-	box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--danger);
+	box-shadow:
+		0 0 0 2px var(--panel),
+		0 0 0 3.5px var(--danger);
 }
 
 .pipetteLabel {
@@ -59,4 +63,3 @@
 	height: 0;
 	position: absolute;
 }
-

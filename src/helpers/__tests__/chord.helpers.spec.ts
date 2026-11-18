@@ -1,4 +1,9 @@
-import { CHORD_ACCIDENTALS, CHORD_EXTENSIONS, CHORD_QUALITIES, CHORD_ROOTS } from '@/constants/stamps.constants';
+import {
+	CHORD_ACCIDENTALS,
+	CHORD_EXTENSIONS,
+	CHORD_QUALITIES,
+	CHORD_ROOTS,
+} from '@/constants/stamps.constants';
 import { describe, expect, it } from 'vitest';
 import {
 	buildChordFromParts,
@@ -69,9 +74,21 @@ describe('chord.helpers', () => {
 				bassRoot: '',
 				bassAccidental: '',
 			});
-			expect(parseChordText('F#m7')).toMatchObject({ root: 'F', accidental: '#', modifier: 'm7' });
-			expect(parseChordText('Bbmaj7')).toMatchObject({ root: 'B', accidental: 'b', modifier: 'maj7' });
-			expect(parseChordText('Aadd9')).toMatchObject({ root: 'A', accidental: '', modifier: 'add9' });
+			expect(parseChordText('F#m7')).toMatchObject({
+				root: 'F',
+				accidental: '#',
+				modifier: 'm7',
+			});
+			expect(parseChordText('Bbmaj7')).toMatchObject({
+				root: 'B',
+				accidental: 'b',
+				modifier: 'maj7',
+			});
+			expect(parseChordText('Aadd9')).toMatchObject({
+				root: 'A',
+				accidental: '',
+				modifier: 'add9',
+			});
 		});
 
 		it('parses a slash chord with a bass note and its accidental', () => {
@@ -83,7 +100,11 @@ describe('chord.helpers', () => {
 				bassRoot: 'F',
 				bassAccidental: '#',
 			});
-			expect(parseChordText('G/B')).toMatchObject({ hasSlash: true, bassRoot: 'B', bassAccidental: '' });
+			expect(parseChordText('G/B')).toMatchObject({
+				hasSlash: true,
+				bassRoot: 'B',
+				bassAccidental: '',
+			});
 		});
 
 		it('returns null for text the chord panel cannot produce', () => {
@@ -115,7 +136,14 @@ describe('chord.helpers', () => {
 						});
 						for (const bassRoot of CHORD_ROOTS) {
 							for (const bassAccidental of ['', ...CHORD_ACCIDENTALS]) {
-								const text = buildChordText(root, accidental, modifier, true, bassRoot, bassAccidental);
+								const text = buildChordText(
+									root,
+									accidental,
+									modifier,
+									true,
+									bassRoot,
+									bassAccidental,
+								);
 								expect(parseChordText(text)).toEqual({
 									root,
 									accidental,

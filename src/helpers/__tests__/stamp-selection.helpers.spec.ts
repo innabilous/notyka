@@ -57,7 +57,9 @@ describe('deriveSelectionFromStamp: notes', () => {
 	});
 
 	it('leaves the note panel alone for text that is not a note', () => {
-		expect(deriveSelectionFromStamp(stamp({ category: 'notes', text: 'Доба' })).note).toBeUndefined();
+		expect(
+			deriveSelectionFromStamp(stamp({ category: 'notes', text: 'Доба' })).note,
+		).toBeUndefined();
 	});
 });
 
@@ -67,33 +69,51 @@ describe('deriveSelectionFromStamp: counts, custom and free text', () => {
 	});
 
 	it('ignores a count text the panel does not have', () => {
-		expect(deriveSelectionFromStamp(stamp({ category: 'count', text: 'xyz' })).count).toBeUndefined();
+		expect(
+			deriveSelectionFromStamp(stamp({ category: 'count', text: 'xyz' })).count,
+		).toBeUndefined();
 	});
 
 	it('selects a custom stamp by its text', () => {
-		expect(deriveSelectionFromStamp(stamp({ category: 'custom', text: 'Рефрен' })).custom).toBe('Рефрен');
+		expect(deriveSelectionFromStamp(stamp({ category: 'custom', text: 'Рефрен' })).custom).toBe(
+			'Рефрен',
+		);
 	});
 
 	it('sets the free text field', () => {
-		expect(deriveSelectionFromStamp(stamp({ category: 'text', text: 'Куплет' })).customText).toBe('Куплет');
+		expect(deriveSelectionFromStamp(stamp({ category: 'text', text: 'Куплет' })).customText).toBe(
+			'Куплет',
+		);
 	});
 });
 
 describe('deriveSelectionFromStamp: chords', () => {
 	it('restores every part of the chord panel', () => {
 		const patch = deriveSelectionFromStamp(stamp({ category: 'chords', text: 'Dm/F#' }));
-		expect(patch.chord).toMatchObject({ root: 'D', modifier: 'm', hasSlash: true, bassRoot: 'F' });
+		expect(patch.chord).toMatchObject({
+			root: 'D',
+			modifier: 'm',
+			hasSlash: true,
+			bassRoot: 'F',
+		});
 	});
 
 	it('leaves the chord panel alone for text it cannot produce', () => {
-		expect(deriveSelectionFromStamp(stamp({ category: 'chords', text: 'не акорд' })).chord).toBeUndefined();
+		expect(
+			deriveSelectionFromStamp(stamp({ category: 'chords', text: 'не акорд' })).chord,
+		).toBeUndefined();
 	});
 });
 
 describe('deriveSelectionFromStamp: shapes', () => {
 	it('reads the shape type, width and colors', () => {
 		const patch = deriveSelectionFromStamp(
-			stamp({ shapeType: 'circle', strokeWidth: 5, mainColor: '#abcdef', strokeColor: '#fedcba' }),
+			stamp({
+				shapeType: 'circle',
+				strokeWidth: 5,
+				mainColor: '#abcdef',
+				strokeColor: '#fedcba',
+			}),
 		);
 		expect(patch.stampCategory).toBe('shapes');
 		expect(patch.shape).toEqual({ type: 'circle', size: 5, main: '#abcdef', stroke: '#fedcba' });
@@ -105,18 +125,24 @@ describe('deriveSelectionFromStamp: shapes', () => {
 	});
 
 	it('falls back to a transparent fill and the accent outline', () => {
-		const patch = deriveSelectionFromStamp(stamp({ shapeType: 'arrow', mainColor: '', strokeColor: '' }));
+		const patch = deriveSelectionFromStamp(
+			stamp({ shapeType: 'arrow', mainColor: '', strokeColor: '' }),
+		);
 		expect(patch.shape).toMatchObject({ main: 'transparent', stroke: '#ef4444' });
 	});
 
 	it('does not touch the shape panel for a non-shape stamp', () => {
-		expect(deriveSelectionFromStamp(stamp({ category: 'notes', text: 'До' })).shape).toBeUndefined();
+		expect(
+			deriveSelectionFromStamp(stamp({ category: 'notes', text: 'До' })).shape,
+		).toBeUndefined();
 	});
 });
 
 describe('deriveSelectionFromStamp: auto count', () => {
 	it('opens the count panel and reports the step', () => {
-		const patch = deriveSelectionFromStamp(stamp({ isAutoCount: true, autoCountIndex: 4, text: '2' }));
+		const patch = deriveSelectionFromStamp(
+			stamp({ isAutoCount: true, autoCountIndex: 4, text: '2' }),
+		);
 		expect(patch.stampCategory).toBe('count');
 		expect(patch.autoCount).toEqual({ index: 4 });
 	});
@@ -127,7 +153,9 @@ describe('deriveSelectionFromStamp: auto count', () => {
 	});
 
 	it('keeps the stamp own category for the colors', () => {
-		const patch = deriveSelectionFromStamp(stamp({ isAutoCount: true, category: 'custom', text: 'x' }));
+		const patch = deriveSelectionFromStamp(
+			stamp({ isAutoCount: true, category: 'custom', text: 'x' }),
+		);
 		expect(patch.stampCategory).toBe('count');
 		expect(patch.colorCategory).toBe('custom');
 	});

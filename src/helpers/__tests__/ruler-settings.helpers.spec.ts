@@ -51,7 +51,9 @@ describe('saved ruler settings', () => {
 			lockEqualDistance: true,
 			compact: true,
 		};
-		expect(mergeSavedRulerSettings(DEFAULT_RULER_SETTINGS, toSavedRulerSettings(settings))).toEqual(settings);
+		expect(
+			mergeSavedRulerSettings(DEFAULT_RULER_SETTINGS, toSavedRulerSettings(settings)),
+		).toEqual(settings);
 	});
 
 	it('maps to the flat names used by the stored settings', () => {

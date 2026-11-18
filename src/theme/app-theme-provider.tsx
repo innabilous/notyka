@@ -121,4 +121,3 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
 		</AppearanceContext.Provider>
 	);
 }
-

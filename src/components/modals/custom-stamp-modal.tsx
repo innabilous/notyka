@@ -11,11 +11,7 @@ interface CustomStampModalProps {
 	onAddStamp: (text: string) => void;
 }
 
-export function CustomStampModal({
-	opened,
-	onClose,
-	onAddStamp,
-}: CustomStampModalProps) {
+export function CustomStampModal({ opened, onClose, onAddStamp }: CustomStampModalProps) {
 	const [text, setText] = useState('');
 
 	useEffect(() => {

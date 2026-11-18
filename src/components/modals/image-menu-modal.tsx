@@ -3,15 +3,7 @@
 import React from 'react';
 import { Box, Divider, NavLink, Paper, ScrollArea, Stack } from '@mantine/core';
 import clsx from 'clsx';
-import {
-	Clock,
-	Download,
-	FilePlus,
-	ImagePlus,
-	RotateCcw,
-	Settings,
-	Share2,
-} from 'lucide-react';
+import { Clock, Download, FilePlus, ImagePlus, RotateCcw, Settings, Share2 } from 'lucide-react';
 import classes from './image-menu-modal.module.css';
 
 interface ImageMenuModalProps {

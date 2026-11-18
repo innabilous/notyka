@@ -95,7 +95,11 @@ describe('getStampLines', () => {
 	});
 
 	it('keeps a single long word on one line', () => {
-		const lines = getStampLines(textStamp({ text: 'aaaaaaaaaaaaaaaaaaaa' }), U, createCtx(100, 100));
+		const lines = getStampLines(
+			textStamp({ text: 'aaaaaaaaaaaaaaaaaaaa' }),
+			U,
+			createCtx(100, 100),
+		);
 		expect(lines).toEqual(['aaaaaaaaaaaaaaaaaaaa']);
 	});
 });

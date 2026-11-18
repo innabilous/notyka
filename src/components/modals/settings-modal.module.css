@@ -30,23 +30,23 @@
 	flex-shrink: 0;
 }
 
-.skinDot[data-skin='cobalt'] {
+.skinDot[data-skin="cobalt"] {
 	background: #2563eb;
 }
 
-.skinDot[data-skin='purple'] {
+.skinDot[data-skin="purple"] {
 	background: #8b5cf6;
 }
 
-.skinDot[data-skin='lime'] {
+.skinDot[data-skin="lime"] {
 	background: #84cc16;
 }
 
-.skinDot[data-skin='orange'] {
+.skinDot[data-skin="orange"] {
 	background: #ff5500;
 }
 
-.skinDot[data-skin='amber'] {
+.skinDot[data-skin="amber"] {
 	background: #f59e0b;
 }
 

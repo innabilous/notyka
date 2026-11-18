@@ -74,7 +74,9 @@ describe('Zod schemas boundary validation', () => {
 		erasers: [],
 		history: {
 			strokes: [],
-			entries: [{ rulers: [], erasers: [], layers: [{ type: 'stroke', id: 'base', strokes: [] }] }],
+			entries: [
+				{ rulers: [], erasers: [], layers: [{ type: 'stroke', id: 'base', strokes: [] }] },
+			],
 			step: 0,
 		},
 		rulers: [],
@@ -145,7 +147,9 @@ describe('Zod schemas negative cases', () => {
 		expect(StampItemSchema.safeParse(withoutId).success).toBe(false);
 
 		expect(StampItemSchema.safeParse({ ...validStamp, category: 'unknown' }).success).toBe(false);
-		expect(StampItemSchema.safeParse({ ...validStamp, shapeType: 'triangle' }).success).toBe(false);
+		expect(StampItemSchema.safeParse({ ...validStamp, shapeType: 'triangle' }).success).toBe(
+			false,
+		);
 		expect(StampItemSchema.safeParse({ ...validStamp, x: '10' }).success).toBe(false);
 	});
 
@@ -156,9 +160,9 @@ describe('Zod schemas negative cases', () => {
 			paths: [{ points: [{ x: 0, y: 0 }] }],
 		};
 		expect(StampItemSchema.safeParse(drawing).success).toBe(true);
-		expect(StampItemSchema.safeParse({ ...drawing, paths: [{ points: [{ x: 0 }] }] }).success).toBe(
-			false,
-		);
+		expect(
+			StampItemSchema.safeParse({ ...drawing, paths: [{ points: [{ x: 0 }] }] }).success,
+		).toBe(false);
 	});
 
 	describe('strokes in projects', () => {
@@ -182,7 +186,9 @@ describe('Zod schemas negative cases', () => {
 			erasers,
 			history: {
 				strokes: [],
-				entries: [{ rulers: [], erasers: [], layers: [{ type: 'stroke', id: 'base', strokes: [] }] }],
+				entries: [
+					{ rulers: [], erasers: [], layers: [{ type: 'stroke', id: 'base', strokes: [] }] },
+				],
 				step: 0,
 			},
 			rulers: [],
@@ -207,15 +213,18 @@ describe('Zod schemas negative cases', () => {
 		it('rejects strokes with an odd number of coordinates', () => {
 			const broken = { ...validStroke, points: [0, 0, 5] };
 			expect(
-				ProjectItemSchema.safeParse(projectWith([{ type: 'stroke', id: 'base', strokes: [broken] }]))
-					.success,
+				ProjectItemSchema.safeParse(
+					projectWith([{ type: 'stroke', id: 'base', strokes: [broken] }]),
+				).success,
 			).toBe(false);
 		});
 
 		it('rejects non-finite coordinates, bad widths, unknown kinds and negative sequence', () => {
 			const parse = (overrides: Record<string, unknown>) =>
 				ProjectItemSchema.safeParse(
-					projectWith([{ type: 'stroke', id: 'base', strokes: [{ ...validStroke, ...overrides }] }]),
+					projectWith([
+						{ type: 'stroke', id: 'base', strokes: [{ ...validStroke, ...overrides }] },
+					]),
 				).success;
 
 			expect(parse({ points: [0, Number.POSITIVE_INFINITY] })).toBe(false);
@@ -228,9 +237,9 @@ describe('Zod schemas negative cases', () => {
 		});
 
 		it('rejects layers of unknown type and projects without erasers', () => {
-			expect(ProjectItemSchema.safeParse(projectWith([{ type: 'image', id: 'x' }])).success).toBe(
-				false,
-			);
+			expect(
+				ProjectItemSchema.safeParse(projectWith([{ type: 'image', id: 'x' }])).success,
+			).toBe(false);
 			const withoutErasers: Record<string, unknown> = { ...projectWith([]) };
 			delete withoutErasers.erasers;
 			expect(ProjectItemSchema.safeParse(withoutErasers).success).toBe(false);
@@ -253,19 +262,20 @@ describe('Zod schemas negative cases', () => {
 		] as const) {
 			expect(EditorSettingsSchema.safeParse(without(key)).success).toBe(false);
 		}
-		expect(EditorSettingsSchema.safeParse({ ...validSettings, selectedShape: 'triangle' }).success).toBe(
-			false,
-		);
 		expect(
-			EditorSettingsSchema.safeParse({ ...validSettings, shapeSizes: { rect: 2, circle: 2 } }).success,
+			EditorSettingsSchema.safeParse({ ...validSettings, selectedShape: 'triangle' }).success,
+		).toBe(false);
+		expect(
+			EditorSettingsSchema.safeParse({ ...validSettings, shapeSizes: { rect: 2, circle: 2 } })
+				.success,
 		).toBe(false);
 	});
 
 	it('rejects editor settings with an unknown tool or missing tool size', () => {
 		expect(EditorSettingsSchema.safeParse(validSettings).success).toBe(true);
-		expect(EditorSettingsSchema.safeParse({ ...validSettings, currentMode: 'brush' }).success).toBe(
-			false,
-		);
+		expect(
+			EditorSettingsSchema.safeParse({ ...validSettings, currentMode: 'brush' }).success,
+		).toBe(false);
 		expect(
 			EditorSettingsSchema.safeParse({
 				...validSettings,

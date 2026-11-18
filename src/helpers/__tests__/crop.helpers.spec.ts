@@ -65,7 +65,13 @@ describe('applyCropAspectRatio', () => {
 	});
 
 	it('never shrinks the crop below 10% of the image', () => {
-		const result = applyCropAspectRatio('1:1', { x: 0.4, y: 0.4, w: 0.05, h: 0.05 }, 1000, 1000, 0);
+		const result = applyCropAspectRatio(
+			'1:1',
+			{ x: 0.4, y: 0.4, w: 0.05, h: 0.05 },
+			1000,
+			1000,
+			0,
+		);
 		expect(result.w).toBe(0.1);
 		expect(result.h).toBe(0.1);
 		expect(result.x).toBeCloseTo(0.375);
@@ -73,7 +79,13 @@ describe('applyCropAspectRatio', () => {
 	});
 
 	it('keeps the crop inside the image near the edges', () => {
-		const result = applyCropAspectRatio('1:1', { x: 0.98, y: 0.98, w: 0.02, h: 0.02 }, 1000, 1000, 0);
+		const result = applyCropAspectRatio(
+			'1:1',
+			{ x: 0.98, y: 0.98, w: 0.02, h: 0.02 },
+			1000,
+			1000,
+			0,
+		);
 		expect(result.x + result.w).toBeLessThanOrEqual(1);
 		expect(result.y + result.h).toBeLessThanOrEqual(1);
 		expect(result.x).toBeCloseTo(0.9);

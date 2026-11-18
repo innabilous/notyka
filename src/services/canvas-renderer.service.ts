@@ -76,19 +76,14 @@ function getTrashPaths(): Path2D[] {
 
 function getRotatePaths(): Path2D[] {
 	if (!rotatePaths && typeof Path2D !== 'undefined') {
-		rotatePaths = [
-			'M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8',
-			'M21 3v5h-5',
-		].map((d) => new Path2D(d));
+		rotatePaths = ['M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8', 'M21 3v5h-5'].map(
+			(d) => new Path2D(d),
+		);
 	}
 	return rotatePaths ?? [];
 }
 
-export function getStampLines(
-	stamp: StampItem,
-	U: number,
-	ctx: StampMeasureContext,
-): string[] {
+export function getStampLines(stamp: StampItem, U: number, ctx: StampMeasureContext): string[] {
 	ctx.save();
 	ctx.font = getStampFont(stamp.size, U);
 
@@ -604,10 +599,7 @@ export function isPointInStampBounds(
 	const bx = calculateStampBox(stamp, U, ctx);
 	const pad = 6 * U;
 	return (
-		p.x >= bx.x - pad &&
-		p.x <= bx.x + bx.w + pad &&
-		p.y >= bx.y - pad &&
-		p.y <= bx.y + bx.h + pad
+		p.x >= bx.x - pad && p.x <= bx.x + bx.w + pad && p.y >= bx.y - pad && p.y <= bx.y + bx.h + pad
 	);
 }
 
@@ -1048,12 +1040,24 @@ export function drawStamp(
 					ctx.lineWidth = 1.5 * U;
 
 					ctx.beginPath();
-					ctx.arc(resizes.left.x, resizes.left.y, resizes.left.radius, Math.PI / 2, (3 * Math.PI) / 2);
+					ctx.arc(
+						resizes.left.x,
+						resizes.left.y,
+						resizes.left.radius,
+						Math.PI / 2,
+						(3 * Math.PI) / 2,
+					);
 					ctx.closePath();
 					ctx.fill();
 
 					ctx.beginPath();
-					ctx.arc(resizes.right.x, resizes.right.y, resizes.right.radius, -Math.PI / 2, Math.PI / 2);
+					ctx.arc(
+						resizes.right.x,
+						resizes.right.y,
+						resizes.right.radius,
+						-Math.PI / 2,
+						Math.PI / 2,
+					);
 					ctx.closePath();
 					ctx.fill();
 				}
@@ -1385,9 +1389,7 @@ export function isStampInSelection(
 		];
 
 		if (mode === 'inside') {
-			return stampPts.every(
-				(p) => p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY,
-			);
+			return stampPts.every((p) => p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY);
 		} else {
 			if (stampPts.some((p) => p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY)) {
 				return true;

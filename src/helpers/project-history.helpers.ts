@@ -90,7 +90,11 @@ export function deserializeHistory(
 	history: ProjectHistory,
 ): { items: HistoryItem[]; step: number } | null {
 	if (history.entries.length === 0) return null;
-	if (!Number.isInteger(history.step) || history.step < 0 || history.step >= history.entries.length) {
+	if (
+		!Number.isInteger(history.step) ||
+		history.step < 0 ||
+		history.step >= history.entries.length
+	) {
 		return null;
 	}
 
@@ -119,7 +123,10 @@ export function deserializeHistory(
 }
 
 function sameStrokes(a: readonly StrokeItem[], b: readonly StrokeItem[]): boolean {
-	return a === b || (a.length === b.length && a.every((s, i) => s.id === b[i].id && s.seq === b[i].seq));
+	return (
+		a === b ||
+		(a.length === b.length && a.every((s, i) => s.id === b[i].id && s.seq === b[i].seq))
+	);
 }
 
 /**

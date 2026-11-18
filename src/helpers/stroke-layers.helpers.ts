@@ -87,7 +87,9 @@ export function commitPencilStroke<TCanvas>(
 	erasers: readonly StrokeItem[],
 	stroke: StrokeItem,
 ): boolean {
-	const layer = layers.filter(isStrokeLayer).find((candidate) => candidate.canvas === activeCanvas);
+	const layer = layers
+		.filter(isStrokeLayer)
+		.find((candidate) => candidate.canvas === activeCanvas);
 	if (!layer) return false;
 
 	const strokes = [...layer.strokes, stroke];
@@ -122,7 +124,10 @@ export function buildProjectLayers<TCanvas>(
 	activeStamp: StampItem | null,
 ): CanvasLayerItem[] {
 	const result = snapshotLayers(layers);
-	if (activeStamp && !layers.some((layer) => layer.type === 'stamp' && layer.id === activeStamp.id)) {
+	if (
+		activeStamp &&
+		!layers.some((layer) => layer.type === 'stamp' && layer.id === activeStamp.id)
+	) {
 		result.push({ type: 'stamp', id: activeStamp.id, stamp: cloneStamp(activeStamp) });
 	}
 	return result;

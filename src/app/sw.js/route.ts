@@ -6,7 +6,10 @@ import { renderServiceWorker } from '@/pwa/render-service-worker';
 export const dynamic = 'force-static';
 
 export async function GET() {
-	const template = await readFile(path.join(process.cwd(), 'src', 'pwa', 'service-worker.js'), 'utf8');
+	const template = await readFile(
+		path.join(process.cwd(), 'src', 'pwa', 'service-worker.js'),
+		'utf8',
+	);
 	const script = renderServiceWorker(template, process.env.BUILD_ID ?? 'dev');
 
 	return new Response(script, {

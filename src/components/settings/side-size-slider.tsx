@@ -134,7 +134,7 @@ export function SideSizeSlider({
 		isStamp,
 		isTransparent,
 		mainColor,
-		 opened,
+		opened,
 		previewBorder,
 		previewDiameter,
 	]);

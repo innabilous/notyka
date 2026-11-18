@@ -97,7 +97,10 @@
 	align-items: center;
 	justify-content: center;
 	gap: var(--logo-text-gap);
-	font-family: system-ui, -apple-system, sans-serif;
+	font-family:
+		system-ui,
+		-apple-system,
+		sans-serif;
 	line-height: 1;
 }
 
@@ -111,7 +114,10 @@
 }
 
 .subtitleText {
-	font-family: system-ui, -apple-system, sans-serif;
+	font-family:
+		system-ui,
+		-apple-system,
+		sans-serif;
 	font-size: var(--logo-sub-size);
 	font-weight: 300;
 	letter-spacing: 0.25em;
@@ -119,4 +125,3 @@
 	text-transform: lowercase;
 	padding-left: 0.25em;
 }
-

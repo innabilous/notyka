@@ -106,7 +106,10 @@ describe('clearSelectedStep', () => {
 	});
 
 	it('wraps around', () => {
-		expect(clearSelectedStep(state(['1', '2'], 1, 1))).toMatchObject({ index: 0, selectedStep: 0 });
+		expect(clearSelectedStep(state(['1', '2'], 1, 1))).toMatchObject({
+			index: 0,
+			selectedStep: 0,
+		});
 	});
 });
 

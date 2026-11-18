@@ -41,7 +41,9 @@
 	object-fit: contain;
 	transform: var(--img-transform, none);
 	filter: var(--img-filter, none);
-	transition: transform 0.15s ease-out, filter 0.15s ease-out;
+	transition:
+		transform 0.15s ease-out,
+		filter 0.15s ease-out;
 	pointer-events: none;
 }
 
@@ -138,4 +140,3 @@
 .aspectBtn {
 	text-transform: uppercase;
 }
-

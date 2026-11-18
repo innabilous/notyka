@@ -88,7 +88,13 @@ export const ACCENT_PALETTES: Record<AccentSkin, MantineColorsTuple> = {
 
 export const ACCENT_SKIN_METADATA: Record<
 	AccentSkin,
-	{ label: string; shortLabel: string; primaryHex: string; contrastHex: string; description: string }
+	{
+		label: string;
+		shortLabel: string;
+		primaryHex: string;
+		contrastHex: string;
+		description: string;
+	}
 > = {
 	orange: {
 		label: 'Teenage Orange',

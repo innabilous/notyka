@@ -15,7 +15,9 @@ describe('toggleVisibility', () => {
 	});
 
 	it('refuses to hide the last visible item', () => {
-		expect(toggleVisibility<Key>({ a: true, b: false, c: false }, 'a')).toEqual({ blocked: true });
+		expect(toggleVisibility<Key>({ a: true, b: false, c: false }, 'a')).toEqual({
+			blocked: true,
+		});
 	});
 
 	it('does not mutate the input', () => {

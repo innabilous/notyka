@@ -181,8 +181,7 @@ export function SettingsModal({
 							{/* Surface tone */}
 							<Stack gap={4} mt={4}>
 								<Text size="xs" c="dimmed">
-									Тон поверхні (
-									{computedColorScheme === 'dark' ? 'темний' : 'світлий'})
+									Тон поверхні ({computedColorScheme === 'dark' ? 'темний' : 'світлий'})
 								</Text>
 								{computedColorScheme === 'dark' ? (
 									<SegmentedControl
@@ -252,10 +251,7 @@ export function SettingsModal({
 													justify="center"
 													className={classes.skinOptionStack}
 												>
-													<div
-														className={classes.skinDot}
-														data-skin={skinId}
-													/>
+													<div className={classes.skinDot} data-skin={skinId} />
 													<span className={classes.skinLabelText}>
 														{meta.shortLabel}
 													</span>
@@ -278,12 +274,7 @@ export function SettingsModal({
 								{TOOLS_CONFIG.map(({ id, label, icon: Icon }) => {
 									const isChecked = visibleTools[id] ?? true;
 									return (
-										<Paper
-											key={id}
-											p="xs"
-											radius="lg"
-											className={classes.rowCard}
-										>
+										<Paper key={id} p="xs" radius="lg" className={classes.rowCard}>
 											<UnstyledButton
 												onClick={() => onToggleTool(id)}
 												className={classes.rowButton}
@@ -296,10 +287,7 @@ export function SettingsModal({
 													className={classes.rowGroup}
 												>
 													<Group gap="sm" align="center" wrap="nowrap">
-														<Icon
-															size={18}
-															className={classes.rowIcon}
-														/>
+														<Icon size={18} className={classes.rowIcon} />
 														<Text size="sm" fw={500}>
 															{label}
 														</Text>
@@ -330,12 +318,7 @@ export function SettingsModal({
 								{CATEGORIES_CONFIG.map(({ id, label, icon: Icon }) => {
 									const isChecked = visibleStampCategories[id] ?? true;
 									return (
-										<Paper
-											key={id}
-											p="xs"
-											radius="lg"
-											className={classes.rowCard}
-										>
+										<Paper key={id} p="xs" radius="lg" className={classes.rowCard}>
 											<UnstyledButton
 												onClick={() => onToggleStampCategory(id)}
 												className={classes.rowButton}
@@ -348,10 +331,7 @@ export function SettingsModal({
 													className={classes.rowGroup}
 												>
 													<Group gap="sm" align="center" wrap="nowrap">
-														<Icon
-															size={18}
-															className={classes.rowIcon}
-														/>
+														<Icon size={18} className={classes.rowIcon} />
 														<Text size="sm" fw={500}>
 															{label}
 														</Text>
@@ -524,9 +504,7 @@ export function SettingsModal({
 				onClose={() => setConfirmModal(null)}
 				title={
 					<Text fw={600} size="md">
-						{confirmModal === 'settings'
-							? 'Скинути налаштування?'
-							: 'Очистити всі дані?'}
+						{confirmModal === 'settings' ? 'Скинути налаштування?' : 'Очистити всі дані?'}
 					</Text>
 				}
 				size="xs"

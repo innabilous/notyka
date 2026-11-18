@@ -3,8 +3,7 @@
  * `blocked` means the item is the last visible one and cannot be hidden.
  */
 export type VisibilityToggle<K extends string> =
-	| { blocked: true }
-	| { blocked: false; next: Record<K, boolean> };
+	{ blocked: true } | { blocked: false; next: Record<K, boolean> };
 
 export function toggleVisibility<K extends string>(
 	visible: Readonly<Record<K, boolean>>,

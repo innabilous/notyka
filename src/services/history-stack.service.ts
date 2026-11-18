@@ -66,7 +66,10 @@ export class HistoryStack<T> {
 	restore(items: readonly T[], step: number): void {
 		const overflow = Math.max(0, items.length - this.limit);
 		this.entries = items.slice(overflow);
-		this.cursor = this.entries.length === 0 ? -1 : Math.min(Math.max(0, step - overflow), this.entries.length - 1);
+		this.cursor =
+			this.entries.length === 0
+				? -1
+				: Math.min(Math.max(0, step - overflow), this.entries.length - 1);
 	}
 
 	clear(): void {

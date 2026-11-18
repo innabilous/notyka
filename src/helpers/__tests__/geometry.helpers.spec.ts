@@ -27,27 +27,27 @@ function rectStamp(overrides: Partial<StampItem> = {}): StampItem {
 
 describe('doSegmentsIntersect', () => {
 	it('detects crossing segments', () => {
-		expect(doSegmentsIntersect({ x: 0, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }, { x: 10, y: 0 })).toBe(
-			true,
-		);
+		expect(
+			doSegmentsIntersect({ x: 0, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }, { x: 10, y: 0 }),
+		).toBe(true);
 	});
 
 	it('rejects parallel segments', () => {
-		expect(doSegmentsIntersect({ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 0, y: 5 }, { x: 10, y: 5 })).toBe(
-			false,
-		);
+		expect(
+			doSegmentsIntersect({ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 0, y: 5 }, { x: 10, y: 5 }),
+		).toBe(false);
 	});
 
 	it('rejects segments whose lines cross outside of both segments', () => {
-		expect(doSegmentsIntersect({ x: 0, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 10 }, { x: 10, y: 0 })).toBe(
-			false,
-		);
+		expect(
+			doSegmentsIntersect({ x: 0, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 10 }, { x: 10, y: 0 }),
+		).toBe(false);
 	});
 
 	it('treats overlapping collinear segments as not intersecting', () => {
-		expect(doSegmentsIntersect({ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 5, y: 0 }, { x: 15, y: 0 })).toBe(
-			false,
-		);
+		expect(
+			doSegmentsIntersect({ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 5, y: 0 }, { x: 15, y: 0 }),
+		).toBe(false);
 	});
 });
 
@@ -171,13 +171,17 @@ describe('isPointInCornerResizeHandle', () => {
 
 	it('follows shape rotation', () => {
 		// Quarter turn: top left corner (-30, -20) moves to (+20, -30) relative to center
-		expect(isPointInCornerResizeHandle({ x: 520, y: 470 }, rectStamp({ rotation: Math.PI / 2 }), 1)).toBe(
-			'tl',
-		);
+		expect(
+			isPointInCornerResizeHandle({ x: 520, y: 470 }, rectStamp({ rotation: Math.PI / 2 }), 1),
+		).toBe('tl');
 	});
 
 	it('is not available for arrows and non-shape stamps', () => {
-		expect(isPointInCornerResizeHandle({ x: 470, y: 480 }, rectStamp({ shapeType: 'arrow' }), 1)).toBeNull();
-		expect(isPointInCornerResizeHandle({ x: 470, y: 480 }, rectStamp({ category: 'notes' }), 1)).toBeNull();
+		expect(
+			isPointInCornerResizeHandle({ x: 470, y: 480 }, rectStamp({ shapeType: 'arrow' }), 1),
+		).toBeNull();
+		expect(
+			isPointInCornerResizeHandle({ x: 470, y: 480 }, rectStamp({ category: 'notes' }), 1),
+		).toBeNull();
 	});
 });

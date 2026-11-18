@@ -1,4 +1,9 @@
-import { CHORD_ACCIDENTALS, CHORD_EXTENSIONS, CHORD_QUALITIES, CHORD_ROOTS } from '@/constants/stamps.constants';
+import {
+	CHORD_ACCIDENTALS,
+	CHORD_EXTENSIONS,
+	CHORD_QUALITIES,
+	CHORD_ROOTS,
+} from '@/constants/stamps.constants';
 
 export function buildChordText(
 	root: string,

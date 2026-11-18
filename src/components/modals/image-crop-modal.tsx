@@ -13,11 +13,7 @@ import {
 	Undo2,
 	X,
 } from 'lucide-react';
-import {
-	CropAspectRatio,
-	NormalizedCropRect,
-	applyCropAspectRatio,
-} from '@/helpers/crop.helpers';
+import { CropAspectRatio, NormalizedCropRect, applyCropAspectRatio } from '@/helpers/crop.helpers';
 import classes from './image-crop-modal.module.css';
 
 interface ImageCropModalProps {
@@ -50,11 +46,13 @@ export function ImageCropModal({
 
 	const [crop, setCrop] = useState<NormalizedCropRect>({ x: 0, y: 0, w: 1, h: 1 });
 	const dragModeRef = useRef<'move' | 'nw' | 'ne' | 'se' | 'sw' | null>(null);
-	const dragStartRef = useRef<{ clientX: number; clientY: number; startCrop: NormalizedCropRect }>({
-		clientX: 0,
-		clientY: 0,
-		startCrop: { x: 0, y: 0, w: 1, h: 1 },
-	});
+	const dragStartRef = useRef<{ clientX: number; clientY: number; startCrop: NormalizedCropRect }>(
+		{
+			clientX: 0,
+			clientY: 0,
+			startCrop: { x: 0, y: 0, w: 1, h: 1 },
+		},
+	);
 
 	// Load image when src changes
 	useEffect(() => {
@@ -348,12 +346,7 @@ export function ImageCropModal({
 		>
 			{/* Top Bar */}
 			<Group justify="space-between" px="md" py="xs" className={classes.topBar}>
-				<Button
-					variant="subtle"
-					color="gray"
-					leftSection={<X size={18} />}
-					onClick={onCancel}
-				>
+				<Button variant="subtle" color="gray" leftSection={<X size={18} />} onClick={onCancel}>
 					Скасувати
 				</Button>
 
@@ -368,12 +361,7 @@ export function ImageCropModal({
 					<Box ref={containerRef} className={classes.imageContainer}>
 						{/* Rotated & flipped image */}
 						{/* eslint-disable-next-line @next/next/no-img-element */}
-						<img
-							ref={imgRef}
-							src={imageSrc}
-							alt="Preview"
-							className={classes.previewImage}
-						/>
+						<img ref={imgRef} src={imageSrc} alt="Preview" className={classes.previewImage} />
 
 						{/* Dark overlay outside crop box */}
 						<Box className={classes.darkOverlay} />

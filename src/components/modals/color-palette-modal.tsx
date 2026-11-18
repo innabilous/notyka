@@ -103,11 +103,7 @@ function PaletteGrid({
 						onClick={onSelectTransparent}
 						aria-label="Вимкнути колір"
 					>
-						<Ban
-							size={13}
-							color="#ef4444"
-							strokeWidth={isTransparentSelected ? 2.5 : 2}
-						/>
+						<Ban size={13} color="#ef4444" strokeWidth={isTransparentSelected ? 2.5 : 2} />
 					</ActionIcon>
 				</Tooltip>
 			) : (

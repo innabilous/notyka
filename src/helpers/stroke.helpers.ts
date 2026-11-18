@@ -5,8 +5,7 @@ export type PathCommand =
 	| { op: 'Q'; cx: number; cy: number; x: number; y: number };
 
 export type StrokeShape =
-	| { type: 'dot'; x: number; y: number }
-	| { type: 'path'; commands: PathCommand[] };
+	{ type: 'dot'; x: number; y: number } | { type: 'path'; commands: PathCommand[] };
 
 /** Rounds a coordinate to 0.1 px, which is invisible but keeps saved projects compact */
 export function roundCoordinate(value: number): number {
@@ -106,7 +105,8 @@ export function mergeStrokeSequence(
 	while (e < erasers.length && erasers[e].seq < firstSeq) e++;
 
 	while (p < pencils.length || e < erasers.length) {
-		const takePencil = e >= erasers.length || (p < pencils.length && pencils[p].seq < erasers[e].seq);
+		const takePencil =
+			e >= erasers.length || (p < pencils.length && pencils[p].seq < erasers[e].seq);
 		if (takePencil) {
 			result.push(pencils[p++]);
 		} else {

@@ -8,7 +8,14 @@ import {
 } from '@/helpers/hotkeys.helpers';
 
 function key(name: string, modifiers: Partial<KeyEventLike> = {}): KeyEventLike {
-	return { key: name, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...modifiers };
+	return {
+		key: name,
+		ctrlKey: false,
+		metaKey: false,
+		shiftKey: false,
+		altKey: false,
+		...modifiers,
+	};
 }
 
 describe('resolveHotkey', () => {
@@ -77,7 +84,11 @@ describe('resolveHotkey', () => {
 });
 
 describe('isKeyboardOwnedByTarget', () => {
-	function target(tagName: string, role: string | null = null, isContentEditable = false): FocusTargetLike {
+	function target(
+		tagName: string,
+		role: string | null = null,
+		isContentEditable = false,
+	): FocusTargetLike {
 		return {
 			tagName,
 			isContentEditable,

@@ -50,7 +50,9 @@ function makeProject(overrides: Partial<ProjectItem> = {}): ProjectItem {
 		erasers: [],
 		history: {
 			strokes: [],
-			entries: [{ rulers: [], erasers: [], layers: [{ type: 'stroke', id: 'base', strokes: [] }] }],
+			entries: [
+				{ rulers: [], erasers: [], layers: [{ type: 'stroke', id: 'base', strokes: [] }] },
+			],
 			step: 0,
 		},
 		rulers: [],

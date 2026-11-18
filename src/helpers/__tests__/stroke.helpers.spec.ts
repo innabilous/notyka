@@ -165,6 +165,8 @@ describe('getNextStrokeSeq', () => {
 	});
 
 	it('continues after the highest sequence across all lists', () => {
-		expect(getNextStrokeSeq([stroke({ seq: 3 })], [stroke({ seq: 9 }), stroke({ seq: 4 })])).toBe(10);
+		expect(getNextStrokeSeq([stroke({ seq: 3 })], [stroke({ seq: 9 }), stroke({ seq: 4 })])).toBe(
+			10,
+		);
 	});
 });

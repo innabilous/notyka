@@ -1,7 +1,15 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Box, Group, SegmentedControl, Switch, Text, Textarea, UnstyledButton } from '@mantine/core';
+import {
+	Box,
+	Group,
+	SegmentedControl,
+	Switch,
+	Text,
+	Textarea,
+	UnstyledButton,
+} from '@mantine/core';
 import clsx from 'clsx';
 import {
 	Circle,
@@ -258,7 +266,11 @@ export function StampSettings({
 									return (
 										<UnstyledButton
 											key={root}
-											className={clsx('chip', 'chord-root-btn', isBassActive && 'active')}
+											className={clsx(
+												'chip',
+												'chord-root-btn',
+												isBassActive && 'active',
+											)}
 											onClick={() => onSelectChordBassRoot(root)}
 										>
 											{root}
@@ -437,7 +449,9 @@ export function StampSettings({
 										'auto-count-toggle-btn',
 										isAutoCountMode && 'active',
 									)}
-									title={isAutoCountMode ? 'Вимкнути авторахунок' : 'Увімкнути авторахунок'}
+									title={
+										isAutoCountMode ? 'Вимкнути авторахунок' : 'Увімкнути авторахунок'
+									}
 									aria-label="Авторахунок"
 									onClick={onToggleAutoCount}
 								>
@@ -471,7 +485,11 @@ export function StampSettings({
 									return (
 										<Box key={text} className="stamp-custom-chip-wrap">
 											<UnstyledButton
-												className={clsx('chip', 'custom-chip', isCustomActive && 'active')}
+												className={clsx(
+													'chip',
+													'custom-chip',
+													isCustomActive && 'active',
+												)}
 												onClick={() => onSelectStampText(text)}
 											>
 												{text}

@@ -23,7 +23,7 @@
 }
 
 :root,
-[data-mantine-color-scheme='dark'] {
+[data-mantine-color-scheme="dark"] {
 	/* Notyka Studio hardware surface (OLED Obsidian default) */
 	--bg: #0b0c0e;
 	--bg-dark: #07080a;
@@ -71,7 +71,7 @@
 	--shadow-lg: none;
 }
 
-[data-mantine-color-scheme='light'] {
+[data-mantine-color-scheme="light"] {
 	/* Pure White palette default */
 	--bg: #ffffff;
 	--bg-dark: #ffffff;
@@ -837,7 +837,6 @@ footer {
 	flex-shrink: 0;
 }
 
-
 @media (max-width: 640px) {
 	.select-setting-btn span.btn-label {
 		display: none;
@@ -1082,7 +1081,7 @@ footer {
 }
 
 .side-slider-track::before {
-	content: '';
+	content: "";
 	position: absolute;
 	top: -6px;
 	bottom: -6px;
@@ -1137,7 +1136,9 @@ footer {
 .side-slider-preview-dot {
 	border-radius: 50%;
 	flex-shrink: 0;
-	transition: width 0.08s, height 0.08s;
+	transition:
+		width 0.08s,
+		height 0.08s;
 }
 
 .side-slider-bubble-text {
@@ -1718,7 +1719,9 @@ footer {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	transition: color 0.1s, background-color 0.1s;
+	transition:
+		color 0.1s,
+		background-color 0.1s;
 }
 
 .auto-count-action-btn:hover {
@@ -2038,7 +2041,7 @@ footer {
 	background-color: #000000 !important;
 }
 
-[data-mantine-color-scheme='light'] .notyka-app-preloader {
+[data-mantine-color-scheme="light"] .notyka-app-preloader {
 	background-color: #ffffff !important;
 }
 

@@ -73,7 +73,9 @@ function makeProject(layers: ProjectItem['layers'], erasers: StrokeItem[]): Proj
 		erasers,
 		history: {
 			strokes: [],
-			entries: [{ rulers: [], erasers: [], layers: [{ type: 'stroke', id: 'base', strokes: [] }] }],
+			entries: [
+				{ rulers: [], erasers: [], layers: [{ type: 'stroke', id: 'base', strokes: [] }] },
+			],
 			step: 0,
 		},
 		rulers: [],
@@ -191,7 +193,8 @@ describe('undo and redo over vector history', () => {
 				erasers = item.erasers;
 				item.layers.forEach((restored, index) => {
 					const live = layers[index];
-					if (restored.type === 'stroke' && live?.type === 'stroke') live.strokes = restored.strokes;
+					if (restored.type === 'stroke' && live?.type === 'stroke')
+						live.strokes = restored.strokes;
 				});
 				return item;
 			},

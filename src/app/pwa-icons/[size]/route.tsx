@@ -8,10 +8,7 @@ export function generateStaticParams() {
 	return PWA_ICON_SIZES.map((size) => ({ size: String(size) }));
 }
 
-export async function GET(
-	_request: Request,
-	context: { params: Promise<{ size: string }> },
-) {
+export async function GET(_request: Request, context: { params: Promise<{ size: string }> }) {
 	const { size: rawSize } = await context.params;
 	const size = parsePwaIconSize(rawSize);
 	if (size === null) return new Response('Not found', { status: 404 });

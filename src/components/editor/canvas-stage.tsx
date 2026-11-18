@@ -36,10 +36,7 @@ import {
 import { ProjectItem } from '@/types/storage.types';
 import { HistoryStack } from '@/services/history-stack.service';
 import { replayStrokes } from '@/services/stroke-renderer.service';
-import {
-	clampArrowHead,
-	isPointInCornerResizeHandle,
-} from '@/helpers/geometry.helpers';
+import { clampArrowHead, isPointInCornerResizeHandle } from '@/helpers/geometry.helpers';
 import {
 	findRulerNearPoint,
 	getClosestRulerY,
@@ -400,7 +397,10 @@ export function CanvasStage({
 	const getPixelsPerCssPixel = useCallback((): number => {
 		const canvas = canvasRef.current;
 		if (!canvas) return 1;
-		return getCanvasPixelsPerCssPixel(canvas.width, parseFloat(canvas.style.width) || canvas.width);
+		return getCanvasPixelsPerCssPixel(
+			canvas.width,
+			parseFloat(canvas.style.width) || canvas.width,
+		);
 	}, []);
 
 	//! U більше не дорівнює canvas.width / cssW, тому на екран передаємо «ефективний» масштаб:
@@ -470,7 +470,14 @@ export function CanvasStage({
 					ctx.drawImage(layer.canvas, 0, 0);
 				} else {
 					const isCurrentActive = activeStampRef.current?.id === layer.stamp.id;
-					drawStamp(layer.stamp, isCurrentActive, ctx, uRef.current, deleteBtnOn, resizeHandlesOn);
+					drawStamp(
+						layer.stamp,
+						isCurrentActive,
+						ctx,
+						uRef.current,
+						deleteBtnOn,
+						resizeHandlesOn,
+					);
 				}
 			});
 		}
@@ -478,18 +485,9 @@ export function CanvasStage({
 		// If the active stamp is not yet committed into layers, draw it on top
 		if (
 			activeStampRef.current &&
-			!layersRef.current.some(
-				(l) => l.type === 'stamp' && l.id === activeStampRef.current?.id,
-			)
+			!layersRef.current.some((l) => l.type === 'stamp' && l.id === activeStampRef.current?.id)
 		) {
-			drawStamp(
-				activeStampRef.current,
-				true,
-				ctx,
-				uRef.current,
-				deleteBtnOn,
-				resizeHandlesOn,
-			);
+			drawStamp(activeStampRef.current, true, ctx, uRef.current, deleteBtnOn, resizeHandlesOn);
 		}
 
 		// Draw in-progress freehand stamp strokes
@@ -563,12 +561,7 @@ export function CanvasStage({
 
 		// Draw marquee rectangle or lasso selection path during drag
 		if (isAreaSelectingRef.current && areaSelectPointsRef.current.length >= 2) {
-			drawAreaSelectionOverlay(
-				ctx,
-				selectionShape,
-				areaSelectPointsRef.current,
-				uRef.current,
-			);
+			drawAreaSelectionOverlay(ctx, selectionShape, areaSelectPointsRef.current, uRef.current);
 		}
 
 		// Draw smart alignment guide between stamps on different rulers
@@ -641,7 +634,12 @@ export function CanvasStage({
 			return;
 		}
 
-		commitPencilStroke(layersRef.current, activeStrokeCanvasRef.current, erasersRef.current, stroke);
+		commitPencilStroke(
+			layersRef.current,
+			activeStrokeCanvasRef.current,
+			erasersRef.current,
+			stroke,
+		);
 	}, []);
 
 	const finalizeDrawingStamp = useCallback(() => {
@@ -731,15 +729,7 @@ export function CanvasStage({
 		saveHistory();
 		render();
 		onSelectStamp(newStamp);
-	}, [
-		currentSize,
-		mainColor,
-		onSelectStamp,
-		render,
-		rulersSnap,
-		saveHistory,
-		strokeColor,
-	]);
+	}, [currentSize, mainColor, onSelectStamp, render, rulersSnap, saveHistory, strokeColor]);
 
 	const commitActiveStamp = useCallback(
 		(save: boolean = true) => {
@@ -814,11 +804,7 @@ export function CanvasStage({
 
 			stampsListRef.current.forEach((st) => {
 				if (getStampCategory(st) === category) {
-					if (
-						category === 'shapes' &&
-						shapeType &&
-						(st.shapeType || 'rect') !== shapeType
-					) {
+					if (category === 'shapes' && shapeType && (st.shapeType || 'rect') !== shapeType) {
 						return;
 					}
 					st.size = size;
@@ -835,18 +821,17 @@ export function CanvasStage({
 					(activeStampRef.current.shapeType || 'rect') === shapeType
 				) {
 					activeStampRef.current.size = size;
-					if (activeStampRef.current.category === 'shapes' || activeStampRef.current.shapeType) {
+					if (
+						activeStampRef.current.category === 'shapes' ||
+						activeStampRef.current.shapeType
+					) {
 						activeStampRef.current.strokeWidth = size;
 					}
 				}
 			}
 
 			const shapeLabel =
-				shapeType === 'arrow'
-					? 'стрілок'
-					: shapeType === 'circle'
-						? 'кіл'
-						: 'прямокутників';
+				shapeType === 'arrow' ? 'стрілок' : shapeType === 'circle' ? 'кіл' : 'прямокутників';
 
 			if (updatedCount > 0) {
 				saveHistory();
@@ -1053,15 +1038,7 @@ export function CanvasStage({
 				reader.readAsDataURL(fileOrSrc);
 			}
 		},
-		[
-			history,
-			initCanvas,
-			onInitBlank,
-			onRulersCountChange,
-			render,
-			resetTransform,
-			saveHistory,
-		],
+		[history, initCanvas, onInitBlank, onRulersCountChange, render, resetTransform, saveHistory],
 	);
 
 	// Remove all strokes, stamps and rulers from the current sheet
@@ -1148,9 +1125,7 @@ export function CanvasStage({
 			erasersRef.current = item.erasers;
 			strokeDraftRef.current = null;
 
-			const firstStroke = restoredLayers.find(
-				(l): l is StrokeLayer => l.type === 'stroke',
-			);
+			const firstStroke = restoredLayers.find((l): l is StrokeLayer => l.type === 'stroke');
 			if (firstStroke) {
 				baseCanvasRef.current = firstStroke.canvas;
 			}
@@ -1233,9 +1208,7 @@ export function CanvasStage({
 		selectedStampIdsRef.current.forEach((id) => ids.add(id));
 		if (ids.size === 0) return;
 
-		layersRef.current = layersRef.current.filter(
-			(l) => !(l.type === 'stamp' && ids.has(l.id)),
-		);
+		layersRef.current = layersRef.current.filter((l) => !(l.type === 'stamp' && ids.has(l.id)));
 		stampsListRef.current = stampsListRef.current.filter((s) => !ids.has(s.id));
 		selectedStampIdsRef.current = [];
 		activeStampRef.current = null;
@@ -1686,9 +1659,7 @@ export function CanvasStage({
 				const initialLw = Math.max(1 * U, (preset?.strokeWidth ?? currentSize) * U);
 				const halfLw = initialLw / 2;
 
-				const snapY = rulersSnap
-					? getClosestRulerY(pt.y, rulersListRef.current, 16 * U)
-					: null;
+				const snapY = rulersSnap ? getClosestRulerY(pt.y, rulersListRef.current, 16 * U) : null;
 				const rawStartY = snapY !== null ? snapY : pt.y;
 				const clampedStartX = Math.max(halfLw, Math.min(canvasW - halfLw, pt.x));
 				const clampedStartY = Math.max(halfLw, Math.min(canvasH - halfLw, rawStartY));
@@ -1878,7 +1849,9 @@ export function CanvasStage({
 						const st = stampsListRef.current[i];
 						if (isPointInStamp({ x: tx, y: ty }, st, uRef.current, ctx)) {
 							stampsListRef.current.splice(i, 1);
-							layersRef.current = layersRef.current.filter((l) => !(l.type === 'stamp' && l.id === st.id));
+							layersRef.current = layersRef.current.filter(
+								(l) => !(l.type === 'stamp' && l.id === st.id),
+							);
 						}
 					}
 				}
@@ -2075,7 +2048,9 @@ export function CanvasStage({
 						active.endX = clampedHead.x;
 						active.endY = clampedHead.y;
 					}
-					const layer = layersRef.current.find((l) => l.type === 'stamp' && l.id === active.id);
+					const layer = layersRef.current.find(
+						(l) => l.type === 'stamp' && l.id === active.id,
+					);
 					if (layer && layer.type === 'stamp') {
 						layer.stamp = active;
 					}
@@ -2103,7 +2078,12 @@ export function CanvasStage({
 					const doesFit = (s: number) => {
 						const testStamp: StampItem = { ...active, size: s };
 						const box = calculateStampBox(testStamp, uRef.current, ctx);
-						return box.x >= 0 && box.x + box.w <= canvasW && box.y >= 0 && box.y + box.h <= canvasH;
+						return (
+							box.x >= 0 &&
+							box.x + box.w <= canvasW &&
+							box.y >= 0 &&
+							box.y + box.h <= canvasH
+						);
 					};
 
 					if (finalSize > active.size && !doesFit(finalSize)) {
@@ -2126,7 +2106,9 @@ export function CanvasStage({
 				if (finalSize !== active.size) {
 					dragMovedRef.current = true;
 					// Bring resized stamp to top of layer stack
-					const idx = layersRef.current.findIndex((l) => l.type === 'stamp' && l.id === active.id);
+					const idx = layersRef.current.findIndex(
+						(l) => l.type === 'stamp' && l.id === active.id,
+					);
 					if (idx !== -1 && idx !== layersRef.current.length - 1) {
 						const [layer] = layersRef.current.splice(idx, 1);
 						layersRef.current.push(layer);
@@ -2153,7 +2135,9 @@ export function CanvasStage({
 						active.x = clamped.x;
 						active.y = clamped.y;
 					}
-					const layer = layersRef.current.find(l => l.type === 'stamp' && l.id === active.id);
+					const layer = layersRef.current.find(
+						(l) => l.type === 'stamp' && l.id === active.id,
+					);
 					if (layer && layer.type === 'stamp') {
 						layer.stamp = active;
 					}
@@ -2176,7 +2160,9 @@ export function CanvasStage({
 				}
 				dragMovedRef.current = true;
 				// Bring dragged stamp to top of layer stack
-				const idx = layersRef.current.findIndex((l) => l.type === 'stamp' && l.id === active.id);
+				const idx = layersRef.current.findIndex(
+					(l) => l.type === 'stamp' && l.id === active.id,
+				);
 				if (idx !== -1 && idx !== layersRef.current.length - 1) {
 					const [layer] = layersRef.current.splice(idx, 1);
 					layersRef.current.push(layer);
@@ -2233,11 +2219,17 @@ export function CanvasStage({
 					const shiftY = clamped.y - active.y;
 					active.x = clamped.x;
 					active.y = clamped.y;
-					if (active.shapeType === 'arrow' && active.endX !== undefined && active.endY !== undefined) {
+					if (
+						active.shapeType === 'arrow' &&
+						active.endX !== undefined &&
+						active.endY !== undefined
+					) {
 						active.endX += shiftX;
 						active.endY += shiftY;
 					}
-					const layer = layersRef.current.find(l => l.type === 'stamp' && l.id === active.id);
+					const layer = layersRef.current.find(
+						(l) => l.type === 'stamp' && l.id === active.id,
+					);
 					if (layer && layer.type === 'stamp') {
 						layer.stamp = active;
 					}
@@ -2275,11 +2267,17 @@ export function CanvasStage({
 					const shiftY = clamped.y - active.y;
 					active.x = clamped.x;
 					active.y = clamped.y;
-					if (active.shapeType === 'arrow' && active.endX !== undefined && active.endY !== undefined) {
+					if (
+						active.shapeType === 'arrow' &&
+						active.endX !== undefined &&
+						active.endY !== undefined
+					) {
 						active.endX += shiftX;
 						active.endY += shiftY;
 					}
-					const layer = layersRef.current.find(l => l.type === 'stamp' && l.id === active.id);
+					const layer = layersRef.current.find(
+						(l) => l.type === 'stamp' && l.id === active.id,
+					);
 					if (layer && layer.type === 'stamp') {
 						layer.stamp = active;
 					}
@@ -2327,11 +2325,22 @@ export function CanvasStage({
 					if (rulersAttachContent) {
 						if (rulersLockEqualDistance) {
 							draggedStampIdsRef.current = stampsListRef.current
-								.filter((s) => rulersListRef.current.some((r) => isStampAttachedToRuler(s, r, rulersListRef.current, uRef.current)))
+								.filter((s) =>
+									rulersListRef.current.some((r) =>
+										isStampAttachedToRuler(s, r, rulersListRef.current, uRef.current),
+									),
+								)
 								.map((s) => s.id);
 						} else {
 							draggedStampIdsRef.current = stampsListRef.current
-								.filter((s) => isStampAttachedToRuler(s, nearRuler, rulersListRef.current, uRef.current))
+								.filter((s) =>
+									isStampAttachedToRuler(
+										s,
+										nearRuler,
+										rulersListRef.current,
+										uRef.current,
+									),
+								)
 								.map((s) => s.id);
 						}
 					} else {
@@ -2467,7 +2476,9 @@ export function CanvasStage({
 								if (isTop || isBottom) {
 									// Dragging an outer ruler: intermediate rulers adjust automatically to maintain equal spacing
 									ruler.y = newY;
-									const currentSorted = [...rulersListRef.current].sort((a, b) => a.y - b.y);
+									const currentSorted = [...rulersListRef.current].sort(
+										(a, b) => a.y - b.y,
+									);
 									const topY = currentSorted[0].y;
 									const bottomY = currentSorted[currentSorted.length - 1].y;
 									const totalDist = bottomY - topY;
@@ -2479,13 +2490,20 @@ export function CanvasStage({
 										const deltaY = targetY - r.y;
 										if (rulersAttachContent && deltaY !== 0) {
 											stampsListRef.current.forEach((st) => {
-												if (isStampAttachedToRuler(st, r, currentSorted, uRef.current)) {
+												if (
+													isStampAttachedToRuler(st, r, currentSorted, uRef.current)
+												) {
 													st.y += deltaY;
 												}
 											});
 											if (
 												activeStampRef.current &&
-												isStampAttachedToRuler(activeStampRef.current, r, currentSorted, uRef.current)
+												isStampAttachedToRuler(
+													activeStampRef.current,
+													r,
+													currentSorted,
+													uRef.current,
+												)
 											) {
 												activeStampRef.current.y += deltaY;
 											}
@@ -2507,7 +2525,13 @@ export function CanvasStage({
 											if (draggedStampIdsRef.current.includes(st.id)) {
 												st.y += dy;
 												if (ctx) {
-													const clamped = clampStampPosition(st.x, st.y, st, uRef.current, ctx);
+													const clamped = clampStampPosition(
+														st.x,
+														st.y,
+														st,
+														uRef.current,
+														ctx,
+													);
 													st.x = clamped.x;
 													st.y = clamped.y;
 												}
@@ -2541,7 +2565,13 @@ export function CanvasStage({
 										if (draggedStampIdsRef.current.includes(st.id)) {
 											st.y += dy;
 											if (ctx) {
-												const clamped = clampStampPosition(st.x, st.y, st, uRef.current, ctx);
+												const clamped = clampStampPosition(
+													st.x,
+													st.y,
+													st,
+													uRef.current,
+													ctx,
+												);
 												st.x = clamped.x;
 												st.y = clamped.y;
 											}
@@ -2869,7 +2899,11 @@ export function CanvasStage({
 					const shiftY = clamped.y - active.y;
 					active.x = clamped.x;
 					active.y = clamped.y;
-					if (active.shapeType === 'arrow' && active.endX !== undefined && active.endY !== undefined) {
+					if (
+						active.shapeType === 'arrow' &&
+						active.endX !== undefined &&
+						active.endY !== undefined
+					) {
 						active.endX += shiftX;
 						active.endY += shiftY;
 					}
@@ -2981,9 +3015,7 @@ export function CanvasStage({
 
 		if (
 			activeStampRef.current &&
-			!layersRef.current.some(
-				(l) => l.type === 'stamp' && l.id === activeStampRef.current?.id,
-			)
+			!layersRef.current.some((l) => l.type === 'stamp' && l.id === activeStampRef.current?.id)
 		) {
 			drawStamp(activeStampRef.current, false, expCtx, uRef.current, false);
 		}
@@ -3145,7 +3177,13 @@ export function CanvasStage({
 				const layerCanvas = l.id === 'base' ? base : createLayerCanvas(base.width, base.height);
 				const layerCtx = layerCanvas.getContext('2d');
 				if (layerCtx) {
-					replayStrokes(layerCtx, layerCanvas.width, layerCanvas.height, l.strokes, source.erasers);
+					replayStrokes(
+						layerCtx,
+						layerCanvas.width,
+						layerCanvas.height,
+						l.strokes,
+						source.erasers,
+					);
 				}
 				restoredLayers.push(createStrokeLayer(l.id, layerCanvas, l.strokes, source.erasers));
 			}
@@ -3222,7 +3260,10 @@ export function CanvasStage({
 							st.y += deltaY;
 						}
 					});
-					if (activeStampRef.current && isStampAttachedToRuler(activeStampRef.current, ruler, sorted, u)) {
+					if (
+						activeStampRef.current &&
+						isStampAttachedToRuler(activeStampRef.current, ruler, sorted, u)
+					) {
 						activeStampRef.current.y += deltaY;
 					}
 				}
@@ -3238,7 +3279,15 @@ export function CanvasStage({
 			if (notify) {
 			}
 		},
-		[onContentChange, onNotify, onRulersCountChange, render, rulersAttachContent, saveHistory, scheduleRender],
+		[
+			onContentChange,
+			onNotify,
+			onRulersCountChange,
+			render,
+			rulersAttachContent,
+			saveHistory,
+			scheduleRender,
+		],
 	);
 
 	const clearRulers = useCallback(() => {
@@ -3310,7 +3359,9 @@ export function CanvasStage({
 				if (bMode !== undefined) {
 					active.badgeMode = bMode;
 				}
-				const l = layersRef.current.find((layer) => layer.type === 'stamp' && layer.id === active.id);
+				const l = layersRef.current.find(
+					(layer) => layer.type === 'stamp' && layer.id === active.id,
+				);
 				if (l && l.type === 'stamp') {
 					l.stamp = active;
 				}
@@ -3389,7 +3440,13 @@ export function CanvasStage({
 				}
 			}
 		}
-	}, [commitActiveStamp, currentMode, onSelectedCountChange, scheduleRender, selectFilterCategory]);
+	}, [
+		commitActiveStamp,
+		currentMode,
+		onSelectedCountChange,
+		scheduleRender,
+		selectFilterCategory,
+	]);
 
 	// Native gesture listeners on container
 	useEffect(() => {

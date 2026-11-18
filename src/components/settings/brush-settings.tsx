@@ -53,8 +53,7 @@ export function BrushSettings({
 				: mainColor;
 
 	// Preview border color: use visible stamp stroke color when present, otherwise neutral border
-	const previewBorderColor =
-		isStamp && !isStrokeTransparent ? strokeColor : 'var(--line-strong)';
+	const previewBorderColor = isStamp && !isStrokeTransparent ? strokeColor : 'var(--line-strong)';
 
 	useLayoutEffect(() => {
 		const el = previewRef.current;

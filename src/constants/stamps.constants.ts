@@ -21,27 +21,9 @@ export const ACCIDENTALS = ['♯', '♭'] as const;
 export const CHORD_ROOTS: readonly string[] = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
 export const CHORD_ACCIDENTALS = ['#', 'b'] as const;
 
-export const CHORD_QUALITIES = [
-	'm',
-	'7',
-	'maj7',
-	'm7',
-	'sus4',
-	'sus2',
-	'dim',
-	'aug',
-] as const;
+export const CHORD_QUALITIES = ['m', '7', 'maj7', 'm7', 'sus4', 'sus2', 'dim', 'aug'] as const;
 
-export const CHORD_EXTENSIONS = [
-	'6',
-	'm6',
-	'9',
-	'maj9',
-	'm9',
-	'add9',
-	'11',
-	'5',
-] as const;
+export const CHORD_EXTENSIONS = ['6', 'm6', '9', 'maj9', 'm9', 'add9', '11', '5'] as const;
 
 export const COUNT_ITEMS: readonly string[] = [
 	'1',
@@ -59,10 +41,22 @@ export const COUNT_ITEMS: readonly string[] = [
 
 // Default 16-step auto-count pattern (1, 2, 3, 4 on downbeats with empty sub-steps)
 export const DEFAULT_COUNT_PATTERN: readonly string[] = [
-	'1', '', '', '',
-	'2', '', '', '',
-	'3', '', '', '',
-	'4', '', '', '',
+	'1',
+	'',
+	'',
+	'',
+	'2',
+	'',
+	'',
+	'',
+	'3',
+	'',
+	'',
+	'',
+	'4',
+	'',
+	'',
+	'',
 ];
 
 export const MAX_COUNT_PATTERN_LENGTH = 64;

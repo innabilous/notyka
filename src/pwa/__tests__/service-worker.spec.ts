@@ -241,7 +241,9 @@ describe('renderServiceWorker', () => {
 
 	it('refuses a template without exactly one placeholder', () => {
 		expect(() => renderServiceWorker('const a = 1;', 'x')).toThrow('exactly once');
-		expect(() => renderServiceWorker("'__BUILD_ID__' '__BUILD_ID__'", 'x')).toThrow('exactly once');
+		expect(() => renderServiceWorker("'__BUILD_ID__' '__BUILD_ID__'", 'x')).toThrow(
+			'exactly once',
+		);
 	});
 
 	it('refuses a build id that could break out of the string', () => {
@@ -269,11 +271,15 @@ describe('extractAssetUrls', () => {
 	});
 
 	it('finds fonts and media', () => {
-		expect(extract('url(/_next/static/media/font.woff2)')).toEqual(['/_next/static/media/font.woff2']);
+		expect(extract('url(/_next/static/media/font.woff2)')).toEqual([
+			'/_next/static/media/font.woff2',
+		]);
 	});
 
 	it('ignores everything else', () => {
-		expect(extract('<a href="/about">x</a><img src="/logo.png"><script src="https://cdn.test/a.js">')).toEqual([]);
+		expect(
+			extract('<a href="/about">x</a><img src="/logo.png"><script src="https://cdn.test/a.js">'),
+		).toEqual([]);
 		expect(extract('')).toEqual([]);
 	});
 });
@@ -339,7 +345,9 @@ describe('install', () => {
 
 	it('still installs when one asset cannot be fetched', async () => {
 		const harness = createHarness();
-		serveApp(harness, { '/_next/static/chunks/page-def.js': new FakeResponse('', { status: 500 }) });
+		serveApp(harness, {
+			'/_next/static/chunks/page-def.js': new FakeResponse('', { status: 500 }),
+		});
 
 		await expect(harness.install()).resolves.toBeUndefined();
 
@@ -439,7 +447,9 @@ describe('fetch: build assets (cache first)', () => {
 
 		await harness.fetch(makeRequest('/_next/static/chunks/bad.js'));
 
-		expect(harness.cache('static').entries.has(`${ORIGIN}/_next/static/chunks/bad.js`)).toBe(false);
+		expect(harness.cache('static').entries.has(`${ORIGIN}/_next/static/chunks/bad.js`)).toBe(
+			false,
+		);
 	});
 });
 
@@ -478,7 +488,9 @@ describe('fetch: navigation (network first)', () => {
 			throw new TypeError('Failed to fetch');
 		};
 
-		const response = await harness.fetch(makeRequest('/some/other/route?x=1', { mode: 'navigate' }));
+		const response = await harness.fetch(
+			makeRequest('/some/other/route?x=1', { mode: 'navigate' }),
+		);
 
 		expect(await response?.text()).toBe(SHELL_HTML);
 	});
@@ -525,7 +537,9 @@ describe('fetch: navigation (network first)', () => {
 			throw new TypeError('Failed to fetch');
 		};
 
-		await expect(harness.fetch(makeRequest('/', { mode: 'navigate' }))).rejects.toThrow('Failed to fetch');
+		await expect(harness.fetch(makeRequest('/', { mode: 'navigate' }))).rejects.toThrow(
+			'Failed to fetch',
+		);
 	});
 });
 
@@ -575,6 +589,8 @@ describe('fetch: other files (stale while revalidate)', () => {
 			throw new TypeError('Failed to fetch');
 		};
 
-		await expect(harness.fetch(makeRequest('/never-seen.png'))).rejects.toThrow('Failed to fetch');
+		await expect(harness.fetch(makeRequest('/never-seen.png'))).rejects.toThrow(
+			'Failed to fetch',
+		);
 	});
 });

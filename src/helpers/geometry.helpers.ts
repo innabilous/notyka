@@ -1,17 +1,9 @@
 import { Point, StampItem } from '@/types/editor.types';
 
-export function doSegmentsIntersect(
-	p1: Point,
-	p2: Point,
-	p3: Point,
-	p4: Point,
-): boolean {
+export function doSegmentsIntersect(p1: Point, p2: Point, p3: Point, p4: Point): boolean {
 	const ccw = (a: Point, b: Point, c: Point) =>
 		(c.y - a.y) * (b.x - a.x) > (b.y - a.y) * (c.x - a.x);
-	return (
-		ccw(p1, p3, p4) !== ccw(p2, p3, p4) &&
-		ccw(p1, p2, p3) !== ccw(p1, p2, p4)
-	);
+	return ccw(p1, p3, p4) !== ccw(p2, p3, p4) && ccw(p1, p2, p3) !== ccw(p1, p2, p4);
 }
 
 export function isPointInPolygon(pt: Point, poly: Point[]): boolean {
@@ -23,8 +15,7 @@ export function isPointInPolygon(pt: Point, poly: Point[]): boolean {
 		const xj = poly[j].x;
 		const yj = poly[j].y;
 		const intersect =
-			yi > pt.y !== yj > pt.y &&
-			pt.x < ((xj - xi) * (pt.y - yi)) / (yj - yi) + xi;
+			yi > pt.y !== yj > pt.y && pt.x < ((xj - xi) * (pt.y - yi)) / (yj - yi) + xi;
 		if (intersect) inside = !inside;
 	}
 	return inside;

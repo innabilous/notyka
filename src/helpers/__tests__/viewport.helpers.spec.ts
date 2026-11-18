@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-	MIN_VISIBLE_SHEET_PX,
-	clampPan,
-} from '@/helpers/viewport.helpers';
+import { MIN_VISIBLE_SHEET_PX, clampPan } from '@/helpers/viewport.helpers';
 
 const viewport = { width: 1000, height: 800 };
 const sheet = { width: 600, height: 400 };
