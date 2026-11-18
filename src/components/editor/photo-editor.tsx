@@ -289,6 +289,8 @@ export function PhotoEditor() {
 		return () => document.removeEventListener('click', handleDocClick);
 	}, []);
 
+	const { restore: restoreStampPanel } = stampPanel;
+
 	// Initial restore from localStorage & IndexedDB
 	useEffect(() => {
 		const settingsLoad = readSettings();
@@ -306,7 +308,7 @@ export function PhotoEditor() {
 			if (savedSettings.toolColors) setToolColors(savedSettings.toolColors);
 			if (savedSettings.categoryColors)
 				setCategoryColors((prev) => ({ ...prev, ...savedSettings.categoryColors }));
-			stampPanel.restore(savedSettings);
+			restoreStampPanel(savedSettings);
 			if (savedSettings.stampBadgeMode !== undefined)
 				setStampBadgeMode(savedSettings.stampBadgeMode);
 			if (savedSettings.activeStampText) setActiveStampText(savedSettings.activeStampText);
@@ -357,7 +359,13 @@ export function PhotoEditor() {
 			});
 
 		isMountedRef.current = true;
-	}, [restoreCountPattern, restoreRulerSettings, setIsAutoCountMode, showToast]);
+	}, [
+		restoreCountPattern,
+		restoreRulerSettings,
+		restoreStampPanel,
+		setIsAutoCountMode,
+		showToast,
+	]);
 
 	// Persist settings changes to localStorage
 	useEffect(() => {
@@ -782,7 +790,6 @@ export function PhotoEditor() {
 			setActiveStampText(nextText);
 		},
 		[
-			buildChordText,
 			customStamps,
 			customText,
 			isAutoCountMode,
@@ -841,7 +848,7 @@ export function PhotoEditor() {
 			handleSelectStampText(text);
 			showToast(`Додано штамп «${text}»`);
 		},
-		[handleSelectStampText, showToast],
+		[handleSelectStampText, showToast, stampPanel],
 	);
 
 	const handleDeleteCustomStamp = useCallback(
