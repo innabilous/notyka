@@ -71,7 +71,7 @@ function PaletteGrid({
 						component="button"
 						type="button"
 						color={color}
-						size={24}
+						size={28}
 						radius="xl"
 						className={clsx(classes.swatch, isSelected && classes.swatchSelected)}
 						onClick={() => onSelectColor(color)}
@@ -79,7 +79,7 @@ function PaletteGrid({
 					>
 						{isSelected && (
 							<Check
-								size={13}
+								size={15}
 								strokeWidth={3}
 								color={isLight ? '#000000' : '#ffffff'}
 								className={classes.checkIcon}
@@ -93,7 +93,7 @@ function PaletteGrid({
 				<Tooltip label={transparentTooltip}>
 					<ActionIcon
 						variant="subtle"
-						size={24}
+						size={28}
 						radius="xl"
 						className={clsx(
 							classes.transparentBtn,
@@ -103,11 +103,11 @@ function PaletteGrid({
 						onClick={onSelectTransparent}
 						aria-label="Вимкнути колір"
 					>
-						<Ban size={13} color="#ef4444" strokeWidth={isTransparentSelected ? 2.5 : 2} />
+						<Ban size={15} color="#ef4444" strokeWidth={isTransparentSelected ? 2.5 : 2} />
 					</ActionIcon>
 				</Tooltip>
 			) : (
-				<Box w={24} h={24} />
+				<Box w={28} h={28} />
 			)}
 		</Box>
 	);
