@@ -3,7 +3,7 @@ import { CanvasLayerItem, HistoryItem, StrokeItem } from '@/types/editor.types';
 import { ProjectHistory } from '@/types/storage.types';
 
 function cloneJson<T>(value: T): T {
-	return JSON.parse(JSON.stringify(value));
+	return structuredClone(value);
 }
 
 /**

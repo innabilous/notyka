@@ -99,7 +99,7 @@ export function commitPencilStroke<TCanvas>(
 }
 
 function cloneStamp(stamp: StampItem): StampItem {
-	return JSON.parse(JSON.stringify(stamp));
+	return structuredClone(stamp);
 }
 
 /**

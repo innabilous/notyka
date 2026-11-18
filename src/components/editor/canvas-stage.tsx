@@ -636,7 +636,7 @@ export function CanvasStage({
 		//! Штрихи — незмінні дані, тож знімок лише посилається на масив штрихів шару (без копіювання
 		//! пікселів): крок історії коштує кілька десятків байтів замість мегабайтів
 		history.push({
-			rulers: JSON.parse(JSON.stringify(rulersListRef.current)),
+			rulers: structuredClone(rulersListRef.current),
 			erasers: erasersRef.current,
 			layers: snapshotLayers(layersRef.current),
 		});
@@ -649,7 +649,7 @@ export function CanvasStage({
 	const saveHistoryIfChanged = useCallback(() => {
 		const current = history.items[history.step];
 		const next: HistoryItem = {
-			rulers: JSON.parse(JSON.stringify(rulersListRef.current)),
+			rulers: structuredClone(rulersListRef.current),
 			erasers: erasersRef.current,
 			layers: snapshotLayers(layersRef.current),
 		};
@@ -1136,7 +1136,7 @@ export function CanvasStage({
 					restoredLayers.push({
 						type: 'stamp',
 						id: l.id,
-						stamp: JSON.parse(JSON.stringify(l.stamp)),
+						stamp: structuredClone(l.stamp),
 					});
 					continue;
 				}
@@ -1169,7 +1169,7 @@ export function CanvasStage({
 				.filter((l): l is StampLayer => l.type === 'stamp')
 				.map((l) => l.stamp);
 
-			rulersListRef.current = JSON.parse(JSON.stringify(item.rulers));
+			rulersListRef.current = structuredClone(item.rulers);
 			activeStampRef.current = null;
 			activeRulerIdRef.current = null;
 			activeOrigRef.current = '';
@@ -3125,7 +3125,7 @@ export function CanvasStage({
 				layers,
 				erasers: [...erasersRef.current],
 				history: serializeHistory(history.items, history.step),
-				rulers: JSON.parse(JSON.stringify(rulersListRef.current)),
+				rulers: structuredClone(rulersListRef.current),
 				width: canvas.width,
 				height: canvas.height,
 				cssW: parseFloat(canvas.style.width) || canvas.width,
@@ -3208,7 +3208,7 @@ export function CanvasStage({
 					restoredLayers.push({
 						type: 'stamp',
 						id: l.id,
-						stamp: JSON.parse(JSON.stringify(l.stamp)),
+						stamp: structuredClone(l.stamp),
 					});
 					continue;
 				}
@@ -3236,7 +3236,7 @@ export function CanvasStage({
 				.map((l) => l.stamp);
 
 			activeStrokeCanvasRef.current = base;
-			rulersListRef.current = JSON.parse(JSON.stringify(source.rulers));
+			rulersListRef.current = structuredClone(source.rulers);
 			activeStampRef.current = null;
 			activeRulerIdRef.current = null;
 			activeOrigRef.current = '';
