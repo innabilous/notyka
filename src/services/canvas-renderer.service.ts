@@ -1,5 +1,6 @@
 import {
 	BoundingBox,
+	isShapeStamp,
 	Point,
 	RulerItem,
 	SelectionMode,
@@ -195,7 +196,7 @@ export function calculateStampBox(
 	U: number,
 	ctx: StampMeasureContext,
 ): BoundingBox {
-	if (stamp.category === 'shapes' || stamp.shapeType) {
+	if (isShapeStamp(stamp)) {
 		const pad = 8 * U;
 		if (stamp.shapeType === 'arrow') {
 			const p1 = { x: stamp.x, y: stamp.y };
@@ -305,7 +306,7 @@ export function clampStampPosition(
 	const canvasW = ctx.canvas?.width ?? 10000;
 	const canvasH = ctx.canvas?.height ?? 10000;
 
-	if (stamp.category === 'shapes' || stamp.shapeType) {
+	if (isShapeStamp(stamp)) {
 		const lw = Math.max(1 * U, (stamp.strokeWidth || stamp.size || 2) * U);
 		const halfLw = lw / 2;
 
@@ -425,7 +426,7 @@ export function getDeleteCoords(
 	const spaceBelow = canvasH - (bx.y + bx.h);
 	const neededSpace = 15 * U + radius + 4 * U;
 
-	if (stamp.category === 'shapes' || stamp.shapeType) {
+	if (isShapeStamp(stamp)) {
 		if (stamp.shapeType === 'arrow') {
 			const p1 = { x: stamp.x, y: stamp.y };
 			const p2 = { x: stamp.endX ?? stamp.x + stamp.size * 3 * U, y: stamp.endY ?? stamp.y };
@@ -574,7 +575,7 @@ export function isPointInRotateHandle(
 	U: number,
 	ctx?: StampMeasureContext | null,
 ): boolean {
-	if (stamp.category !== 'shapes' || stamp.shapeType === 'arrow') return false;
+	if (!isShapeStamp(stamp) || stamp.shapeType === 'arrow') return false;
 	const canvasW = ctx?.canvas?.width ?? 10000;
 	const canvasH = ctx?.canvas?.height ?? 10000;
 	const rotInfo = getShapeRotateHandleCoords(stamp, U, canvasW, canvasH);
@@ -590,7 +591,7 @@ export function isPointInStamp(
 	U: number,
 	ctx: StampMeasureContext,
 ): boolean {
-	if (stamp.category === 'shapes' || stamp.shapeType) {
+	if (isShapeStamp(stamp)) {
 		const pad = 12 * U;
 		if (stamp.shapeType === 'arrow') {
 			const p1 = { x: stamp.x, y: stamp.y };
@@ -642,7 +643,7 @@ export function isPointInStampCenter(
 	U: number,
 	ctx: StampMeasureContext,
 ): boolean {
-	if (stamp.category === 'shapes' || stamp.shapeType) {
+	if (isShapeStamp(stamp)) {
 		if (stamp.shapeType === 'arrow') {
 			const p1 = { x: stamp.x, y: stamp.y };
 			const p2 = {
@@ -693,7 +694,7 @@ export function isPointInStampBounds(
 	U: number,
 	ctx: StampMeasureContext,
 ): boolean {
-	if (stamp.category === 'shapes' || stamp.shapeType) {
+	if (isShapeStamp(stamp)) {
 		const pad = 10 * U;
 		const lw = Math.max(1 * U, (stamp.strokeWidth || stamp.size || 2) * U);
 		if (stamp.shapeType === 'arrow') {
@@ -734,7 +735,7 @@ export function isPointInHandle(
 	U: number,
 	ctx: StampMeasureContext,
 ): boolean {
-	if (stamp.category === 'shapes') return false;
+	if (isShapeStamp(stamp)) return false;
 	const h = getHandleCoords(stamp, U, ctx);
 	const dx = p.x - h.x;
 	const dy = p.y - h.y;
@@ -817,7 +818,7 @@ export function drawStamp(
 		});
 
 		ctx.restore();
-	} else if (stamp.category === 'shapes' || stamp.shapeType) {
+	} else if (isShapeStamp(stamp)) {
 		const lw = Math.max(1 * U, (stamp.strokeWidth || stamp.size || 2) * U);
 		const hasFill = stamp.mainColor && stamp.mainColor !== 'transparent';
 		const hasStroke = stamp.strokeColor && stamp.strokeColor !== 'transparent';
@@ -958,7 +959,7 @@ export function drawStamp(
 
 	if (isActive) {
 		const themeColors = getCanvasThemeColors();
-		const isShapes = stamp.category === 'shapes' || Boolean(stamp.shapeType);
+		const isShapes = isShapeStamp(stamp);
 		const isArrow = stamp.shapeType === 'arrow';
 
 		if (isShapes && !isArrow) {
@@ -1366,7 +1367,7 @@ export function getStampBoundingPoints(
 	U: number,
 	ctx: StampMeasureContext,
 ): Point[] {
-	if (stamp.category === 'shapes' || stamp.shapeType) {
+	if (isShapeStamp(stamp)) {
 		const lw = Math.max(1 * U, (stamp.strokeWidth || stamp.size || 2) * U);
 
 		if (stamp.shapeType === 'arrow') {

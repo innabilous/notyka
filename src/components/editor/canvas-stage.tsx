@@ -21,6 +21,7 @@ import {
 } from '@/constants/editor.constants';
 import {
 	HistoryItem,
+	isShapeStamp,
 	Point,
 	RulerItem,
 	SelectFilterCategory,
@@ -827,7 +828,7 @@ export function CanvasStage({
 						return;
 					}
 					layer.stamp.size = size;
-					if (layer.stamp.category === 'shapes' || layer.stamp.shapeType) {
+					if (isShapeStamp(layer.stamp)) {
 						layer.stamp.strokeWidth = size;
 					}
 					const canvas = canvasRef.current;
@@ -854,10 +855,7 @@ export function CanvasStage({
 					(activeStampRef.current.shapeType || 'rect') === shapeType
 				) {
 					activeStampRef.current.size = size;
-					if (
-						activeStampRef.current.category === 'shapes' ||
-						activeStampRef.current.shapeType
-					) {
+					if (isShapeStamp(activeStampRef.current)) {
 						activeStampRef.current.strokeWidth = size;
 					}
 				}
@@ -1378,12 +1376,7 @@ export function CanvasStage({
 			}
 
 			// 0.08. Corner resize handle click on active shape (rect / circle)
-			if (
-				active &&
-				resizeHandlesOn &&
-				(active.category === 'shapes' || active.shapeType) &&
-				active.shapeType !== 'arrow'
-			) {
+			if (active && resizeHandlesOn && isShapeStamp(active) && active.shapeType !== 'arrow') {
 				const corner = isPointInCornerResizeHandle(pt, active, uRef.current);
 				if (corner) {
 					isDraggingCornerRef.current = corner;
@@ -1477,7 +1470,7 @@ export function CanvasStage({
 						selectedStampIdsRef.current = new Set([selected.id]);
 						onSelectedCountChange?.(1);
 
-						if (selected.category === 'shapes' || selected.shapeType) {
+						if (isShapeStamp(selected)) {
 							const shapeT = selected.shapeType || 'rect';
 							lastShapePresetsRef.current[shapeT] = buildShapePreset(selected, currentSize);
 						}
@@ -1596,7 +1589,7 @@ export function CanvasStage({
 
 			// 4.1. Geometric shapes stamp category
 			if (stampCategory === 'shapes') {
-				if (active && (active.category === 'shapes' || active.shapeType)) {
+				if (active && isShapeStamp(active)) {
 					const shapeT = active.shapeType || 'rect';
 					lastShapePresetsRef.current[shapeT] = buildShapePreset(active, currentSize);
 				}

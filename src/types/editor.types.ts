@@ -98,6 +98,48 @@ export interface StampItem {
 	rotation?: number;
 }
 
+export interface TextStampItem extends StampItem {
+	isDrawing?: false;
+	shapeType?: undefined;
+}
+
+export interface DrawingStampItem extends StampItem {
+	isDrawing: true;
+	paths: StampDrawingPath[];
+}
+
+export interface ShapeStampItem extends StampItem {
+	category?: 'shapes';
+	shapeType: ShapeType;
+}
+
+export interface RectShapeStampItem extends ShapeStampItem {
+	shapeType: 'rect';
+}
+
+export interface CircleShapeStampItem extends ShapeStampItem {
+	shapeType: 'circle';
+}
+
+export interface ArrowShapeStampItem extends ShapeStampItem {
+	shapeType: 'arrow';
+	endX: number;
+	endY: number;
+}
+
+//! Типобезпечні предикати звуження штампів (Task 088 / A-6)
+export function isShapeStamp(stamp: StampItem): stamp is ShapeStampItem {
+	return stamp.category === 'shapes' || Boolean(stamp.shapeType);
+}
+
+export function isDrawingStamp(stamp: StampItem): stamp is DrawingStampItem {
+	return Boolean(stamp.isDrawing);
+}
+
+export function isTextStamp(stamp: StampItem): stamp is TextStampItem {
+	return !isShapeStamp(stamp) && !isDrawingStamp(stamp);
+}
+
 export type StrokeKind = 'pencil' | 'eraser';
 
 /**
