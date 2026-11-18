@@ -11,6 +11,7 @@ import {
 	removeSteps,
 	resetPattern,
 	resolveCurrentStep,
+	resyncAfterHistory,
 	selectStep,
 	startAutoCount,
 	syncToPlacedStamp,
@@ -87,6 +88,13 @@ export function useAutoCount() {
 		[commitChange],
 	);
 
+	/** After undo/redo changed the auto-count stamps on the sheet */
+	const resyncAfterUndo = useCallback(
+		(lastPlacedIndex: number | undefined) =>
+			commitChange(resyncAfterHistory(stateRef.current, lastPlacedIndex)),
+		[commitChange],
+	);
+
 	/** Loading a pattern from saved settings or a project */
 	const restorePattern = useCallback(
 		(pattern: readonly string[]) => commit(createAutoCountState(normalizeCountPattern(pattern))),
@@ -116,6 +124,7 @@ export function useAutoCount() {
 		start,
 		resolveStep,
 		syncToStamp,
+		resyncAfterUndo,
 		restorePattern,
 		resetAll,
 	};

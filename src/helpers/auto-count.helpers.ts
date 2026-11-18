@@ -160,3 +160,42 @@ export function syncToPlacedStamp(
 	};
 	return { state: next, text: textOf(next, index) };
 }
+
+/** The part of a stamp the auto count cares about */
+export interface AutoCountStampInfo {
+	id: string;
+	isAutoCount?: boolean;
+	autoCountIndex?: number;
+}
+
+export interface AutoCountStampsSummary {
+	/** Identifies the set (and order) of auto-count stamps; changes when one is added or removed */
+	key: string;
+	/** Step of the last auto-count stamp in layer order, if it remembers one */
+	lastIndex: number | undefined;
+}
+
+export function summarizeAutoCountStamps(
+	stamps: readonly AutoCountStampInfo[],
+): AutoCountStampsSummary {
+	const auto = stamps.filter((stamp) => stamp.isAutoCount);
+	return {
+		key: auto.map((stamp) => stamp.id).join(','),
+		lastIndex: auto[auto.length - 1]?.autoCountIndex,
+	};
+}
+
+/**
+ * After undo/redo changed which auto-count stamps are on the sheet: the cursor goes after the last
+ * stamp that is left, as if it had just been placed; with none left it returns to the start.
+ */
+export function resyncAfterHistory(
+	state: AutoCountState,
+	lastPlacedIndex: number | undefined,
+): AutoCountChange {
+	if (lastPlacedIndex !== undefined) return syncToPlacedStamp(state, lastPlacedIndex);
+	const found = findNextAutoCountStep(state.pattern, 0);
+	const index = found === -1 ? 0 : found;
+	const next: AutoCountState = { ...state, index, selectedStep: index };
+	return { state: next, text: textOf(next, index) };
+}

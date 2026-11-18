@@ -163,6 +163,7 @@ export function PhotoEditor() {
 		start: startAutoCount,
 		resolveStep: resolveAutoCountStep,
 		syncToStamp: syncAutoCountToStamp,
+		resyncAfterUndo: resyncAutoCountAfterUndo,
 		restorePattern: restoreCountPattern,
 		resetAll: resetAutoCount,
 	} = useAutoCount();
@@ -720,6 +721,16 @@ export function PhotoEditor() {
 		removePatternSteps();
 		showToast(`Патерн скорочено (-16 кроків)`);
 	}, [removePatternSteps, showToast]);
+
+	//! Після undo/redo штампа авторахунку курсор рахунку повертається разом із ним
+	const handleAutoCountStampsRestored = useCallback(
+		(lastIndex: number | undefined) => {
+			const text = resyncAutoCountAfterUndo(lastIndex);
+			if (isAutoCountMode && stampCategory === 'count' && text !== null)
+				setActiveStampText(text);
+		},
+		[isAutoCountMode, resyncAutoCountAfterUndo, stampCategory],
+	);
 
 	const handleAdvanceAutoCount = useCallback(() => {
 		const text = advanceAutoCount();
@@ -1485,6 +1496,7 @@ export function PhotoEditor() {
 				currentAutoCountIndex={autoCountIndex}
 				currentAutoCountSeqId={`step_${autoCountIndex}`}
 				onAdvanceAutoCount={handleAdvanceAutoCount}
+				onAutoCountStampsRestored={handleAutoCountStampsRestored}
 				deleteBtnOn={deleteBtnOn}
 				resizeHandlesOn={resizeHandlesOn}
 				rulersVisible={rulersVisible}

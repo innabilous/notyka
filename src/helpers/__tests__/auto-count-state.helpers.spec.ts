@@ -16,8 +16,10 @@ import {
 	removeSteps,
 	resetPattern,
 	resolveCurrentStep,
+	resyncAfterHistory,
 	selectStep,
 	startAutoCount,
+	summarizeAutoCountStamps,
 	syncToPlacedStamp,
 } from '@/helpers/auto-count.helpers';
 
@@ -235,5 +237,79 @@ describe('syncToPlacedStamp', () => {
 	it('does nothing for an empty pattern', () => {
 		const empty = state([]);
 		expect(syncToPlacedStamp(empty, 0)).toEqual({ state: empty, text: null });
+	});
+});
+
+describe('summarizeAutoCountStamps', () => {
+	it('lists only auto-count stamps and takes the step of the last one', () => {
+		const summary = summarizeAutoCountStamps([
+			{ id: 'a', isAutoCount: true, autoCountIndex: 0 },
+			{ id: 'note', isAutoCount: false },
+			{ id: 'b', isAutoCount: true, autoCountIndex: 4 },
+			{ id: 'text' },
+		]);
+		expect(summary).toEqual({ key: 'a,b', lastIndex: 4 });
+	});
+
+	it('has an empty key and no step without auto-count stamps', () => {
+		expect(summarizeAutoCountStamps([{ id: 'x' }, { id: 'y', isAutoCount: false }])).toEqual({
+			key: '',
+			lastIndex: undefined,
+		});
+		expect(summarizeAutoCountStamps([])).toEqual({ key: '', lastIndex: undefined });
+	});
+
+	it('changes the key when an auto-count stamp is added or removed, not when others are', () => {
+		const base = [{ id: 'a', isAutoCount: true, autoCountIndex: 0 }];
+		const withNote = [...base, { id: 'n' }];
+		const withAuto = [...base, { id: 'b', isAutoCount: true, autoCountIndex: 4 }];
+		expect(summarizeAutoCountStamps(withNote).key).toBe(summarizeAutoCountStamps(base).key);
+		expect(summarizeAutoCountStamps(withAuto).key).not.toBe(summarizeAutoCountStamps(base).key);
+		expect(summarizeAutoCountStamps([]).key).not.toBe(summarizeAutoCountStamps(base).key);
+	});
+
+	it('reports no step when the last stamp does not remember one', () => {
+		expect(summarizeAutoCountStamps([{ id: 'a', isAutoCount: true }]).lastIndex).toBeUndefined();
+	});
+});
+
+describe('resyncAfterHistory', () => {
+	// steps 0, 4, 8, 12 hold 1 2 3 4
+	const pattern = ['1', '', '', '', '2', '', '', '', '3', '', '', '', '4', '', '', ''];
+
+	it('puts the cursor after the last stamp that is left', () => {
+		// The stamp at step 4 was undone: the one at step 0 is last, so the next step is 4 again
+		const result = resyncAfterHistory(state(pattern, 8, 4), 0);
+		expect(result.state).toMatchObject({ index: 4, selectedStep: 0 });
+		expect(result.text).toBe('2');
+	});
+
+	it('moves the cursor forward again after a redo', () => {
+		const result = resyncAfterHistory(state(pattern, 4, 0), 4);
+		expect(result.state).toMatchObject({ index: 8, selectedStep: 4 });
+		expect(result.text).toBe('3');
+	});
+
+	it('returns to the first filled step when no auto-count stamp is left', () => {
+		const result = resyncAfterHistory(state(pattern, 8, 4), undefined);
+		expect(result.state).toMatchObject({ index: 0, selectedStep: 0 });
+		expect(result.text).toBe('1');
+	});
+
+	it('skips silent steps at the start', () => {
+		const result = resyncAfterHistory(state(['', '', 'x', ''], 3, 3), undefined);
+		expect(result.state).toMatchObject({ index: 2, selectedStep: 2 });
+		expect(result.text).toBe('x');
+	});
+
+	it('goes back to step 0 with no text for an empty pattern', () => {
+		const result = resyncAfterHistory(state(['', ''], 1, 1), undefined);
+		expect(result.state).toMatchObject({ index: 0, selectedStep: 0 });
+		expect(result.text).toBeNull();
+	});
+
+	it('keeps the pattern as it is', () => {
+		const initial = state(pattern, 8, 4);
+		expect(resyncAfterHistory(initial, undefined).state.pattern).toBe(initial.pattern);
 	});
 });

@@ -43,6 +43,7 @@ import {
 	isPointInRulerDelete,
 	isStampAttachedToRuler,
 } from '@/helpers/ruler.helpers';
+import { summarizeAutoCountStamps } from '@/helpers/auto-count.helpers';
 import { getStampCategory } from '@/helpers/stamp.helpers';
 import { getNextStrokeSeq, roundPoints, lerpPoint, midPoint } from '@/helpers/stroke.helpers';
 import {
@@ -157,6 +158,8 @@ interface CanvasStageProps {
 	onSelectStamp: (stamp: StampItem) => void;
 	onChangeSize?: (newSize: number) => void;
 	onAdvanceAutoCount?: () => void;
+	/** Undo/redo changed which auto-count stamps are on the sheet; `lastIndex` is the step of the last one */
+	onAutoCountStampsRestored?: (lastIndex: number | undefined) => void;
 	onHistoryChange: (canUndo: boolean, canRedo: boolean) => void;
 	onScaleChange?: (scale: number) => void;
 	onRulersCountChange?: (count: number) => void;
@@ -227,6 +230,7 @@ export function CanvasStage({
 	onSelectStamp,
 	onChangeSize,
 	onAdvanceAutoCount,
+	onAutoCountStampsRestored,
 	onHistoryChange,
 	onScaleChange,
 	onRulersCountChange,
@@ -1097,6 +1101,7 @@ export function CanvasStage({
 			const base = baseCanvasRef.current;
 			if (!base) return;
 
+			const autoCountBefore = summarizeAutoCountStamps(stampsListRef.current);
 			const previousStrokeLayers = new Map<string, StrokeLayer>();
 			layersRef.current.forEach((layer) => {
 				if (layer.type === 'stroke') previousStrokeLayers.set(layer.id, layer);
@@ -1149,8 +1154,14 @@ export function CanvasStage({
 			updateUndoRedo();
 			onContentChange?.();
 			onRulersCountChange?.(rulersListRef.current.length);
+
+			//! Undo/redo штампа авторахунку має повернути й курсор рахунку, але не чіпати його при відкаті, скажімо, штриха
+			const autoCountAfter = summarizeAutoCountStamps(stampsListRef.current);
+			if (autoCountAfter.key !== autoCountBefore.key) {
+				onAutoCountStampsRestored?.(autoCountAfter.lastIndex);
+			}
 		},
-		[onContentChange, onRulersCountChange, render, updateUndoRedo],
+		[onAutoCountStampsRestored, onContentChange, onRulersCountChange, render, updateUndoRedo],
 	);
 
 	//! Зсув стрілками групується в один крок історії; перед undo/redo відкладений крок треба зберегти,
