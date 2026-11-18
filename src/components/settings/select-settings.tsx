@@ -41,6 +41,7 @@ export function SelectSettings({
 							: 'Увімкнути режим обведення (виділення області протягуванням)'
 					}
 					aria-label="Режим обведення"
+					aria-pressed={areaSelectEnabled}
 				>
 					<MousePointerSquareDashed className="icon" />
 					<span className="btn-label">Обведення</span>
@@ -57,6 +58,7 @@ export function SelectSettings({
 							onClick={() => onChangeShape('rect')}
 							title="Рамка (прямокутне виділення)"
 							aria-label="Прямокутна рамка"
+							aria-pressed={selectionShape === 'rect'}
 						>
 							<BoxSelect className="icon" />
 							<span className="btn-label">Рамка</span>
@@ -66,6 +68,7 @@ export function SelectSettings({
 							onClick={() => onChangeShape('lasso')}
 							title="Ласо (довільне виділення контуром)"
 							aria-label="Вільне ласо"
+							aria-pressed={selectionShape === 'lasso'}
 						>
 							<LassoSelect className="icon" />
 							<span className="btn-label">Ласо</span>
@@ -79,6 +82,7 @@ export function SelectSettings({
 							onClick={() => onChangeMode('inside')}
 							title="Повністю (об'єкт має повністю увійти в область виділення)"
 							aria-label="Повністю всередині"
+							aria-pressed={selectionMode === 'inside'}
 						>
 							<svg
 								viewBox="0 0 24 24"
@@ -113,6 +117,7 @@ export function SelectSettings({
 							onClick={() => onChangeMode('intersect')}
 							title="Перетин (достатньо перетнути або торкнутися об'єкта)"
 							aria-label="Перетин з об'єктом"
+							aria-pressed={selectionMode === 'intersect'}
 						>
 							<svg
 								viewBox="0 0 24 24"

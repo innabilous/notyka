@@ -190,6 +190,7 @@ export function StampSettings({
 								<UnstyledButton
 									key={note}
 									className={clsx('chip', 'note-btn', isNoteActive && 'active')}
+									aria-pressed={isNoteActive}
 									onClick={() => onSelectNote(note)}
 								>
 									{note}
@@ -203,6 +204,7 @@ export function StampSettings({
 								<UnstyledButton
 									key={acc}
 									className={clsx('chip', 'accidental-btn', isAccActive && 'active')}
+									aria-pressed={isAccActive}
 									onClick={() => onSelectAccidental(acc)}
 								>
 									{acc}
@@ -223,6 +225,7 @@ export function StampSettings({
 									<UnstyledButton
 										key={root}
 										className={clsx('chip', 'chord-root-btn', isRootActive && 'active')}
+										aria-pressed={isRootActive}
 										onClick={() => onSelectChordRoot(root)}
 									>
 										{root}
@@ -236,6 +239,7 @@ export function StampSettings({
 									<UnstyledButton
 										key={acc}
 										className={clsx('chip', 'accidental-btn', isAccActive && 'active')}
+										aria-pressed={isAccActive}
 										onClick={() => onSelectChordAccidental(acc)}
 									>
 										{acc}
@@ -247,6 +251,7 @@ export function StampSettings({
 								className={clsx('chip', 'chord-slash-btn', selectedChordSlash && 'active')}
 								title="Слеш-акорд (басова нота)"
 								aria-label="Слеш-акорд (басова нота)"
+								aria-pressed={selectedChordSlash}
 								onClick={onToggleChordSlash}
 							>
 								{selectedChordSlash && selectedChordBassRoot
@@ -271,6 +276,7 @@ export function StampSettings({
 												'chord-root-btn',
 												isBassActive && 'active',
 											)}
+											aria-pressed={isBassActive}
 											onClick={() => onSelectChordBassRoot(root)}
 										>
 											{root}
@@ -284,6 +290,7 @@ export function StampSettings({
 										<UnstyledButton
 											key={acc}
 											className={clsx('chip', 'accidental-btn', isAccActive && 'active')}
+											aria-pressed={isAccActive}
 											onClick={() => onSelectChordBassAccidental(acc)}
 										>
 											{acc}
@@ -301,6 +308,7 @@ export function StampSettings({
 									<UnstyledButton
 										key={qual}
 										className={clsx('chip', 'chord-chip', isQualActive && 'active')}
+										aria-pressed={isQualActive}
 										onClick={() => onSelectChordModifier(qual)}
 									>
 										{qual}
@@ -317,6 +325,7 @@ export function StampSettings({
 									<UnstyledButton
 										key={ext}
 										className={clsx('chip', 'chord-chip', isExtActive && 'active')}
+										aria-pressed={isExtActive}
 										onClick={() => onSelectChordModifier(ext)}
 									>
 										{ext}
@@ -411,6 +420,7 @@ export function StampSettings({
 										<UnstyledButton
 											key={item}
 											className={clsx('chip', 'count-btn', isActive && 'active')}
+											aria-pressed={isActive}
 											onClick={() => {
 												if (isAutoCountMode) {
 													onAssignTokenToStep?.(item);
@@ -453,6 +463,7 @@ export function StampSettings({
 										isAutoCountMode ? 'Вимкнути авторахунок' : 'Увімкнути авторахунок'
 									}
 									aria-label="Авторахунок"
+									aria-pressed={isAutoCountMode}
 									onClick={onToggleAutoCount}
 								>
 									<ListOrdered className="icon" />
@@ -490,6 +501,7 @@ export function StampSettings({
 													'custom-chip',
 													isCustomActive && 'active',
 												)}
+												aria-pressed={isCustomActive}
 												onClick={() => onSelectStampText(text)}
 											>
 												{text}
@@ -530,6 +542,7 @@ export function StampSettings({
 									)}
 									aria-label={isDeleteMode ? 'Завершити видалення' : 'Режим видалення'}
 									title={isDeleteMode ? 'Завершити видалення' : 'Видалити власні штампи'}
+									aria-pressed={isDeleteMode}
 									onClick={() => setIsDeleteMode((prev) => !prev)}
 								>
 									<Trash2 className="icon" />
@@ -610,6 +623,7 @@ export function StampSettings({
 							onClick={() => onSelectShape?.('rect')}
 							title="Прямокутник"
 							aria-label="Прямокутник"
+							aria-pressed={selectedShape === 'rect'}
 						>
 							<Square className={clsx('icon', classes.shapeIcon)} />
 						</UnstyledButton>
@@ -624,6 +638,7 @@ export function StampSettings({
 							onClick={() => onSelectShape?.('circle')}
 							title="Коло / Овал"
 							aria-label="Коло / Овал"
+							aria-pressed={selectedShape === 'circle'}
 						>
 							<Circle className={clsx('icon', classes.shapeIcon)} />
 						</UnstyledButton>
@@ -638,6 +653,7 @@ export function StampSettings({
 							onClick={() => onSelectShape?.('arrow')}
 							title="Стрілка"
 							aria-label="Стрілка"
+							aria-pressed={selectedShape === 'arrow'}
 						>
 							<MoveRight className={clsx('icon', classes.shapeIcon)} />
 						</UnstyledButton>

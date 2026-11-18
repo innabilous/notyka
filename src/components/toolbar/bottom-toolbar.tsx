@@ -30,6 +30,7 @@ export function BottomToolbar({ currentMode, visibleTools, onSelectMode }: Botto
 						currentMode === 'select' && classes.active,
 					)}
 					aria-label="Виділення"
+					aria-pressed={currentMode === 'select'}
 					title="Виділення (редагування об'єктів)"
 					onClick={() => onSelectMode('select')}
 				>
@@ -47,6 +48,7 @@ export function BottomToolbar({ currentMode, visibleTools, onSelectMode }: Botto
 						currentMode === 'pencil' && classes.active,
 					)}
 					aria-label="Олівець"
+					aria-pressed={currentMode === 'pencil'}
 					title="Олівець (малювання)"
 					onClick={() => onSelectMode('pencil')}
 				>
@@ -64,6 +66,7 @@ export function BottomToolbar({ currentMode, visibleTools, onSelectMode }: Botto
 						currentMode === 'stamp' && classes.active,
 					)}
 					aria-label="Штамп нот"
+					aria-pressed={currentMode === 'stamp'}
 					title="Штамп (розмітка нот)"
 					onClick={() => onSelectMode('stamp')}
 				>
@@ -81,6 +84,7 @@ export function BottomToolbar({ currentMode, visibleTools, onSelectMode }: Botto
 						currentMode === 'ruler' && classes.active,
 					)}
 					aria-label="Лінійка"
+					aria-pressed={currentMode === 'ruler'}
 					title="Лінійка (напрямні лінії)"
 					onClick={() => onSelectMode('ruler')}
 				>
@@ -98,6 +102,7 @@ export function BottomToolbar({ currentMode, visibleTools, onSelectMode }: Botto
 						currentMode === 'eraser' && classes.active,
 					)}
 					aria-label="Гумка"
+					aria-pressed={currentMode === 'eraser'}
 					title="Гумка (стирання)"
 					onClick={() => onSelectMode('eraser')}
 				>

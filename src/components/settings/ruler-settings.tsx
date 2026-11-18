@@ -76,6 +76,7 @@ export function RulerSettings({
 				onClick={onToggleSnap}
 				title="Прив'язка до лінійок"
 				aria-label="Прив'язка до лінійок"
+				aria-pressed={snap}
 			>
 				<Magnet className="icon" />
 				<span>Прив&apos;язка</span>
@@ -86,6 +87,7 @@ export function RulerSettings({
 				onClick={onToggleSnapItems}
 				title="Снеп нот між лінійками (Smart Guides)"
 				aria-label="Снеп нот між лінійками"
+				aria-pressed={snapItems}
 			>
 				<Columns3 className="icon" />
 				<span>Снеп нот</span>
@@ -96,6 +98,7 @@ export function RulerSettings({
 				onClick={onToggleAttachContent}
 				title="Рухати контент разом з лінійкою"
 				aria-label="Рухати контент разом з лінійкою"
+				aria-pressed={attachContent}
 			>
 				{attachContent ? <Link className="icon" /> : <Unlink className="icon" />}
 				<span>{compact ? 'З контентом' : 'Рух з контентом'}</span>
@@ -106,6 +109,7 @@ export function RulerSettings({
 				onClick={onToggleShowDistance}
 				title="Показувати відстань між лінійками"
 				aria-label="Відстань між лінійками"
+				aria-pressed={showDistance}
 			>
 				<MoveVertical className="icon" />
 				<span>Відстань</span>
@@ -124,6 +128,7 @@ export function RulerSettings({
 						: 'Зафіксувати рівну відстань між лінійками'
 				}
 				aria-label="Зафіксувати рівну відстань між лінійками"
+				aria-pressed={lockEqualDistance}
 			>
 				<AlignVerticalDistributeCenter className="icon" />
 				<span>Рівна відстань</span>

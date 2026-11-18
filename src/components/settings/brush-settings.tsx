@@ -82,6 +82,7 @@ export function BrushSettings({
 				aria-label={
 					sizeLocked ? 'Спільний розмір для всіх нот' : 'Кожна нота має власний розмір'
 				}
+				aria-pressed={sizeLocked}
 				onClick={onToggleLock}
 			>
 				{sizeLocked ? <Lock className="icon" /> : <Unlock className="icon" />}
@@ -112,6 +113,7 @@ export function BrushSettings({
 				<UnstyledButton
 					className={clsx('btn-size-value', isSideSliderOpen && 'active')}
 					aria-label={`Розмір: ${brushSize}. Натисніть для повзунка`}
+					aria-pressed={Boolean(isSideSliderOpen)}
 					title="Змінити розмір повзунком"
 					onClick={onToggleSideSlider}
 				>
