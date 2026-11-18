@@ -388,7 +388,7 @@ export function SettingsModal({
 											<Group gap="sm" align="center" wrap="nowrap">
 												<Maximize2 size={18} className={classes.rowIcon} />
 												<Text size="sm" fw={500}>
-													Хендли розміру на рамці
+													Маркери розміру на рамці
 												</Text>
 											</Group>
 											<Switch
@@ -396,7 +396,7 @@ export function SettingsModal({
 												onChange={onToggleResizeHandles}
 												size="sm"
 												className={classes.rowSwitch}
-												aria-label="Хендли розміру на рамці"
+												aria-label="Маркери розміру на рамці"
 											/>
 										</Group>
 									</Box>
@@ -495,11 +495,11 @@ export function SettingsModal({
 					<Text size="sm" c="dimmed">
 						{confirmModal === 'settings'
 							? 'Усі налаштування інструментів та штампів повернуться до початкових. Малюнок на полотні збережеться.'
-							: 'Буде повністю видалено історію проектів, сесію та налаштування. Додаток повернеться до початкового стану.'}
+							: 'Буде повністю видалено історію проєктів, сесію та налаштування. Додаток повернеться до початкового стану.'}
 					</Text>
 					<Group justify="flex-end" gap="xs">
 						<Button variant="default" size="xs" onClick={() => setConfirmModal(null)}>
-							Відміна
+							Скасувати
 						</Button>
 						<Button
 							color="red"

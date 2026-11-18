@@ -58,7 +58,7 @@ export function CustomStampModal({ opened, onClose, onAddStamp }: CustomStampMod
 							Скасувати
 						</Button>
 						<Button type="submit" size="xs" disabled={!text.trim()}>
-							Зберегти
+							Додати
 						</Button>
 					</Group>
 				</Stack>

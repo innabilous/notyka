@@ -45,7 +45,7 @@ export function ProjectsHistoryModal({
 				<Group gap="xs">
 					<Clock size={18} />
 					<Text fw={600} size="sm">
-						Історія проектів
+						Історія проєктів
 					</Text>
 					<Badge size="xs" className={classes.countBadge}>
 						{projects.length}/{MAX_PROJECTS}
@@ -63,7 +63,7 @@ export function ProjectsHistoryModal({
 			>
 				{projects.length === 0 ? (
 					<Text c="dimmed" size="sm" ta="center" py="xl">
-						Немає збережених проектів
+						Немає збережених проєктів
 					</Text>
 				) : (
 					<Stack gap="xs">
@@ -73,7 +73,7 @@ export function ProjectsHistoryModal({
 									<UnstyledButton
 										onClick={() => onSelectProject(item)}
 										className={classes.cardButton}
-										aria-label={`Відкрити проект ${item.title}`}
+										aria-label={`Відкрити проєкт ${item.title}`}
 									>
 										<Group gap="sm" wrap="nowrap">
 											<Box w={46} h={46} className={classes.thumbnailBox}>
@@ -110,8 +110,8 @@ export function ProjectsHistoryModal({
 										variant="subtle"
 										size="md"
 										onClick={(e) => onDeleteProject(item.id, e)}
-										aria-label="Видалити проект"
-										title="Видалити проект"
+										aria-label="Видалити проєкт"
+										title="Видалити проєкт"
 										className={classes.deleteBtn}
 									>
 										<Trash2 size={16} />

@@ -78,7 +78,7 @@ export function ImageMenuModal({
 
 						<NavLink
 							leftSection={<Clock size={16} />}
-							label="Історія проектів"
+							label="Історія проєктів"
 							onClick={onOpenHistory}
 						/>
 

@@ -85,12 +85,12 @@ export function RulerSettings({
 			<UnstyledButton
 				className={clsx('ruler-setting-btn', snapItems && 'active')}
 				onClick={onToggleSnapItems}
-				title="Снеп нот між лінійками (Smart Guides)"
-				aria-label="Снеп нот між лінійками"
+				title="Вирівнювання нот між лінійками (Smart Guides)"
+				aria-label="Вирівнювання нот між лінійками"
 				aria-pressed={snapItems}
 			>
 				<Columns3 className="icon" />
-				<span>Снеп нот</span>
+				<span>Вирівнювання нот</span>
 			</UnstyledButton>
 
 			<UnstyledButton

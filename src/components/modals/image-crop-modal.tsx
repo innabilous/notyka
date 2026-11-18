@@ -294,7 +294,12 @@ export function ImageCropModal({
 					<Box ref={containerRef} className={classes.imageContainer}>
 						{/* Rotated & flipped image */}
 						{/* eslint-disable-next-line @next/next/no-img-element */}
-						<img ref={imgRef} src={imageSrc} alt="Preview" className={classes.previewImage} />
+						<img
+							ref={imgRef}
+							src={imageSrc}
+							alt="Попередній перегляд"
+							className={classes.previewImage}
+						/>
 
 						{/* Dark overlay outside crop box */}
 						<Box className={classes.darkOverlay} />

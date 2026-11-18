@@ -98,35 +98,35 @@ export const ACCENT_SKIN_METADATA: Record<
 > = {
 	orange: {
 		label: 'Teenage Orange',
-		shortLabel: 'Orange',
+		shortLabel: 'Помаранч',
 		primaryHex: '#FF5500',
 		contrastHex: '#FFFFFF',
 		description: 'Культовий апаратний акцент Teenage Engineering',
 	},
 	cobalt: {
 		label: 'Cobalt Studio',
-		shortLabel: 'Cobalt',
+		shortLabel: 'Кобальт',
 		primaryHex: '#2563EB',
 		contrastHex: '#FFFFFF',
 		description: 'Глибокий інженерний індиго-кобальт Bauhaus',
 	},
 	purple: {
 		label: 'Electric Purple',
-		shortLabel: 'Purple',
+		shortLabel: 'Фіолет',
 		primaryHex: '#8B5CF6',
 		contrastHex: '#FFFFFF',
 		description: 'Енергійний студійний фіолетовий акцент',
 	},
 	lime: {
 		label: 'Acid Lime',
-		shortLabel: 'Lime',
+		shortLabel: 'Лайм',
 		primaryHex: '#84CC16',
 		contrastHex: '#0E1013',
 		description: 'Висококонтрастний студійний лайм Linear',
 	},
 	amber: {
 		label: 'Hardware Amber',
-		shortLabel: 'Amber',
+		shortLabel: 'Бурштин',
 		primaryHex: '#F59E0B',
 		contrastHex: '#0E1013',
 		description: 'Теплий аналоговий індикатор апаратури',
@@ -150,25 +150,25 @@ export const DARK_SURFACE_METADATA: Record<
 	{ label: string; bgHex: string; panelHex: string; description: string }
 > = {
 	oled: {
-		label: 'Pure OLED',
+		label: 'OLED',
 		bgHex: '#000000',
 		panelHex: '#0A0A0C',
 		description: 'Абсолютний 100% чорний для максимального контрасту OLED-екранів',
 	},
 	obsidian: {
-		label: 'Obsidian',
+		label: 'Обсидіан',
 		bgHex: '#070809',
 		panelHex: '#101215',
 		description: 'Глибокий контрастний чорний обсидіан',
 	},
 	carbon: {
-		label: 'Matte Carbon',
+		label: 'Карбон',
 		bgHex: '#121315',
 		panelHex: '#1C1E22',
 		description: 'Матовий графітовий карбон студійних пристроїв',
 	},
 	tinted: {
-		label: 'Tinted',
+		label: 'Тонований',
 		bgHex: '#0B0C12',
 		panelHex: '#12131C',
 		description: 'Студійна поверхня з легким відтінком обраного акценту',
@@ -180,25 +180,25 @@ export const LIGHT_SURFACE_METADATA: Record<
 	{ label: string; bgHex: string; panelHex: string; description: string }
 > = {
 	pure: {
-		label: 'Pure White',
+		label: 'Білий',
 		bgHex: '#FFFFFF',
 		panelHex: '#F8F9FA',
 		description: 'Максимально чистий 100% білий контрастний фон (протилежність OLED)',
 	},
 	anodized: {
-		label: 'Anodized Silver',
+		label: 'Анодований',
 		bgHex: '#DCE0E5',
 		panelHex: '#ECEEF1',
 		description: 'Студійний анодований алюміній Apple & Teenage',
 	},
 	cotton: {
-		label: 'Warm Cotton',
+		label: 'Бавовна',
 		bgHex: '#E6E2D8',
 		panelHex: '#F4F1EA',
 		description: 'Теплий бавовняний папір партитур та скетчбуків',
 	},
 	tinted: {
-		label: 'Tinted',
+		label: 'Тонований',
 		bgHex: '#F6F8FB',
 		panelHex: '#FAFBFE',
 		description: 'Світла поверхня з легким відтінком обраного акценту',
