@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Box } from '@mantine/core';
+import { Box, UnstyledButton } from '@mantine/core';
 import clsx from 'clsx';
+import { Maximize2 } from 'lucide-react';
 import { AppPreloader } from '@/components/common/app-preloader';
 import { ColorPaletteModal } from '@/components/modals/color-palette-modal';
 import { ConfirmModal } from '@/components/modals/confirm-modal';
@@ -189,6 +190,7 @@ export function PhotoEditor() {
 	const [resizeHandlesOn, setResizeHandlesOn] = useState<boolean>(true);
 	const [isSideSliderOpen, setIsSideSliderOpen] = useState<boolean>(false);
 	const [canvasScale, setCanvasScale] = useState<number>(1);
+	const [zoomRatio, setZoomRatio] = useState<number>(1);
 	//! Перемикачі лінійок — один стан у хуку: значення, стабільні тогли, відновлення зі збережених і скидання
 	const rulerSettings = useRulerSettings();
 	const {
@@ -1570,6 +1572,7 @@ export function PhotoEditor() {
 					setCanRedo(redo);
 				}}
 				onScaleChange={setCanvasScale}
+				onZoomRatioChange={setZoomRatio}
 				onRulersCountChange={setRulersCount}
 				onNotify={showToast}
 				onInitBlank={() => setHasCanvas(true)}
@@ -1577,6 +1580,18 @@ export function PhotoEditor() {
 				onDrawingPendingChange={setIsDrawingPending}
 				stageRef={stageRef}
 			/>
+
+			{Math.abs(zoomRatio - 1) > 0.05 && (
+				<UnstyledButton
+					className={classes.zoomResetPill}
+					onClick={() => stageRef.current?.fitToScreen()}
+					aria-label="Скинути масштаб до 100%"
+					title="Скинути масштаб (Ctrl+0)"
+				>
+					<Maximize2 size={13} />
+					<span>{Math.round(zoomRatio * 100)}%</span>
+				</UnstyledButton>
+			)}
 
 			<input
 				ref={fileInputRef}

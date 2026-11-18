@@ -86,6 +86,8 @@ import {
 	computeFitCanvasCssSize,
 	computeZoomAtPoint,
 	fitImageToCanvas,
+	isDoubleTap,
+	TapEventLike,
 } from '@/helpers/viewport.helpers';
 import { isKeyboardOwnedByTarget } from '@/helpers/hotkeys.helpers';
 import {
@@ -184,6 +186,7 @@ interface CanvasStageProps {
 	onAutoCountStampsRestored?: (lastIndex: number | undefined) => void;
 	onHistoryChange: (canUndo: boolean, canRedo: boolean) => void;
 	onScaleChange?: (scale: number) => void;
+	onZoomRatioChange?: (zoomRatio: number) => void;
 	onRulersCountChange?: (count: number) => void;
 	onNotify: (message: string) => void;
 	onInitBlank: () => void;
@@ -263,6 +266,7 @@ export function CanvasStage({
 	onAutoCountStampsRestored,
 	onHistoryChange,
 	onScaleChange,
+	onZoomRatioChange,
 	onRulersCountChange,
 	onSelectedCountChange,
 	onAvailableStampCategoriesChange,
@@ -360,6 +364,7 @@ export function CanvasStage({
 	const isDrawingStampRef = useRef<boolean>(false);
 	const currentDrawingPathRef = useRef<Point[]>([]);
 	const accumulatedDrawingPathsRef = useRef<Point[][]>([]);
+	const lastTouchTapRef = useRef<TapEventLike | null>(null);
 	const drawDebounceTimerRef = useRef<NodeJS.Timeout | null>(null);
 	// Arrow-key nudges of a selection are saved as one history step after a short pause
 	const nudgeHistoryTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -428,7 +433,8 @@ export function CanvasStage({
 	//! zoom * (CSS-розмір однієї одиниці штампа), щоб превʼю слайдера лишалося 1:1
 	const reportScale = useCallback(() => {
 		onScaleChange?.(scaleRef.current * getUnitCssSize(uRef.current, getPixelsPerCssPixel()));
-	}, [getPixelsPerCssPixel, onScaleChange]);
+		onZoomRatioChange?.(scaleRef.current);
+	}, [getPixelsPerCssPixel, onScaleChange, onZoomRatioChange]);
 
 	const resetTransform = useCallback(() => {
 		scaleRef.current = 1;
@@ -3492,6 +3498,22 @@ export function CanvasStage({
 				if (e.target instanceof Element && e.target.closest('#placeholder button')) return;
 				if (!hasCanvas) createBlank();
 				const t = e.touches[0];
+				const now = Date.now();
+				if (
+					isDoubleTap(lastTouchTapRef.current, {
+						time: now,
+						x: t.clientX,
+						y: t.clientY,
+					})
+				) {
+					if (scaleRef.current !== 1 || panRef.current.x !== 0 || panRef.current.y !== 0) {
+						resetTransform();
+						cancelPending();
+						lastTouchTapRef.current = null;
+						return;
+					}
+				}
+				lastTouchTapRef.current = { time: now, x: t.clientX, y: t.clientY };
 				cancelPending();
 				pendingStartRef.current = getCanvasCoords(t.clientX, t.clientY);
 				pendingClientRef.current = { x: t.clientX, y: t.clientY };

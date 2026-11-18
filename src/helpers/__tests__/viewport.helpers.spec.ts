@@ -8,6 +8,7 @@ import {
 	computeFitCanvasCssSize,
 	computeZoomAtPoint,
 	fitImageToCanvas,
+	isDoubleTap,
 } from '@/helpers/viewport.helpers';
 
 const viewport = { width: 1000, height: 800 };
@@ -150,5 +151,29 @@ describe('computeZoomAtPoint', () => {
 
 		expect(res.scale).toBe(1);
 		expect(res.pan).toEqual({ x: 10, y: 20 });
+	});
+});
+
+describe('isDoubleTap', () => {
+	it('detects two taps within time and distance limits', () => {
+		const t1 = { time: 1000, x: 100, y: 100 };
+		const t2 = { time: 1200, x: 105, y: 102 };
+		expect(isDoubleTap(t1, t2)).toBe(true);
+	});
+
+	it('rejects taps that are too slow', () => {
+		const t1 = { time: 1000, x: 100, y: 100 };
+		const t2 = { time: 1450, x: 105, y: 102 };
+		expect(isDoubleTap(t1, t2)).toBe(false);
+	});
+
+	it('rejects taps that are too far apart', () => {
+		const t1 = { time: 1000, x: 100, y: 100 };
+		const t2 = { time: 1150, x: 150, y: 100 };
+		expect(isDoubleTap(t1, t2)).toBe(false);
+	});
+
+	it('rejects missing previous tap', () => {
+		expect(isDoubleTap(null, { time: 1000, x: 0, y: 0 })).toBe(false);
 	});
 });

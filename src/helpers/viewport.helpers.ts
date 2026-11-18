@@ -6,6 +6,30 @@ export interface Size {
 	height: number;
 }
 
+export interface TapEventLike {
+	time: number;
+	x: number;
+	y: number;
+}
+
+/**
+ * Returns true if two consecutive taps qualify as a double tap gesture
+ * within maximum time delay and distance threshold.
+ */
+export function isDoubleTap(
+	lastTap: TapEventLike | null | undefined,
+	currentTap: TapEventLike,
+	maxDelayMs = 300,
+	maxDistancePx = 25,
+): boolean {
+	if (!lastTap) return false;
+	const dt = currentTap.time - lastTap.time;
+	if (dt < 40 || dt > maxDelayMs) return false;
+	const dx = Math.abs(currentTap.x - lastTap.x);
+	const dy = Math.abs(currentTap.y - lastTap.y);
+	return Math.hypot(dx, dy) <= maxDistancePx;
+}
+
 /** How much of the sheet must stay on screen so it can never be lost (CSS pixels) */
 export const MIN_VISIBLE_SHEET_PX = 80;
 
