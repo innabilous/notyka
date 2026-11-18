@@ -42,6 +42,7 @@ export function BrandLogo({
 			{showBadge ? (
 				<Box
 					className={clsx('notyka-logo-badge', classes.badge, animated && 'animated')}
+					role="img"
 					aria-label="Notyka Logo"
 				>
 					{animated && <Box className="notyka-surface-sheen" />}
