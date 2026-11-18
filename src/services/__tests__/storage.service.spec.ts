@@ -7,6 +7,8 @@ import {
 	getProjectsList,
 	loadCurrentSession,
 	loadSettings,
+	readProjectsList,
+	readSettings,
 	saveProject,
 	saveProjectAsCurrent,
 	saveSettings,
@@ -153,6 +155,25 @@ describe('settings storage', () => {
 		expect(loadSettings()).toBeNull();
 	});
 
+	it('tells apart a first start from broken settings', () => {
+		expect(readSettings()).toEqual({ status: 'missing' });
+
+		localStorage.setItem(SETTINGS_KEY, '{not json');
+		expect(readSettings()).toEqual({ status: 'invalid' });
+
+		localStorage.setItem(SETTINGS_KEY, JSON.stringify({ currentMode: 'brush' }));
+		expect(readSettings()).toEqual({ status: 'invalid' });
+
+		saveSettings(settings);
+		expect(readSettings()).toEqual({ status: 'loaded', settings });
+	});
+
+	it('does not remove the broken record by itself', () => {
+		localStorage.setItem(SETTINGS_KEY, '{not json');
+		readSettings();
+		expect(localStorage.getItem(SETTINGS_KEY)).toBe('{not json');
+	});
+
 	it('does not throw when localStorage rejects writes', () => {
 		vi.stubGlobal('localStorage', {
 			...createMemoryStorage(),
@@ -258,6 +279,31 @@ describe('connection', () => {
 
 		expect(await getProjectsList()).toHaveLength(1);
 		expect(open).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe('readProjectsList', () => {
+	it('counts nothing skipped when every record is valid', async () => {
+		const project = makeProject();
+		await saveProject(project);
+		expect(await readProjectsList()).toEqual({ projects: [project], skipped: 0 });
+	});
+
+	it('counts records that fail validation instead of dropping them silently', async () => {
+		await saveProject(makeProject({ id: 'good', updatedAt: 2000 }));
+		await rawPut('projects', { id: 'broken-1', updatedAt: 1500 });
+		await rawPut('projects', { id: 'broken-2', updatedAt: 1000, title: 5 });
+
+		const result = await readProjectsList();
+
+		expect(result.projects.map((p) => p.id)).toEqual(['good']);
+		expect(result.skipped).toBe(2);
+	});
+
+	it('is what getProjectsList returns the projects of', async () => {
+		await saveProject(makeProject({ id: 'a' }));
+		await rawPut('projects', { id: 'broken', updatedAt: 1 });
+		expect((await getProjectsList()).map((p) => p.id)).toEqual(['a']);
 	});
 });
 

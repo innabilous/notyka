@@ -26,22 +26,37 @@ export function clearSettings(): void {
 	}
 }
 
-export function loadSettings(): EditorSettings | null {
-	if (typeof window === 'undefined') return null;
+/**
+ * - `loaded`: valid settings were found
+ * - `missing`: nothing saved yet (first start) or storage unavailable
+ * - `invalid`: something is saved but unreadable (broken JSON or a failed schema check)
+ */
+export type SettingsLoad =
+	| { status: 'loaded'; settings: EditorSettings }
+	| { status: 'missing' }
+	| { status: 'invalid' };
+
+export function readSettings(): SettingsLoad {
+	if (typeof window === 'undefined') return { status: 'missing' };
 	try {
 		const raw = localStorage.getItem(SETTINGS_KEY);
-		if (!raw) return null;
+		if (!raw) return { status: 'missing' };
 		const parsed = JSON.parse(raw);
 		const result = EditorSettingsSchema.safeParse(parsed);
 		if (result.success) {
-			return result.data;
+			return { status: 'loaded', settings: result.data };
 		}
 		console.warn('Invalid settings schema in localStorage, using defaults');
-		return null;
+		return { status: 'invalid' };
 	} catch (e) {
 		console.warn('Failed to load settings from localStorage:', e);
-		return null;
+		return { status: 'invalid' };
 	}
+}
+
+export function loadSettings(): EditorSettings | null {
+	const load = readSettings();
+	return load.status === 'loaded' ? load.settings : null;
 }
 
 const SESSION_KEY = 'current';
@@ -179,25 +194,38 @@ export async function saveProject(project: ProjectItem): Promise<void> {
 	});
 }
 
+export interface ProjectsListResult {
+	projects: ProjectItem[];
+	/** Stored records that failed validation and are left out of `projects` */
+	skipped: number;
+}
+
 export async function getProjectsList(): Promise<ProjectItem[]> {
+	return (await readProjectsList()).projects;
+}
+
+export async function readProjectsList(): Promise<ProjectsListResult> {
 	const db = await openDB();
 	return new Promise((resolve, reject) => {
 		const tx = db.transaction(STORE_PROJECTS, 'readonly');
 		const store = tx.objectStore(STORE_PROJECTS);
 		const index = store.index('updatedAt');
 		const req = index.openCursor(null, 'prev');
-		const results: ProjectItem[] = [];
+		const projects: ProjectItem[] = [];
+		let skipped = 0;
 
 		req.onsuccess = () => {
 			const cursor = req.result;
 			if (cursor) {
 				const validation = ProjectItemSchema.safeParse(cursor.value);
 				if (validation.success) {
-					results.push(validation.data);
+					projects.push(validation.data);
+				} else {
+					skipped += 1;
 				}
 				cursor.continue();
 			} else {
-				resolve(results);
+				resolve({ projects, skipped });
 			}
 		};
 

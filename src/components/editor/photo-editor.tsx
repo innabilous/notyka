@@ -55,9 +55,9 @@ import {
 	clearAllStorage,
 	clearSettings,
 	deleteProject,
-	getProjectsList,
 	loadCurrentSession,
-	loadSettings,
+	readProjectsList,
+	readSettings,
 	setCurrentProject,
 	saveSettings,
 } from '@/services/storage.service';
@@ -273,7 +273,14 @@ export function PhotoEditor() {
 
 	// Initial restore from localStorage & IndexedDB
 	useEffect(() => {
-		const savedSettings = loadSettings();
+		const settingsLoad = readSettings();
+		//! Пошкоджені налаштування скидаються до типових — раніше це відбувалось мовчки. Запис прибираємо,
+		//! щоб тост не зʼявлявся при кожному запуску
+		if (settingsLoad.status === 'invalid') {
+			showToast('Збережені налаштування пошкоджено й скинуто до типових');
+			clearSettings();
+		}
+		const savedSettings = settingsLoad.status === 'loaded' ? settingsLoad.settings : null;
 		if (savedSettings) {
 			if (savedSettings.currentMode) setCurrentMode(savedSettings.currentMode);
 			if (savedSettings.toolSizes)
@@ -1377,9 +1384,10 @@ export function PhotoEditor() {
 			await persistProject();
 		}
 		try {
-			const list = await getProjectsList();
-			setProjectsList(list);
+			const { projects, skipped } = await readProjectsList();
+			setProjectsList(projects);
 			setIsHistoryOpen(true);
+			if (skipped > 0) showToast(`Пошкоджених проєктів пропущено: ${skipped}`);
 		} catch (error) {
 			console.warn('Failed to load projects list:', error);
 			showToast('Не вдалося відкрити історію проєктів');
