@@ -189,7 +189,7 @@ export function SideSizeSlider({
 					<Box className={clsx('side-slider-preview-dot', classes.previewDot)} />
 				)}
 				<Text component="span" className="side-slider-bubble-text">
-					{value} px
+					{value}
 				</Text>
 			</Box>
 		</Box>

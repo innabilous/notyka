@@ -985,12 +985,6 @@ footer {
 	transition: all 0.12s ease;
 }
 
-.btn-size-value span.unit {
-	font-size: 0.62rem;
-	color: var(--muted);
-	margin-left: 1px;
-}
-
 .btn-size-value:hover {
 	background: var(--btn-subtle-hover);
 }
@@ -1000,12 +994,6 @@ footer {
 	background: var(--accent);
 	color: var(--accent-contrast);
 	box-shadow: none;
-}
-
-.btn-size-value:active span.unit,
-.btn-size-value.active span.unit {
-	color: var(--accent-contrast);
-	opacity: 0.85;
 }
 
 /* Side size slider (opened on size value click) */

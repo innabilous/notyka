@@ -111,12 +111,11 @@ export function BrushSettings({
 
 				<UnstyledButton
 					className={clsx('btn-size-value', isSideSliderOpen && 'active')}
-					aria-label={`Розмір: ${brushSize}px. Натисніть для повзунка`}
+					aria-label={`Розмір: ${brushSize}. Натисніть для повзунка`}
 					title="Змінити розмір повзунком"
 					onClick={onToggleSideSlider}
 				>
 					<span>{brushSize}</span>
-					<span className="unit">px</span>
 				</UnstyledButton>
 
 				<UnstyledButton
