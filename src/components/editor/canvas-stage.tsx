@@ -157,6 +157,7 @@ interface CanvasStageProps {
 	deleteBtnOn: boolean;
 	resizeHandlesOn?: boolean;
 	rulersVisible?: boolean;
+	onEnableRulers?: () => void;
 	rulersSnap?: boolean;
 	rulersSnapItems?: boolean;
 	rulersAttachContent?: boolean;
@@ -231,6 +232,7 @@ export function CanvasStage({
 	deleteBtnOn,
 	resizeHandlesOn = true,
 	rulersVisible = true,
+	onEnableRulers,
 	rulersSnap = true,
 	rulersSnapItems = true,
 	rulersAttachContent = true,
@@ -1472,27 +1474,16 @@ export function CanvasStage({
 			for (let i = layersRef.current.length - 1; i >= 0; i--) {
 				const l = layersRef.current[i];
 				if (l.type === 'stamp') {
-					// In 'stamp' mode, only interact with stamps of the current category
-					if (currentMode === 'stamp' && getStampCategory(l.stamp) !== stampCategory) {
-						continue;
-					}
-					// In 'stamp' mode for shapes, only interact with shapes of the active shapeType
-					if (
-						currentMode === 'stamp' &&
-						stampCategory === 'shapes' &&
-						(l.stamp.shapeType || 'rect') !== selectedShape
-					) {
-						continue;
-					}
-					// In 'select' mode with an active category filter, only allow matching stamps
-					if (
-						currentMode === 'select' &&
-						selectFilterCategory !== 'all' &&
-						getStampCategory(l.stamp) !== selectFilterCategory
-					) {
-						continue;
-					}
 					if (isPointInStamp(pt, l.stamp, uRef.current, ctx)) {
+						// In 'select' mode with a category filter, skip non-matching categories
+						if (
+							currentMode === 'select' &&
+							selectFilterCategory !== 'all' &&
+							getStampCategory(l.stamp) !== selectFilterCategory
+						) {
+							continue;
+						}
+
 						commitActiveStamp(false);
 						const selected = l.stamp;
 						selectedStampIdsRef.current = [selected.id];
@@ -1505,6 +1496,8 @@ export function CanvasStage({
 						activeStampRef.current = selected;
 						activeOrigRef.current = JSON.stringify(selected);
 
+						//! Якщо в режимі штампа користувач клікає на штамп іншої категорії / форми,
+						//! перемикаємо панель на нього (UX-8), замість непомітного створення дубля поверх
 						onSelectStamp(selected);
 
 						isDraggingStampRef.current = true;
@@ -2265,10 +2258,10 @@ export function CanvasStage({
 	const pointerDown = useCallback(
 		(pt: Point) => {
 			if (currentMode === 'ruler') {
-				// Block ruler creation and editing when ruler visibility is disabled
+				// Auto-enable rulers if editing in ruler mode while hidden (UX-8)
 				if (!rulersVisible) {
-					onNotify('Увімкніть відображення лінійок для їх редагування');
-					return;
+					onEnableRulers?.();
+					onNotify('Відображення лінійок увімкнено');
 				}
 
 				// 0. Trash button click on active ruler

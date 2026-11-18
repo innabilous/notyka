@@ -1470,6 +1470,7 @@ export function PhotoEditor() {
 				deleteBtnOn={deleteBtnOn}
 				resizeHandlesOn={resizeHandlesOn}
 				rulersVisible={rulersVisible}
+				onEnableRulers={handleToggleRulersVisible}
 				rulersSnap={rulersSnap}
 				rulersSnapItems={rulersSnapItems}
 				rulersAttachContent={rulersAttachContent}
