@@ -204,7 +204,8 @@ export interface CanvasStageHandle {
 	clearSelection: () => void;
 	syncCategorySizes: (category: StampCategory, size: number, shapeType?: ShapeType) => void;
 	prepareExport: () => void;
-	getExportBlob: () => Promise<Blob | null>;
+	getExportBlob: (format?: 'image/png' | 'image/jpeg', quality?: number) => Promise<Blob | null>;
+	getProjectTitle: () => string;
 	serializeProject: (title?: string) => Promise<ProjectItem | null>;
 	loadProject: (project: ProjectItem) => Promise<void>;
 	updateActiveStampProps: (
@@ -3262,12 +3263,13 @@ export function CanvasStage({
 			clearSelection,
 			syncCategorySizes,
 			prepareExport,
-			getExportBlob: async () => {
-				if (exportBlobRef.current) return exportBlobRef.current;
+			getExportBlob: async (format = 'image/png', quality = 0.92) => {
+				if (format === 'image/png' && exportBlobRef.current) return exportBlobRef.current;
 				const exp = buildExportCanvas();
 				if (!exp) return null;
-				return new Promise<Blob | null>((res) => exp.toBlob(res, 'image/png'));
+				return new Promise<Blob | null>((res) => exp.toBlob(res, format, quality));
 			},
+			getProjectTitle: () => currentProjectTitleRef.current || '',
 			serializeProject,
 			loadProject,
 			updateActiveStampProps: (sz, txt, mClr, sClr, bMode) => {

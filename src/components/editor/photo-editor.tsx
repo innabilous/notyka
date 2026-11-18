@@ -58,6 +58,7 @@ import {
 	saveSettings,
 } from '@/services/storage.service';
 import { toSavedRulerSettings } from '@/helpers/ruler-settings.helpers';
+import { buildExportFileName } from '@/helpers/export.helpers';
 import {
 	ColorKind,
 	ToolStyleState,
@@ -1198,22 +1199,22 @@ export function PhotoEditor() {
 	}, [cancelAutoSave, handleResetSettingsOnly, showToast]);
 
 	// Save / Share logic
-	const downloadBlob = useCallback((blob: Blob) => {
+	const downloadBlob = useCallback((blob: Blob, fileName: string) => {
 		const url = URL.createObjectURL(blob);
 		const a = document.createElement('a');
 		a.href = url;
-		a.download = 'photo-edited.png';
+		a.download = fileName;
 		document.body.appendChild(a);
 		a.click();
 		document.body.removeChild(a);
 		setTimeout(() => URL.revokeObjectURL(url), 15000);
 	}, []);
 
-	const shareBlob = useCallback(async (blob: Blob): Promise<boolean> => {
-		const file = new File([blob], 'photo-edited.png', { type: 'image/png' });
+	const shareBlob = useCallback(async (blob: Blob, fileName: string): Promise<boolean> => {
+		const file = new File([blob], fileName, { type: blob.type });
 		if (navigator.canShare && navigator.canShare({ files: [file] })) {
 			try {
-				await navigator.share({ files: [file] });
+				await navigator.share({ files: [file], title: fileName });
 				return true;
 			} catch (err: unknown) {
 				if (err instanceof Error && err.name === 'AbortError') return true;
@@ -1222,32 +1223,90 @@ export function PhotoEditor() {
 		return false;
 	}, []);
 
-	const handleSave = useCallback(async () => {
+	const handleExport = useCallback(
+		async (mimeType: 'image/png' | 'image/jpeg', ext: 'png' | 'jpg') => {
+			setIsMenuOpen(false);
+			if (!hasCanvas || !stageRef.current) {
+				showToast('Немає зображення для збереження');
+				return;
+			}
+
+			//! Зберігаємо проєкт через єдиний persistProject;
+			//! помилка збереження не має блокувати експорт зображення
+			await persistProject();
+
+			const blob = await stageRef.current.getExportBlob(mimeType, 0.92);
+			if (!blob) {
+				showToast('Помилка створення файлу');
+				return;
+			}
+
+			const title = stageRef.current.getProjectTitle();
+			const fileName = buildExportFileName(title, ext);
+
+			const isIOS =
+				/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+				(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+			if (isIOS && (await shareBlob(blob, fileName))) return;
+
+			downloadBlob(blob, fileName);
+			showToast(`Зображення збережено (${ext.toUpperCase()})!`);
+		},
+		[downloadBlob, hasCanvas, persistProject, shareBlob, showToast],
+	);
+
+	const handleSavePng = useCallback(async () => {
+		await handleExport('image/png', 'png');
+	}, [handleExport]);
+
+	const handleSaveJpeg = useCallback(async () => {
+		await handleExport('image/jpeg', 'jpg');
+	}, [handleExport]);
+
+	const handlePrint = useCallback(async () => {
 		setIsMenuOpen(false);
 		if (!hasCanvas || !stageRef.current) {
-			showToast('Немає зображення для збереження');
+			showToast('Немає зображення для друку');
 			return;
 		}
 
-		//! Зберігаємо проєкт через єдиний persistProject (раніше тут губився countPattern);
-		//! помилка збереження не має блокувати експорт зображення
-		await persistProject();
-
-		const blob = await stageRef.current.getExportBlob();
+		const blob = await stageRef.current.getExportBlob('image/png');
 		if (!blob) {
-			showToast('Помилка створення файлу');
+			showToast('Помилка підготовки до друку');
 			return;
 		}
 
-		const isIOS =
-			/iPad|iPhone|iPod/.test(navigator.userAgent) ||
-			(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+		const title = stageRef.current.getProjectTitle();
+		const fileName = buildExportFileName(title, 'png');
+		const url = URL.createObjectURL(blob);
+		const win = window.open('', '_blank');
 
-		if (isIOS && (await shareBlob(blob))) return;
+		if (!win) {
+			downloadBlob(blob, fileName);
+			showToast('Дозвольте спливаючі вікна для друку — файл завантажено');
+			return;
+		}
 
-		downloadBlob(blob);
-		showToast('Зображення збережено!');
-	}, [downloadBlob, hasCanvas, persistProject, shareBlob, showToast]);
+		win.document.write(`
+			<!DOCTYPE html>
+			<html>
+				<head>
+					<meta charset="utf-8">
+					<title>${title || 'Notyka'}</title>
+					<style>
+						@page { size: auto; margin: 0; }
+						body { margin: 0; display: flex; justify-content: center; align-items: center; min-height: 100vh; background: #fff; }
+						img { max-width: 100%; max-height: 100vh; object-fit: contain; }
+					</style>
+				</head>
+				<body>
+					<img src="${url}" onload="window.print(); setTimeout(() => { window.close(); URL.revokeObjectURL('${url}'); }, 1000);" />
+				</body>
+			</html>
+		`);
+		win.document.close();
+	}, [downloadBlob, hasCanvas, showToast]);
 
 	const handleShare = useCallback(async () => {
 		setIsMenuOpen(false);
@@ -1256,20 +1315,23 @@ export function PhotoEditor() {
 			return;
 		}
 
-		const blob = await stageRef.current.getExportBlob();
+		const blob = await stageRef.current.getExportBlob('image/png');
 		if (!blob) {
 			showToast('Помилка створення файлу');
 			return;
 		}
 
-		if (await shareBlob(blob)) return;
+		const title = stageRef.current.getProjectTitle();
+		const fileName = buildExportFileName(title, 'png');
+
+		if (await shareBlob(blob, fileName)) return;
 
 		if (!window.isSecureContext) {
 			showToast('Поділитися працює лише через HTTPS — файл завантажено');
 		} else {
 			showToast('Поділитися недоступне — файл завантажено');
 		}
-		downloadBlob(blob);
+		downloadBlob(blob, fileName);
 	}, [downloadBlob, hasCanvas, shareBlob, showToast]);
 
 	const handleFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1531,7 +1593,9 @@ export function PhotoEditor() {
 					}
 					setIsClearConfirmOpen(true);
 				}}
-				onSave={handleSave}
+				onSavePng={handleSavePng}
+				onSaveJpeg={handleSaveJpeg}
+				onPrint={handlePrint}
 				onShare={handleShare}
 			/>
 

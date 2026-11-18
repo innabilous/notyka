@@ -3,7 +3,16 @@
 import React from 'react';
 import { Box, Divider, NavLink, Paper, ScrollArea, Stack } from '@mantine/core';
 import clsx from 'clsx';
-import { Clock, Download, FilePlus, ImagePlus, RotateCcw, Settings, Share2 } from 'lucide-react';
+import {
+	Clock,
+	Download,
+	FilePlus,
+	ImagePlus,
+	Printer,
+	RotateCcw,
+	Settings,
+	Share2,
+} from 'lucide-react';
 import classes from './image-menu-modal.module.css';
 
 interface ImageMenuModalProps {
@@ -14,7 +23,9 @@ interface ImageMenuModalProps {
 	onOpenHistory: () => void;
 	onOpenSettings: () => void;
 	onClear: () => void;
-	onSave: () => void;
+	onSavePng: () => void;
+	onSaveJpeg: () => void;
+	onPrint: () => void;
 	onShare: () => void;
 }
 
@@ -26,7 +37,9 @@ export function ImageMenuModal({
 	onOpenHistory,
 	onOpenSettings,
 	onClear,
-	onSave,
+	onSavePng,
+	onSaveJpeg,
+	onPrint,
 	onShare,
 }: ImageMenuModalProps) {
 	if (!opened) return null;
@@ -87,8 +100,23 @@ export function ImageMenuModal({
 						{/* Group 2: Export */}
 						<NavLink
 							leftSection={<Download size={16} />}
-							label="Зберегти фото"
-							onClick={onSave}
+							label="Зберегти як PNG"
+							description="Максимальна якість"
+							onClick={onSavePng}
+						/>
+
+						<NavLink
+							leftSection={<Download size={16} />}
+							label="Зберегти як JPEG"
+							description="Менший розмір для фото"
+							onClick={onSaveJpeg}
+						/>
+
+						<NavLink
+							leftSection={<Printer size={16} />}
+							label="Друк / PDF"
+							description="Аркуш для друку або PDF"
+							onClick={onPrint}
 						/>
 
 						<NavLink
