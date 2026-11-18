@@ -8,10 +8,6 @@ import { BrandLogo } from '@/components/common/brand-logo';
 import {
 	DEFAULT_BLANK_HEIGHT,
 	DEFAULT_BLANK_WIDTH,
-	DEFAULT_SHAPE_ARROW_LENGTH,
-	DEFAULT_SHAPE_CIRCLE_SIZE,
-	DEFAULT_SHAPE_RECT_HEIGHT,
-	DEFAULT_SHAPE_RECT_WIDTH,
 	DRAG_SLOP,
 	DRAWING_STAMP_AUTO_COMMIT_DELAY_MS,
 	MAX_HISTORY,
@@ -55,6 +51,13 @@ import {
 	onEraserMove,
 	onEraserUp,
 } from '@/services/editor-tools/eraser-tool.service';
+import {
+	ShapeToolContext,
+	onShapeCancel,
+	onShapeDown,
+	onShapeMove,
+	onShapeUp,
+} from '@/services/editor-tools/shape-tool.service';
 import { drawStroke, replayStrokes } from '@/services/stroke-renderer.service';
 import { computeSafeExportScale } from '@/helpers/export-scale.helpers';
 import {
@@ -656,6 +659,43 @@ export function CanvasStage({
 		}
 		saveHistory();
 	}, [history, onContentChange, saveHistory]);
+
+	const getShapeToolContext = useCallback(
+		(): ShapeToolContext => ({
+			layers: layersRef.current,
+			rulers: rulersListRef.current,
+			rulersSnap,
+			selectedShape: selectedShape || 'rect',
+			currentSize,
+			mainColor,
+			strokeColor,
+			U: uRef.current,
+			canvasWidth: canvasRef.current?.width ?? 10000,
+			canvasHeight: canvasRef.current?.height ?? 10000,
+			measureCtx: canvasRef.current?.getContext('2d') ?? null,
+			lastShapePresets: lastShapePresetsRef.current,
+			activeStamp: activeStampRef.current,
+			activeOrig: activeOrigRef.current,
+			isCreatingShape: isCreatingShapeRef.current,
+			shapeStartPt: shapeStartPtRef.current,
+			dragMoved: dragMovedRef.current,
+			saveHistory,
+			scheduleRender,
+			render,
+			onSelectStamp,
+		}),
+		[
+			currentSize,
+			mainColor,
+			onSelectStamp,
+			render,
+			rulersSnap,
+			saveHistory,
+			scheduleRender,
+			selectedShape,
+			strokeColor,
+		],
+	);
 
 	const finalizeDrawingStamp = useCallback(() => {
 		if (drawDebounceTimerRef.current) {
@@ -1563,54 +1603,13 @@ export function CanvasStage({
 
 			// 4.1. Geometric shapes stamp category
 			if (stampCategory === 'shapes') {
-				if (active && isShapeStamp(active)) {
-					const shapeT = active.shapeType || 'rect';
-					lastShapePresetsRef.current[shapeT] = buildShapePreset(active, currentSize);
-				}
 				commitActiveStamp(false);
-				isCreatingShapeRef.current = true;
-
-				const canvas = canvasRef.current;
-				const canvasW = canvas?.width ?? 10000;
-				const canvasH = canvas?.height ?? 10000;
-				const U = uRef.current;
-				const shape = selectedShape || 'rect';
-				const preset = lastShapePresetsRef.current[shape];
-				const initialLw = Math.max(1 * U, (preset?.strokeWidth ?? currentSize) * U);
-				const halfLw = initialLw / 2;
-
-				const snapY = rulersSnap ? getClosestRulerY(pt.y, rulersListRef.current, 16 * U) : null;
-				const rawStartY = snapY !== null ? snapY : pt.y;
-				const clampedStartX = Math.max(halfLw, Math.min(canvasW - halfLw, pt.x));
-				const clampedStartY = Math.max(halfLw, Math.min(canvasH - halfLw, rawStartY));
-				shapeStartPtRef.current = { x: clampedStartX, y: clampedStartY };
-
-				const newShapeStamp: StampItem = {
-					id: createId('shape'),
-					x: clampedStartX,
-					y: clampedStartY,
-					size: preset?.strokeWidth ?? currentSize,
-					category: 'shapes',
-					shapeType: shape,
-					text: shape,
-					mainColor: preset?.mainColor ?? mainColor,
-					strokeColor: preset?.strokeColor ?? strokeColor,
-					strokeWidth: preset?.strokeWidth ?? currentSize,
-					rotation: 0,
-					width: shape === 'arrow' ? undefined : 0,
-					height: shape === 'arrow' ? undefined : 0,
-					endX: shape === 'arrow' ? clampedStartX : undefined,
-					endY: shape === 'arrow' ? clampedStartY : undefined,
-				};
-
-				layersRef.current.push({
-					type: 'stamp',
-					id: newShapeStamp.id,
-					stamp: newShapeStamp,
-				});
-				activeStampRef.current = newShapeStamp;
-				activeOrigRef.current = JSON.stringify(newShapeStamp);
-				scheduleRender();
+				const ctx = getShapeToolContext();
+				onShapeDown(pt, ctx);
+				isCreatingShapeRef.current = ctx.isCreatingShape;
+				shapeStartPtRef.current = ctx.shapeStartPt;
+				activeStampRef.current = ctx.activeStamp;
+				activeOrigRef.current = ctx.activeOrig;
 				return;
 			}
 
@@ -1700,6 +1699,7 @@ export function CanvasStage({
 			deleteActiveStamp,
 			deleteBtnOn,
 			drawDuplicateMode,
+			getShapeToolContext,
 			isAutoCountMode,
 			mainColor,
 			onAdvanceAutoCount,
@@ -2295,32 +2295,10 @@ export function CanvasStage({
 					return;
 				}
 
-				if (isCreatingShapeRef.current && activeStampRef.current && shapeStartPtRef.current) {
-					const active = activeStampRef.current;
-					const p1 = shapeStartPtRef.current;
-					const shape = active.shapeType || 'rect';
-					dragMovedRef.current = true;
-
-					const canvas = canvasRef.current;
-					const canvasW = canvas?.width ?? 10000;
-					const canvasH = canvas?.height ?? 10000;
-					const U = uRef.current;
-					const lw = Math.max(1 * U, (active.strokeWidth || active.size || currentSize) * U);
-					const halfLw = lw / 2;
-
-					if (shape === 'arrow') {
-						const clampedHead = clampArrowHead(p1, pt, lw, canvasW, canvasH);
-						active.endX = clampedHead.x;
-						active.endY = clampedHead.y;
-					} else if (shape === 'rect' || shape === 'circle') {
-						const clampedPtX = Math.max(halfLw, Math.min(canvasW - halfLw, pt.x));
-						const clampedPtY = Math.max(halfLw, Math.min(canvasH - halfLw, pt.y));
-						active.x = (p1.x + clampedPtX) / 2;
-						active.y = (p1.y + clampedPtY) / 2;
-						active.width = Math.max(4, Math.abs(clampedPtX - p1.x) / U);
-						active.height = Math.max(4, Math.abs(clampedPtY - p1.y) / U);
-					}
-					scheduleRender();
+				if (isCreatingShapeRef.current) {
+					const ctx = getShapeToolContext();
+					onShapeMove(pt, ctx);
+					dragMovedRef.current = ctx.dragMoved;
 				} else if (isDrawingStampRef.current) {
 					currentDrawingPathRef.current.push(pt);
 					scheduleRender();
@@ -2331,10 +2309,10 @@ export function CanvasStage({
 		},
 		[
 			currentMode,
-			currentSize,
 			getEraserToolContext,
 			getPencilToolContext,
 			getRulerToolContext,
+			getShapeToolContext,
 			moveActive,
 			scheduleRender,
 			selectionShape,
@@ -2355,15 +2333,11 @@ export function CanvasStage({
 			currentDrawingPathRef.current = [];
 		}
 		if (isCreatingShapeRef.current) {
-			isCreatingShapeRef.current = false;
-			shapeStartPtRef.current = null;
-			if (activeStampRef.current) {
-				layersRef.current = layersRef.current.filter(
-					(l) => !(l.type === 'stamp' && l.id === activeStampRef.current?.id),
-				);
-				activeStampRef.current = null;
-				activeOrigRef.current = '';
-			}
+			const ctx = getShapeToolContext();
+			onShapeCancel(ctx);
+			isCreatingShapeRef.current = ctx.isCreatingShape;
+			shapeStartPtRef.current = ctx.shapeStartPt;
+			activeStampRef.current = ctx.activeStamp;
 		}
 		if (isAreaSelectingRef.current) {
 			isAreaSelectingRef.current = false;
@@ -2399,7 +2373,7 @@ export function CanvasStage({
 		}
 		dragMovedRef.current = false;
 		scheduleRender();
-	}, [saveHistory, scheduleRender]);
+	}, [getShapeToolContext, saveHistory, scheduleRender]);
 
 	const pointerUp = useCallback(() => {
 		if (isDraggingRulerRef.current) {
@@ -2489,85 +2463,12 @@ export function CanvasStage({
 		}
 
 		if (isCreatingShapeRef.current) {
-			isCreatingShapeRef.current = false;
-			const active = activeStampRef.current;
-			if (active && shapeStartPtRef.current) {
-				const p1 = shapeStartPtRef.current;
-				const U = uRef.current;
-				const shape = active.shapeType || 'rect';
-
-				const isArrow = shape === 'arrow';
-				const arrowDist = isArrow
-					? Math.hypot((active.endX ?? p1.x) - p1.x, (active.endY ?? p1.y) - p1.y)
-					: 0;
-				const shapeW = (active.width || 0) * U;
-				const shapeH = (active.height || 0) * U;
-				const isTiny = isArrow ? arrowDist < 8 * U : Math.max(shapeW, shapeH) < 8 * U;
-
-				// If user clicked without dragging, clone previous shape preset or apply default dimensions
-				if (isTiny) {
-					const preset = lastShapePresetsRef.current[shape];
-					if (shape === 'arrow') {
-						const dx = preset?.dx ?? DEFAULT_SHAPE_ARROW_LENGTH * U;
-						const dy = preset?.dy ?? 0;
-						active.x = p1.x;
-						active.y = p1.y;
-						active.endX = p1.x + dx;
-						active.endY = p1.y + dy;
-					} else if (shape === 'rect') {
-						active.x = p1.x;
-						active.y = p1.y;
-						active.width = preset?.width ?? DEFAULT_SHAPE_RECT_WIDTH;
-						active.height = preset?.height ?? DEFAULT_SHAPE_RECT_HEIGHT;
-						active.rotation = preset?.rotation ?? 0;
-					} else if (shape === 'circle') {
-						active.x = p1.x;
-						active.y = p1.y;
-						active.width = preset?.width ?? DEFAULT_SHAPE_CIRCLE_SIZE;
-						active.height = preset?.height ?? DEFAULT_SHAPE_CIRCLE_SIZE;
-						active.rotation = preset?.rotation ?? 0;
-					}
-					if (preset) {
-						active.strokeWidth = preset.strokeWidth;
-						active.size = preset.strokeWidth;
-						active.mainColor = preset.mainColor;
-						active.strokeColor = preset.strokeColor;
-					} else {
-						active.size = currentSize;
-						active.strokeWidth = currentSize;
-					}
-				} else {
-					active.size = currentSize;
-					active.strokeWidth = currentSize;
-				}
-
-				// Update preset for subsequent shape creation/cloning
-				lastShapePresetsRef.current[shape] = buildShapePreset(active, currentSize);
-
-				const canvas = canvasRef.current;
-				const ctx = canvas?.getContext('2d');
-				if (ctx) {
-					const clamped = clampStampPosition(active.x, active.y, active, U, ctx);
-					const shiftX = clamped.x - active.x;
-					const shiftY = clamped.y - active.y;
-					active.x = clamped.x;
-					active.y = clamped.y;
-					if (
-						active.shapeType === 'arrow' &&
-						active.endX !== undefined &&
-						active.endY !== undefined
-					) {
-						active.endX += shiftX;
-						active.endY += shiftY;
-					}
-				}
-
-				activeOrigRef.current = JSON.stringify(active);
-				saveHistory();
-				render();
-				onSelectStamp(active);
-			}
-			shapeStartPtRef.current = null;
+			const ctx = getShapeToolContext();
+			onShapeUp(ctx);
+			isCreatingShapeRef.current = ctx.isCreatingShape;
+			shapeStartPtRef.current = ctx.shapeStartPt;
+			activeStampRef.current = ctx.activeStamp;
+			activeOrigRef.current = ctx.activeOrig;
 			return;
 		}
 
@@ -2627,11 +2528,11 @@ export function CanvasStage({
 	}, [
 		commitActiveStamp,
 		currentMode,
-		currentSize,
 		finalizeDrawingStamp,
 		getEraserToolContext,
 		getPencilToolContext,
 		getRulerToolContext,
+		getShapeToolContext,
 		onDrawingPendingChange,
 		onSelectStamp,
 		onSelectedCountChange,
