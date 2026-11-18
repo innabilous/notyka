@@ -17,7 +17,6 @@ import {
 	MAX_HISTORY,
 	MAX_SCALE,
 	MIN_SCALE,
-	SMOOTH,
 } from '@/constants/editor.constants';
 import {
 	HistoryItem,
@@ -32,8 +31,8 @@ import {
 	StampCategory,
 	StampDrawingPath,
 	StampItem,
+	StrokeDraft,
 	StrokeItem,
-	StrokeKind,
 	ToolMode,
 } from '@/types/editor.types';
 import { ProjectItem } from '@/types/storage.types';
@@ -44,6 +43,12 @@ import {
 	onRulerMove,
 	onRulerUp,
 } from '@/services/editor-tools/ruler-tool.service';
+import {
+	PencilToolContext,
+	onPencilDown,
+	onPencilMove,
+	onPencilUp,
+} from '@/services/editor-tools/pencil-tool.service';
 import { drawStroke, replayStrokes } from '@/services/stroke-renderer.service';
 import { computeSafeExportScale } from '@/helpers/export-scale.helpers';
 import {
@@ -61,13 +66,7 @@ import {
 } from '@/helpers/ruler.helpers';
 import { summarizeAutoCountStamps } from '@/helpers/auto-count.helpers';
 import { getStampCategory } from '@/helpers/stamp.helpers';
-import {
-	getNextStrokeSeq,
-	mergeStrokeSequence,
-	roundPoints,
-	lerpPoint,
-	midPoint,
-} from '@/helpers/stroke.helpers';
+import { getNextStrokeSeq, mergeStrokeSequence, roundPoints } from '@/helpers/stroke.helpers';
 import {
 	deserializeHistory,
 	isSameHistoryState,
@@ -136,16 +135,6 @@ type EditorLayer = LayerState<HTMLCanvasElement>;
 
 // Pause after the last arrow-key nudge of a selection before it becomes one history step
 const NUDGE_HISTORY_DELAY_MS = 600;
-
-// A stroke that is being drawn right now; becomes a StrokeItem on pointer up
-interface StrokeDraft {
-	id: string;
-	kind: StrokeKind;
-	color: string;
-	width: number;
-	seq: number;
-	points: number[];
-}
 
 function createStrokeLayer(
 	id: string,
@@ -1823,45 +1812,6 @@ export function CanvasStage({
 		[currentMode, currentSize, mainColor, scheduleRender],
 	);
 
-	const quadSegment = useCallback(
-		(a: Point, ctrl: Point, b: Point) => {
-			const targetCanvas = activeStrokeCanvasRef.current || baseCanvasRef.current;
-			if (!targetCanvas) return;
-			const bctx = targetCanvas.getContext('2d');
-			if (!bctx) return;
-
-			bctx.save();
-			bctx.lineCap = 'round';
-			bctx.lineJoin = 'round';
-			bctx.strokeStyle = mainColor;
-			bctx.lineWidth = currentSize * uRef.current;
-			bctx.beginPath();
-			bctx.moveTo(a.x, a.y);
-			bctx.quadraticCurveTo(ctrl.x, ctrl.y, b.x, b.y);
-			bctx.stroke();
-			bctx.restore();
-			scheduleRender();
-		},
-		[currentSize, mainColor, scheduleRender],
-	);
-
-	const strokeSmooth = useCallback(
-		(c: Point) => {
-			const prev = smoothPosRef.current;
-			if (!prev || !lastMidRef.current) return;
-
-			//! Та сама формула, що в getStrokeShape: збережені точки відтворюють цей штрих без відмінностей
-			const newSmooth = lerpPoint(prev, c, SMOOTH);
-			smoothPosRef.current = newSmooth;
-			strokeDraftRef.current?.points.push(newSmooth.x, newSmooth.y);
-
-			const mid = midPoint(prev, newSmooth);
-			quadSegment(lastMidRef.current, prev, mid);
-			lastMidRef.current = mid;
-		},
-		[quadSegment],
-	);
-
 	const moveActive = useCallback(
 		(pt: Point) => {
 			const active = activeStampRef.current;
@@ -2259,6 +2209,31 @@ export function CanvasStage({
 		],
 	);
 
+	const getPencilToolContext = useCallback(
+		(): PencilToolContext => ({
+			layers: layersRef.current,
+			activeStrokeCanvas: activeStrokeCanvasRef.current,
+			baseCanvas: baseCanvasRef.current,
+			canvas: canvasRef.current,
+			erasers: erasersRef.current,
+			rulers: rulersListRef.current,
+			rulersSnap,
+			color: mainColor,
+			size: currentSize,
+			U: uRef.current,
+			strokeSeq: strokeSeqRef.current,
+			strokeDraft: strokeDraftRef.current,
+			lastCoords: lastCoordsRef.current,
+			smoothPos: smoothPosRef.current,
+			lastMid: lastMidRef.current,
+			isDrawing: isDrawingRef.current,
+			saveHistory,
+			scheduleRender,
+			createLayerCanvas,
+		}),
+		[currentSize, mainColor, rulersSnap, saveHistory, scheduleRender],
+	);
+
 	const pointerDown = useCallback(
 		(pt: Point) => {
 			if (currentMode === 'ruler') {
@@ -2278,45 +2253,37 @@ export function CanvasStage({
 				return;
 			}
 
+			if (currentMode === 'pencil') {
+				commitActiveStamp();
+				const ctx = getPencilToolContext();
+				onPencilDown(pt, ctx);
+				activeStrokeCanvasRef.current = ctx.activeStrokeCanvas;
+				strokeSeqRef.current = ctx.strokeSeq;
+				strokeDraftRef.current = ctx.strokeDraft;
+				lastCoordsRef.current = ctx.lastCoords;
+				smoothPosRef.current = ctx.smoothPos;
+				lastMidRef.current = ctx.lastMid;
+				isDrawingRef.current = ctx.isDrawing;
+				return;
+			}
+
 			commitActiveStamp();
 			isDrawingRef.current = true;
 			lastCoordsRef.current = pt;
-
-			// A pencil stroke needs a stroke layer above any previously placed stamps.
-			// The eraser works on all layers, so it never creates an (empty) one
-			if (currentMode === 'pencil') {
-				const lastLayer = layersRef.current[layersRef.current.length - 1];
-				if (lastLayer && lastLayer.type === 'stroke') {
-					activeStrokeCanvasRef.current = lastLayer.canvas;
-				} else {
-					const canvas = canvasRef.current;
-					const newCanvas = createLayerCanvas(canvas?.width ?? 0, canvas?.height ?? 0);
-					layersRef.current.push(
-						createStrokeLayer(createId('stroke'), newCanvas, [], erasersRef.current),
-					);
-					activeStrokeCanvasRef.current = newCanvas;
-				}
-			}
 
 			const snapY = rulersSnap
 				? getClosestRulerY(pt.y, rulersListRef.current, 14 * uRef.current)
 				: null;
 			const finalPt = snapY !== null ? { x: pt.x, y: snapY } : pt;
 
-			const isEraser = currentMode === 'eraser';
-			if (isEraser) {
-				cursorPosRef.current = finalPt;
-			} else {
-				smoothPosRef.current = { ...finalPt };
-				lastMidRef.current = { ...finalPt };
-			}
+			cursorPosRef.current = finalPt;
 
 			// Start recording the stroke as data; the canvas keeps being drawn incrementally for speed
 			strokeDraftRef.current = {
 				id: createId('stroke'),
-				kind: isEraser ? 'eraser' : 'pencil',
+				kind: 'eraser',
 				color: mainColor,
-				width: (isEraser ? currentSize * 1.5 : currentSize) * uRef.current,
+				width: currentSize * 1.5 * uRef.current,
 				seq: strokeSeqRef.current++,
 				points: [finalPt.x, finalPt.y],
 			};
@@ -2328,6 +2295,7 @@ export function CanvasStage({
 			currentMode,
 			currentSize,
 			drawPencilStroke,
+			getPencilToolContext,
 			getRulerToolContext,
 			mainColor,
 			placeStamp,
@@ -2344,18 +2312,25 @@ export function CanvasStage({
 				return;
 			}
 
+			if (currentMode === 'pencil') {
+				if (isDrawingRef.current) {
+					const ctx = getPencilToolContext();
+					onPencilMove(pt, ctx);
+					lastCoordsRef.current = ctx.lastCoords;
+					smoothPosRef.current = ctx.smoothPos;
+					lastMidRef.current = ctx.lastMid;
+				}
+				return;
+			}
+
 			if (isDrawingRef.current) {
 				const snapY = rulersSnap
 					? getClosestRulerY(pt.y, rulersListRef.current, 14 * uRef.current)
 					: null;
 				const finalPt = snapY !== null ? { x: pt.x, y: snapY } : pt;
 
-				if (currentMode === 'eraser') {
-					cursorPosRef.current = finalPt;
-				}
-				if (currentMode === 'pencil' && smoothPosRef.current) {
-					strokeSmooth(finalPt);
-				} else if (lastCoordsRef.current) {
+				cursorPosRef.current = finalPt;
+				if (lastCoordsRef.current) {
 					drawPencilStroke(
 						lastCoordsRef.current.x,
 						lastCoordsRef.current.y,
@@ -2451,12 +2426,12 @@ export function CanvasStage({
 			currentMode,
 			currentSize,
 			drawPencilStroke,
+			getPencilToolContext,
 			getRulerToolContext,
 			moveActive,
 			rulersSnap,
 			scheduleRender,
 			selectionShape,
-			strokeSmooth,
 		],
 	);
 
@@ -2707,17 +2682,19 @@ export function CanvasStage({
 			return;
 		}
 
+		if (isDrawingRef.current && currentMode === 'pencil') {
+			const ctx = getPencilToolContext();
+			onPencilUp(ctx);
+			isDrawingRef.current = ctx.isDrawing;
+			lastCoordsRef.current = ctx.lastCoords;
+			smoothPosRef.current = ctx.smoothPos;
+			lastMidRef.current = ctx.lastMid;
+			strokeDraftRef.current = ctx.strokeDraft;
+			dragMovedRef.current = false;
+			return;
+		}
+
 		if (isDrawingRef.current) {
-			if (
-				currentMode === 'pencil' &&
-				smoothPosRef.current &&
-				lastCoordsRef.current &&
-				lastMidRef.current
-			) {
-				quadSegment(lastMidRef.current, smoothPosRef.current, lastCoordsRef.current);
-				// The last raw pointer position closes the curve, as in `getStrokeShape`
-				strokeDraftRef.current?.points.push(lastCoordsRef.current.x, lastCoordsRef.current.y);
-			}
 			isDrawingRef.current = false;
 			lastCoordsRef.current = null;
 			smoothPosRef.current = null;
@@ -2744,11 +2721,11 @@ export function CanvasStage({
 		currentMode,
 		currentSize,
 		finalizeDrawingStamp,
+		getPencilToolContext,
 		getRulerToolContext,
 		onDrawingPendingChange,
 		onSelectStamp,
 		onSelectedCountChange,
-		quadSegment,
 		render,
 		saveHistory,
 		scheduleRender,

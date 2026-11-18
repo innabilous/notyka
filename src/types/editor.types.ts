@@ -159,6 +159,16 @@ export interface StrokeItem {
 	seq: number;
 }
 
+/** A stroke that is being drawn right now; becomes a StrokeItem on pointer up */
+export interface StrokeDraft {
+	id: string;
+	kind: StrokeKind;
+	color: string;
+	width: number;
+	seq: number;
+	points: number[];
+}
+
 /** Sheet content in z-order: a run of pencil strokes (one raster cache layer) or a single stamp */
 export type CanvasLayerItem =
 	| {
