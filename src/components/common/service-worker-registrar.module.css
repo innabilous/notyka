@@ -1,0 +1,12 @@
+.updateBanner {
+	position: fixed;
+	bottom: calc(env(safe-area-inset-bottom, 0px) + 1.25rem);
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 9999;
+	background: var(--panel-2);
+	border: 1px solid var(--accent);
+	box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
+	max-width: calc(100vw - 2rem);
+	width: 24rem;
+}
