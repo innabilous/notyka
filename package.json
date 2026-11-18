@@ -15,8 +15,8 @@
 		"test": "vitest run --reporter=dot",
 		"test:watch": "vitest",
 		"test:full": "vitest run",
-		"check": "pnpm typecheck && pnpm lint && pnpm test && pnpm build",
-		"fix": "eslint . --fix",
+		"check": "pnpm format:check && pnpm typecheck && pnpm lint && pnpm test && pnpm build",
+		"fix": "eslint . --fix && pnpm format",
 		"format": "prettier --write \"src/**/*.{js,jsx,ts,tsx,css,json,md}\"",
 		"format:check": "prettier --check \"src/**/*.{js,jsx,ts,tsx,css,json,md}\""
 	},

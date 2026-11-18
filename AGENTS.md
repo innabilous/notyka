@@ -32,12 +32,15 @@ This file contains rules and requirements for development, architecture, code fo
 
 Before completing any task, preparing commits, or reporting back to the user, always run and verify the following quality checks across the workspace:
 
+0. `pnpm format:check` — Prettier (`pnpm format` applies it).
 1. `pnpm typecheck` — TypeScript typecheck (`tsc --noEmit`).
 2. `pnpm lint` — ESLint (`eslint .`); errors are not allowed, new warnings should be avoided.
 3. `pnpm test` — Vitest unit tests (`vitest run`).
 4. `pnpm build` — Next.js build verification.
 
-Shortcuts: `pnpm check` runs all four in order and stops at the first failure; `pnpm fix` applies ESLint auto-fixes; `pnpm format:check` / `pnpm format` check / apply Prettier; `pnpm test:full` prints the verbose test report (`pnpm test` prints dots).
+Shortcuts: `pnpm check` runs Prettier check and the four checks in order and stops at the first failure; `pnpm fix` applies ESLint auto-fixes and then Prettier; `pnpm test:full` prints the verbose test report (`pnpm test` prints dots).
+
+On Windows run tools through the `pnpm` scripts (or PowerShell), not through `node_modules/.bin/*` from Git Bash: a lowercase drive letter in the path (`d:/...`) makes Node load `vitest` twice and every suite fails with `Cannot read properties of undefined (reading 'config')`.
 
 ---
 

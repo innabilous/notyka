@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   quality-gate:
-    name: Typecheck, lint, test, build
+    name: Format, typecheck, lint, test, build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -34,6 +34,9 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Format
+        run: pnpm format:check
 
       - name: Typecheck
         run: pnpm typecheck
