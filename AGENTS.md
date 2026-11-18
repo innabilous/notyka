@@ -37,6 +37,8 @@ Before completing any task, preparing commits, or reporting back to the user, al
 3. `pnpm test` — Vitest unit tests (`vitest run`).
 4. `pnpm build` — Next.js build verification.
 
+Shortcuts: `pnpm check` runs all four in order and stops at the first failure; `pnpm fix` applies ESLint auto-fixes; `pnpm format:check` / `pnpm format` check / apply Prettier; `pnpm test:full` prints the verbose test report (`pnpm test` prints dots).
+
 ---
 
 ## 📝 Commit Message Formatting Rules
