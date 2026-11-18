@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
 	ToolStyleState,
+	applyColorChange,
+	applySizeChange,
 	resolveMainColor,
 	resolveStrokeColor,
 	resolveToolSize,
@@ -116,5 +118,143 @@ describe('arrow color', () => {
 	it('gives the same color for the fill and the outline', () => {
 		const state = arrow({ main: '#111111', stroke: '#222222' });
 		expect(resolveMainColor(state)).toBe(resolveStrokeColor(state));
+	});
+});
+
+describe('applyColorChange', () => {
+	const stampState = (overrides: Partial<ToolStyleState> = {}): ToolStyleState =>
+		withState({ currentMode: 'stamp', stampCategory: 'chords', ...overrides });
+
+	describe('pencil', () => {
+		it('changes only the pencil fill color', () => {
+			const change = applyColorChange(withState({ currentMode: 'pencil' }), 'main', '#abcdef');
+			expect(change.toolColors.pencil).toEqual({ main: '#abcdef', stroke: '#222222' });
+			expect(change.toolColors.stamp).toBe(baseState.toolColors.stamp);
+			expect(change.stamp).toBeNull();
+			expect(change.outlineDisabled).toBe(false);
+		});
+
+		it('changes only the pencil outline color', () => {
+			const change = applyColorChange(withState({ currentMode: 'eraser' }), 'stroke', '#abcdef');
+			expect(change.toolColors.pencil).toEqual({ main: '#111111', stroke: '#abcdef' });
+		});
+
+		it('leaves categories and shapes untouched', () => {
+			const change = applyColorChange(withState({ currentMode: 'pencil' }), 'main', '#abcdef');
+			expect(change.categoryColors).toBe(baseState.categoryColors);
+			expect(change.shapeColors).toBe(baseState.shapeColors);
+		});
+	});
+
+	describe('stamp category', () => {
+		it('changes the fill of the current category and keeps its outline on the stamp', () => {
+			const change = applyColorChange(stampState(), 'main', '#123456');
+			expect(change.categoryColors.chords).toEqual({ main: '#123456', stroke: '#005500' });
+			expect(change.stamp).toEqual({ main: '#123456', stroke: '#005500' });
+		});
+
+		it('changes the outline of the current category and keeps its fill on the stamp', () => {
+			const change = applyColorChange(stampState(), 'stroke', '#654321');
+			expect(change.categoryColors.chords).toEqual({ main: '#00aa00', stroke: '#654321' });
+			expect(change.stamp).toEqual({ main: '#00aa00', stroke: '#654321' });
+		});
+
+		it('leaves other categories, the pencil and shapes untouched', () => {
+			const change = applyColorChange(stampState(), 'main', '#123456');
+			expect(change.categoryColors.notes).toBe(baseState.categoryColors.notes);
+			expect(change.toolColors).toBe(baseState.toolColors);
+			expect(change.shapeColors).toBe(baseState.shapeColors);
+		});
+
+		it('works the same for the selection tool', () => {
+			const change = applyColorChange(stampState({ currentMode: 'select' }), 'main', '#123456');
+			expect(change.categoryColors.chords.main).toBe('#123456');
+		});
+
+		it('reports a turned off outline', () => {
+			expect(applyColorChange(stampState(), 'stroke', 'transparent').outlineDisabled).toBe(true);
+		});
+
+		it('does not report a transparent fill as a disabled outline', () => {
+			expect(applyColorChange(stampState(), 'main', 'transparent').outlineDisabled).toBe(false);
+		});
+	});
+
+	describe('shapes', () => {
+		const shapeState = (shape: 'rect' | 'circle' | 'arrow') =>
+			stampState({ stampCategory: 'shapes', selectedShape: shape });
+
+		it('changes the color of the selected shape only', () => {
+			const change = applyColorChange(shapeState('circle'), 'main', '#112233');
+			expect(change.shapeColors.circle).toEqual({ main: '#112233', stroke: '#0000ff' });
+			expect(change.shapeColors.rect).toBe(baseState.shapeColors.rect);
+			expect(change.categoryColors).toBe(baseState.categoryColors);
+		});
+
+		it('pushes the unchanged half of the shape colors to the stamp', () => {
+			const change = applyColorChange(shapeState('rect'), 'stroke', '#445566');
+			expect(change.stamp).toEqual({ main: 'transparent', stroke: '#445566' });
+		});
+
+		it('gives an arrow one color for both fill and outline, whichever kind changed', () => {
+			for (const kind of ['main', 'stroke'] as const) {
+				const change = applyColorChange(shapeState('arrow'), kind, '#778899');
+				expect(change.shapeColors.arrow).toEqual({ main: '#778899', stroke: '#778899' });
+				expect(change.stamp).toEqual({ main: '#778899', stroke: '#778899' });
+				expect(change.isArrow).toBe(true);
+				expect(change.outlineDisabled).toBe(false);
+			}
+		});
+
+		it('does not report a disabled outline for an arrow', () => {
+			expect(applyColorChange(shapeState('arrow'), 'stroke', 'transparent').outlineDisabled).toBe(false);
+		});
+	});
+
+	it('does not mutate the input state', () => {
+		const snapshot = JSON.stringify(baseState);
+		applyColorChange(baseState, 'main', '#000001');
+		applyColorChange(withState({ currentMode: 'stamp' }), 'stroke', '#000002');
+		expect(JSON.stringify(baseState)).toBe(snapshot);
+	});
+});
+
+describe('applySizeChange', () => {
+	it('sets the size of the current tool', () => {
+		const change = applySizeChange(withState({ currentMode: 'pencil' }), 9);
+		expect(change.toolSizes).toEqual({ ...baseState.toolSizes, pencil: 9 });
+		expect(change.shapeSizes).toBe(baseState.shapeSizes);
+		expect(change.isRememberable).toBe(false);
+	});
+
+	it('also moves the stamp size when the selection tool is resized', () => {
+		const change = applySizeChange(withState({ currentMode: 'select' }), 15);
+		expect(change.toolSizes.select).toBe(15);
+		expect(change.toolSizes.stamp).toBe(15);
+	});
+
+	it('remembers a stamp size per text only for stamps that are not shapes', () => {
+		expect(applySizeChange(withState({ currentMode: 'stamp' }), 10).isRememberable).toBe(true);
+		expect(applySizeChange(withState({ currentMode: 'select' }), 10).isRememberable).toBe(true);
+		expect(
+			applySizeChange(withState({ currentMode: 'stamp', stampCategory: 'shapes' }), 10).isRememberable,
+		).toBe(false);
+	});
+
+	it('stores the size of a shape under that shape', () => {
+		const change = applySizeChange(
+			withState({ currentMode: 'stamp', stampCategory: 'shapes', selectedShape: 'circle' }),
+			11,
+		);
+		expect(change.shapeSizes).toEqual({ ...baseState.shapeSizes, circle: 11 });
+		// The size of the current tool is stored as well, so switching back to stamps keeps it
+		expect(change.toolSizes.stamp).toBe(11);
+	});
+
+	it('does not mutate the input state', () => {
+		const snapshot = JSON.stringify(baseState);
+		applySizeChange(baseState, 4);
+		applySizeChange(withState({ currentMode: 'select' }), 4);
+		expect(JSON.stringify(baseState)).toBe(snapshot);
 	});
 });

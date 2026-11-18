@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Box } from '@mantine/core';
 import clsx from 'clsx';
 import { AppPreloader } from '@/components/common/app-preloader';
@@ -64,7 +64,10 @@ import {
 } from '@/services/storage.service';
 import { toSavedRulerSettings } from '@/helpers/ruler-settings.helpers';
 import {
+	ColorKind,
 	ToolStyleState,
+	applyColorChange,
+	applySizeChange,
 	resolveMainColor,
 	resolveStrokeColor,
 	resolveToolSize,
@@ -426,16 +429,28 @@ export function PhotoEditor() {
 	]);
 
 	//! Розмір і кольори поточного інструмента — чисті функції від стану (tool-style.helpers.ts), а не три копії логіки
-	const toolStyle: ToolStyleState = {
-		currentMode,
-		stampCategory,
-		selectedShape,
-		toolSizes,
-		toolColors,
-		categoryColors,
-		shapeSizes,
-		shapeColors,
-	};
+	const toolStyle = useMemo<ToolStyleState>(
+		() => ({
+			currentMode,
+			stampCategory,
+			selectedShape,
+			toolSizes,
+			toolColors,
+			categoryColors,
+			shapeSizes,
+			shapeColors,
+		}),
+		[
+			categoryColors,
+			currentMode,
+			selectedShape,
+			shapeColors,
+			shapeSizes,
+			stampCategory,
+			toolColors,
+			toolSizes,
+		],
+	);
 	const currentSize = resolveToolSize(toolStyle);
 	const currentMainColor = resolveMainColor(toolStyle);
 	const currentStrokeColor = resolveStrokeColor(toolStyle);
@@ -848,26 +863,14 @@ export function PhotoEditor() {
 		[activeStampText, customStamps, handleSelectStampText, showToast],
 	);
 
+	//! Що саме змінюється при зміні розміру (інструмент, фігура, штамп) вирішує чиста applySizeChange
 	const handleChangeSize = useCallback(
 		(sz: number) => {
-			if ((currentMode === 'stamp' || currentMode === 'select') && stampCategory === 'shapes') {
-				setShapeSizes((prev) => ({
-					...prev,
-					[selectedShape]: sz,
-				}));
-			}
+			const change = applySizeChange(toolStyle, sz);
+			setToolSizes(change.toolSizes);
+			setShapeSizes(change.shapeSizes);
 
-			setToolSizes((prev) => ({
-				...prev,
-				[currentMode]: sz,
-				...(currentMode === 'select' ? { stamp: sz } : {}),
-			}));
-
-			if (
-				!sizeLocked &&
-				(currentMode === 'stamp' || currentMode === 'select') &&
-				stampCategory !== 'shapes'
-			) {
+			if (!sizeLocked && change.isRememberable) {
 				setNoteSizes((prev) => ({
 					...prev,
 					[getStampKey(selectedNote, selectedAccidental, activeStampText)]: sz,
@@ -891,9 +894,8 @@ export function PhotoEditor() {
 			getStampKey,
 			selectedAccidental,
 			selectedNote,
-			selectedShape,
 			sizeLocked,
-			stampCategory,
+			toolStyle,
 		],
 	);
 
@@ -919,142 +921,30 @@ export function PhotoEditor() {
 		],
 	);
 
-	const handleChangeMainColor = useCallback(
-		(color: string) => {
-			if (currentMode === 'stamp' || currentMode === 'select') {
-				if (stampCategory === 'shapes') {
-					if (selectedShape === 'arrow') {
-						setShapeColors((prev) => ({
-							...prev,
-							arrow: { main: color, stroke: color },
-						}));
-						stageRef.current?.updateActiveStampProps(
-							currentSize,
-							activeStampText || selectedShape,
-							color,
-							color,
-						);
-						return;
-					}
-					setShapeColors((prev) => ({
-						...prev,
-						[selectedShape]: {
-							...prev[selectedShape],
-							main: color,
-						},
-					}));
-					stageRef.current?.updateActiveStampProps(
-						currentSize,
-						activeStampText || selectedShape,
-						color,
-						currentStrokeColor,
-					);
-					return;
-				}
-				setCategoryColors((prev) => ({
-					...prev,
-					[stampCategory]: {
-						...prev[stampCategory],
-						main: color,
-					},
-				}));
-				stageRef.current?.updateActiveStampProps(
-					currentSize,
-					activeStampText || `${selectedNote}${selectedAccidental}`,
-					color,
-					currentStrokeColor,
-				);
-			} else {
-				setToolColors((prev) => ({
-					...prev,
-					pencil: {
-						...prev.pencil,
-						main: color,
-					},
-				}));
-			}
+	//! Заливка й обводка змінюються за одним правилом (applyColorChange): раніше це були два дзеркальні обробники по ~70 рядків
+	const handleChangeColor = useCallback(
+		(kind: ColorKind, color: string) => {
+			const change = applyColorChange(toolStyle, kind, color);
+			setToolColors(change.toolColors);
+			setCategoryColors(change.categoryColors);
+			setShapeColors(change.shapeColors);
+			if (!change.stamp) return;
+
+			if (change.outlineDisabled) showToast('Обводку вимкнено');
+
+			const fallbackText = stampCategory === 'shapes' ? selectedShape : `${selectedNote}${selectedAccidental}`;
+			// Only an outline change of a non-arrow stamp also tells the stage about the badge mode
+			const badgeMode = kind === 'stroke' && !change.isArrow ? stampBadgeMode : undefined;
+			stageRef.current?.updateActiveStampProps(
+				currentSize,
+				activeStampText || fallbackText,
+				change.stamp.main,
+				change.stamp.stroke,
+				badgeMode,
+			);
 		},
 		[
 			activeStampText,
-			currentMode,
-			currentSize,
-			currentStrokeColor,
-			selectedAccidental,
-			selectedNote,
-			selectedShape,
-			stampCategory,
-		],
-	);
-
-	const handleChangeStrokeColor = useCallback(
-		(color: string) => {
-			if (currentMode === 'stamp' || currentMode === 'select') {
-				if (stampCategory === 'shapes') {
-					if (selectedShape === 'arrow') {
-						setShapeColors((prev) => ({
-							...prev,
-							arrow: { main: color, stroke: color },
-						}));
-						stageRef.current?.updateActiveStampProps(
-							currentSize,
-							activeStampText || selectedShape,
-							color,
-							color,
-						);
-						return;
-					}
-					setShapeColors((prev) => ({
-						...prev,
-						[selectedShape]: {
-							...prev[selectedShape],
-							stroke: color,
-						},
-					}));
-					if (color === 'transparent') {
-						showToast('Обводку вимкнено');
-					}
-					stageRef.current?.updateActiveStampProps(
-						currentSize,
-						activeStampText || selectedShape,
-						currentMainColor,
-						color,
-						stampBadgeMode,
-					);
-					return;
-				}
-				setCategoryColors((prev) => ({
-					...prev,
-					[stampCategory]: {
-						...prev[stampCategory],
-						stroke: color,
-					},
-				}));
-
-				if (color === 'transparent') {
-					showToast('Обводку вимкнено');
-				}
-
-				stageRef.current?.updateActiveStampProps(
-					currentSize,
-					activeStampText || `${selectedNote}${selectedAccidental}`,
-					currentMainColor,
-					color,
-					stampBadgeMode,
-				);
-			} else {
-				setToolColors((prev) => ({
-					...prev,
-					pencil: {
-						...prev.pencil,
-						stroke: color,
-					},
-				}));
-			}
-		},
-		[
-			activeStampText,
-			currentMainColor,
-			currentMode,
 			currentSize,
 			selectedAccidental,
 			selectedNote,
@@ -1062,7 +952,18 @@ export function PhotoEditor() {
 			showToast,
 			stampBadgeMode,
 			stampCategory,
+			toolStyle,
 		],
+	);
+
+	const handleChangeMainColor = useCallback(
+		(color: string) => handleChangeColor('main', color),
+		[handleChangeColor],
+	);
+
+	const handleChangeStrokeColor = useCallback(
+		(color: string) => handleChangeColor('stroke', color),
+		[handleChangeColor],
 	);
 
 	// Toggle stamp outline vs solid badge mode
