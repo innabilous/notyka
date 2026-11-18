@@ -8,7 +8,6 @@ import { BrandLogo } from '@/components/common/brand-logo';
 import {
 	DEFAULT_BLANK_HEIGHT,
 	DEFAULT_BLANK_WIDTH,
-	DRAG_SLOP,
 	DRAWING_STAMP_AUTO_COMMIT_DELAY_MS,
 	MAX_HISTORY,
 	MAX_SCALE,
@@ -66,14 +65,16 @@ import {
 	onSelectUp,
 	tryStartMultiDrag,
 } from '@/services/editor-tools/select-tool.service';
+import {
+	StampToolContext,
+	onStampCancel,
+	onStampDown,
+	onStampMove,
+	onStampUp,
+} from '@/services/editor-tools/stamp-tool.service';
 import { drawStroke, replayStrokes } from '@/services/stroke-renderer.service';
 import { computeSafeExportScale } from '@/helpers/export-scale.helpers';
-import {
-	buildShapePreset,
-	clampArrowHead,
-	isPointInCornerResizeHandle,
-	ShapePreset,
-} from '@/helpers/geometry.helpers';
+import { ShapePreset } from '@/helpers/geometry.helpers';
 import {
 	distributeRulersEvenly,
 	getClosestRulerY,
@@ -112,21 +113,12 @@ import {
 import { isKeyboardOwnedByTarget } from '@/helpers/hotkeys.helpers';
 import { createId } from '@/helpers/id.helpers';
 import {
-	calculateStampBox,
 	clampStampPosition,
 	drawAreaSelectionOverlay,
 	drawMultiSelectionBox,
 	drawRulers,
 	drawSmartGuide,
 	drawStamp,
-	getHandleCoords,
-	getStampItemHorizontalSnap,
-	isPointInDelete,
-	isPointInHandle,
-	isPointInResizeHandle,
-	isPointInRotateHandle,
-	isPointInStamp,
-	isPointInStampBounds,
 	invalidateCanvasThemeCache,
 } from '@/services/canvas-renderer.service';
 import {
@@ -1377,92 +1369,104 @@ export function CanvasStage({
 		[render, saveHistoryIfChanged],
 	);
 
+	const getStampToolContext = useCallback(
+		(): StampToolContext => ({
+			currentMode,
+			stampCategory,
+			selectedShape,
+			selectFilterCategory,
+			deleteBtnOn,
+			resizeHandlesOn,
+			rulersSnap,
+			rulersSnapItems,
+			drawDuplicateMode,
+			activeStampText,
+			stampBadgeMode,
+			isAutoCountMode,
+			currentAutoCountIndex,
+			currentAutoCountSeqId,
+			currentSize,
+			mainColor,
+			strokeColor,
+			u: uRef.current,
+			scale: scaleRef.current,
+			pixelsPerCssPixel: getPixelsPerCssPixel(),
+			canvasWidth: canvasRef.current?.width ?? 10000,
+			canvasHeight: canvasRef.current?.height ?? 10000,
+			measureCtx: canvasRef.current?.getContext('2d') ?? null,
+			layers: layersRef.current,
+			rulers: rulersListRef.current,
+			activeStamp: activeStampRef.current,
+			activeOrig: activeOrigRef.current,
+			dragStartPt: dragStartPtRef.current,
+			dragOffset: dragOffsetRef.current,
+			dragMoved: dragMovedRef.current,
+			isDraggingStamp: isDraggingStampRef.current,
+			isDraggingHandle: isDraggingHandleRef.current,
+			isDraggingResize: isDraggingResizeRef.current,
+			isDraggingRotate: isDraggingRotateRef.current,
+			isDraggingCorner: isDraggingCornerRef.current,
+			rotateStartAngle: rotateStartAngleRef.current,
+			rotateInitialAngle: rotateInitialAngleRef.current,
+			resizeStartSize: resizeStartSizeRef.current,
+			resizeStartDist: resizeStartDistRef.current,
+			resizeStartWidth: resizeStartWidthRef.current,
+			resizeStartHeight: resizeStartHeightRef.current,
+			activeSnapGuide: activeSnapGuideRef.current,
+			isDrawingStamp: isDrawingStampRef.current,
+			currentDrawingPath: currentDrawingPathRef.current,
+			accumulatedDrawingPaths: accumulatedDrawingPathsRef.current,
+			selectedStampIds: selectedStampIdsRef.current,
+			lastShapePresets: lastShapePresetsRef.current,
+			commitActiveStamp,
+			deleteActiveStamp,
+			onSelectStamp,
+			onSelectedCountChange,
+			onAdvanceAutoCount,
+			onChangeSize,
+			onDrawingPendingChange,
+			saveHistory,
+			render,
+			scheduleRender,
+		}),
+		[
+			activeStampText,
+			commitActiveStamp,
+			currentAutoCountIndex,
+			currentAutoCountSeqId,
+			currentMode,
+			currentSize,
+			deleteActiveStamp,
+			deleteBtnOn,
+			drawDuplicateMode,
+			getPixelsPerCssPixel,
+			isAutoCountMode,
+			mainColor,
+			onAdvanceAutoCount,
+			onChangeSize,
+			onDrawingPendingChange,
+			onSelectStamp,
+			onSelectedCountChange,
+			render,
+			resizeHandlesOn,
+			rulersSnap,
+			rulersSnapItems,
+			saveHistory,
+			scheduleRender,
+			selectFilterCategory,
+			selectedShape,
+			stampBadgeMode,
+			stampCategory,
+			strokeColor,
+		],
+	);
+
 	const placeStamp = useCallback(
 		(pt: Point) => {
 			dragStartPtRef.current = pt;
 			dragMovedRef.current = false;
 
-			const canvas = canvasRef.current;
-			if (!canvas) return;
-			const ctx = canvas.getContext('2d');
-			if (!ctx) return;
-
-			// Deselect active stamp in 'stamp' mode if it belongs to a different category
-			if (currentMode === 'stamp' && activeStampRef.current) {
-				if (getStampCategory(activeStampRef.current) !== stampCategory) {
-					commitActiveStamp(false);
-				}
-			}
-
-			// Commit active stamp in 'stamp' mode if it does not match current category or shape type
-			if (
-				currentMode === 'stamp' &&
-				activeStampRef.current &&
-				(getStampCategory(activeStampRef.current) !== stampCategory ||
-					(stampCategory === 'shapes' &&
-						(activeStampRef.current.shapeType || 'rect') !== selectedShape))
-			) {
-				commitActiveStamp(false);
-			}
-
-			// Deselect active stamp in 'select' mode if it does not match the active category filter
-			if (
-				currentMode === 'select' &&
-				selectFilterCategory !== 'all' &&
-				activeStampRef.current &&
-				getStampCategory(activeStampRef.current) !== selectFilterCategory
-			) {
-				commitActiveStamp(false);
-			}
-
-			const active = activeStampRef.current;
-
-			// 0. Trash button click on active stamp
-			if (active && deleteBtnOn && isPointInDelete(pt, active, uRef.current, ctx)) {
-				deleteActiveStamp();
-				return;
-			}
-
-			// 0.05. Rotate handle click on active shape
-			if (active && isPointInRotateHandle(pt, active, uRef.current, ctx)) {
-				isDraggingRotateRef.current = true;
-				rotateStartAngleRef.current = Math.atan2(pt.y - active.y, pt.x - active.x);
-				rotateInitialAngleRef.current = active.rotation || 0;
-				return;
-			}
-
-			// 0.08. Corner resize handle click on active shape (rect / circle)
-			if (active && resizeHandlesOn && isShapeStamp(active) && active.shapeType !== 'arrow') {
-				const corner = isPointInCornerResizeHandle(pt, active, uRef.current);
-				if (corner) {
-					isDraggingCornerRef.current = corner;
-					dragStartPtRef.current = pt;
-					return;
-				}
-			}
-
-			// 0.1. Resize handle click on active stamp (left or right)
-			if (active && resizeHandlesOn) {
-				const resizeSide = isPointInResizeHandle(pt, active, uRef.current, ctx);
-				if (resizeSide) {
-					isDraggingResizeRef.current = resizeSide;
-					resizeStartSizeRef.current = active.size;
-					resizeStartDistRef.current = Math.max(10 * uRef.current, Math.abs(pt.x - active.x));
-					resizeStartWidthRef.current = active.width || active.size * 2;
-					resizeStartHeightRef.current = active.height || active.size * 1.5;
-					return;
-				}
-			}
-
-			// 1. Handle drag on active stamp
-			if (active && isPointInHandle(pt, active, uRef.current, ctx)) {
-				isDraggingHandleRef.current = true;
-				const h = getHandleCoords(active, uRef.current, ctx);
-				dragOffsetRef.current = { x: pt.x - h.x, y: pt.y - h.y };
-				return;
-			}
-
-			// 2. Drag multi-selected group of stamps by any point inside its bounding box
+			// 1. Multi-selection group drag
 			if (selectedStampIdsRef.current.size > 1) {
 				const sCtx = getSelectToolContext();
 				if (tryStartMultiDrag(pt, sCtx)) {
@@ -1474,56 +1478,45 @@ export function CanvasStage({
 				}
 			}
 
-			// 2.5. Drag active stamp by its body or full bounding box
-			if (
-				active &&
-				(isPointInStamp(pt, active, uRef.current, ctx) ||
-					isPointInStampBounds(pt, active, uRef.current, ctx))
-			) {
-				isDraggingStampRef.current = true;
-				dragOffsetRef.current = { x: pt.x - active.x, y: pt.y - active.y };
+			// 2. Shape tool creation
+			if (stampCategory === 'shapes' && currentMode === 'stamp') {
+				commitActiveStamp(false);
+				const sCtx = getShapeToolContext();
+				onShapeDown(pt, sCtx);
+				isCreatingShapeRef.current = sCtx.isCreatingShape;
+				shapeStartPtRef.current = sCtx.shapeStartPt;
+				activeStampRef.current = sCtx.activeStamp;
+				activeOrigRef.current = sCtx.activeOrig;
 				return;
 			}
 
-			// 3. Selection of existing stamps from top to bottom
-			for (let i = layersRef.current.length - 1; i >= 0; i--) {
-				const l = layersRef.current[i];
-				if (l.type === 'stamp') {
-					if (isPointInStamp(pt, l.stamp, uRef.current, ctx)) {
-						// In 'select' mode with a category filter, skip non-matching categories
-						if (
-							currentMode === 'select' &&
-							selectFilterCategory !== 'all' &&
-							getStampCategory(l.stamp) !== selectFilterCategory
-						) {
-							continue;
-						}
-
-						commitActiveStamp(false);
-						const selected = l.stamp;
-						selectedStampIdsRef.current = new Set([selected.id]);
-						onSelectedCountChange?.(1);
-
-						if (isShapeStamp(selected)) {
-							const shapeT = selected.shapeType || 'rect';
-							lastShapePresetsRef.current[shapeT] = buildShapePreset(selected, currentSize);
-						}
-						activeStampRef.current = selected;
-						activeOrigRef.current = JSON.stringify(selected);
-
-						//! Якщо в режимі штампа користувач клікає на штамп іншої категорії / форми,
-						//! перемикаємо панель на нього (UX-8), замість непомітного створення дубля поверх
-						onSelectStamp(selected);
-
-						isDraggingStampRef.current = true;
-						dragOffsetRef.current = { x: pt.x - selected.x, y: pt.y - selected.y };
-						render();
-						return;
-					}
-				}
+			// 3. Stamp tool operations
+			const stCtx = getStampToolContext();
+			if (onStampDown(pt, stCtx)) {
+				activeStampRef.current = stCtx.activeStamp;
+				activeOrigRef.current = stCtx.activeOrig;
+				dragStartPtRef.current = stCtx.dragStartPt;
+				dragOffsetRef.current = stCtx.dragOffset;
+				dragMovedRef.current = stCtx.dragMoved;
+				isDraggingStampRef.current = stCtx.isDraggingStamp;
+				isDraggingHandleRef.current = stCtx.isDraggingHandle;
+				isDraggingResizeRef.current = stCtx.isDraggingResize;
+				isDraggingRotateRef.current = stCtx.isDraggingRotate;
+				isDraggingCornerRef.current = stCtx.isDraggingCorner;
+				rotateStartAngleRef.current = stCtx.rotateStartAngle;
+				rotateInitialAngleRef.current = stCtx.rotateInitialAngle;
+				resizeStartSizeRef.current = stCtx.resizeStartSize;
+				resizeStartDistRef.current = stCtx.resizeStartDist;
+				resizeStartWidthRef.current = stCtx.resizeStartWidth;
+				resizeStartHeightRef.current = stCtx.resizeStartHeight;
+				activeSnapGuideRef.current = stCtx.activeSnapGuide;
+				isDrawingStampRef.current = stCtx.isDrawingStamp;
+				currentDrawingPathRef.current = stCtx.currentDrawingPath;
+				selectedStampIdsRef.current = stCtx.selectedStampIds;
+				return;
 			}
 
-			// 3.5. Clicking empty space in 'select' mode starts area selection or clears active selection
+			// 4. Empty space in select mode
 			if (currentMode === 'select') {
 				const sCtx = getSelectToolContext();
 				onSelectEmptyDown(pt, sCtx);
@@ -1533,568 +1526,27 @@ export function CanvasStage({
 				dragMovedRef.current = sCtx.dragMoved;
 				return;
 			}
-
-			// 4. Freehand drawing stamp category
-			if (stampCategory === 'draw') {
-				if (drawDuplicateMode && active && active.isDrawing) {
-					commitActiveStamp(false);
-					const snapY = rulersSnap
-						? getClosestRulerY(pt.y, rulersListRef.current, 16 * uRef.current)
-						: null;
-					const finalY = snapY !== null ? snapY : pt.y;
-
-					const clonedPaths = active.paths
-						? active.paths.map((p) => ({
-								points: p.points.map((pth) => ({ ...pth })),
-							}))
-						: undefined;
-
-					let finalX = pt.x;
-					if (rulersSnapItems) {
-						const tempDrawStamp: StampItem = {
-							...active,
-							id: 'temp_draw_snap',
-							x: pt.x,
-							y: finalY,
-						};
-						const { snappedX, guide } = getStampItemHorizontalSnap(
-							pt.x,
-							finalY,
-							tempDrawStamp,
-							getStamps(),
-							rulersListRef.current,
-							uRef.current,
-							ctx,
-						);
-						finalX = snappedX;
-						activeSnapGuideRef.current = guide;
-					} else {
-						activeSnapGuideRef.current = null;
-					}
-
-					const cloned: StampItem = {
-						...active,
-						id: createId('draw'),
-						x: finalX,
-						y: finalY,
-						paths: clonedPaths,
-						rawBounds: active.rawBounds ? { ...active.rawBounds } : undefined,
-					};
-
-					const clamped = clampStampPosition(cloned.x, cloned.y, cloned, uRef.current, ctx);
-					cloned.x = clamped.x;
-					cloned.y = clamped.y;
-
-					layersRef.current.push({
-						type: 'stamp',
-						id: cloned.id,
-						stamp: cloned,
-					});
-
-					activeStampRef.current = cloned;
-					activeOrigRef.current = JSON.stringify(cloned);
-					isDraggingStampRef.current = true;
-					dragOffsetRef.current = { x: 0, y: 0 };
-
-					saveHistory();
-					render();
-					onSelectStamp(cloned);
-					return;
-				}
-
-				// Cancel active debounce timer without finalizing so consecutive strokes merge into one stamp
-				if (drawDebounceTimerRef.current) {
-					clearTimeout(drawDebounceTimerRef.current);
-					drawDebounceTimerRef.current = null;
-					onDrawingPendingChange?.(false);
-				} else {
-					commitActiveStamp(false);
-				}
-				isDrawingStampRef.current = true;
-				currentDrawingPathRef.current = [pt];
-				scheduleRender();
-				return;
-			}
-
-			// 4.1. Geometric shapes stamp category
-			if (stampCategory === 'shapes') {
-				commitActiveStamp(false);
-				const ctx = getShapeToolContext();
-				onShapeDown(pt, ctx);
-				isCreatingShapeRef.current = ctx.isCreatingShape;
-				shapeStartPtRef.current = ctx.shapeStartPt;
-				activeStampRef.current = ctx.activeStamp;
-				activeOrigRef.current = ctx.activeOrig;
-				return;
-			}
-
-			// 5. Create new stamp at clicked position
-			commitActiveStamp(false);
-			const stampText = activeStampText ?? '';
-			if (!stampText.trim()) {
-				return;
-			}
-			const snapY = rulersSnap
-				? getClosestRulerY(pt.y, rulersListRef.current, 16 * uRef.current)
-				: null;
-			const finalY = snapY !== null ? snapY : pt.y;
-
-			let finalX = pt.x;
-			if (rulersSnapItems) {
-				const tempNewStamp: StampItem = {
-					id: 'temp_new_snap',
-					x: pt.x,
-					y: finalY,
-					size: currentSize,
-					category: stampCategory || 'custom',
-					text: stampText,
-					mainColor,
-					strokeColor,
-					badgeMode: stampBadgeMode,
-				};
-				const { snappedX, guide } = getStampItemHorizontalSnap(
-					pt.x,
-					finalY,
-					tempNewStamp,
-					getStamps(),
-					rulersListRef.current,
-					uRef.current,
-					ctx,
-				);
-				finalX = snappedX;
-				activeSnapGuideRef.current = guide;
-			} else {
-				activeSnapGuideRef.current = null;
-			}
-
-			const isAuto = Boolean(isAutoCountMode && stampCategory === 'count');
-
-			const newStamp: StampItem = {
-				id: createId('stamp'),
-				x: finalX,
-				y: finalY,
-				size: currentSize,
-				category: stampCategory || 'custom',
-				text: stampText,
-				mainColor,
-				strokeColor,
-				badgeMode: stampBadgeMode,
-				isAutoCount: isAuto,
-				autoCountIndex: isAuto ? currentAutoCountIndex : undefined,
-				autoCountSeqId: isAuto ? currentAutoCountSeqId : undefined,
-			};
-			// Ensure newly created stamp stays within canvas boundaries
-			const clamped = clampStampPosition(newStamp.x, newStamp.y, newStamp, uRef.current, ctx);
-			newStamp.x = clamped.x;
-			newStamp.y = clamped.y;
-			activeStampRef.current = newStamp;
-			activeOrigRef.current = JSON.stringify(newStamp);
-			layersRef.current.push({
-				type: 'stamp',
-				id: newStamp.id,
-				stamp: newStamp,
-			});
-			isDraggingStampRef.current = true;
-			dragMovedRef.current = false;
-			dragOffsetRef.current = { x: 0, y: 0 };
-			if (isAuto) {
-				onAdvanceAutoCount?.();
-			}
-			saveHistory();
-			render();
 		},
 		[
-			activeStampText,
 			commitActiveStamp,
 			currentMode,
-			currentSize,
-			currentAutoCountIndex,
-			currentAutoCountSeqId,
-			deleteActiveStamp,
-			deleteBtnOn,
-			drawDuplicateMode,
 			getSelectToolContext,
 			getShapeToolContext,
-			isAutoCountMode,
-			mainColor,
-			onAdvanceAutoCount,
-			onDrawingPendingChange,
-			onSelectStamp,
-			onSelectedCountChange,
-			render,
-			resizeHandlesOn,
-			rulersSnap,
-			rulersSnapItems,
-			saveHistory,
-			scheduleRender,
-			selectedShape,
-			selectFilterCategory,
-			stampBadgeMode,
+			getStampToolContext,
 			stampCategory,
-			strokeColor,
 		],
 	);
 
 	const moveActive = useCallback(
 		(pt: Point) => {
-			const active = activeStampRef.current;
-			if (!active) return;
-
-			// 0. Rotate shape around its center
-			if (isDraggingRotateRef.current) {
-				dragMovedRef.current = true;
-				const currentAngle = Math.atan2(pt.y - active.y, pt.x - active.x);
-				const delta = currentAngle - rotateStartAngleRef.current;
-				let angle = rotateInitialAngleRef.current + delta;
-				// Magnetic snap to 0, 90, 180, 270 degrees
-				const snapAngles = [0, Math.PI / 2, Math.PI, -Math.PI / 2, -Math.PI, Math.PI * 2];
-				for (const sa of snapAngles) {
-					if (Math.abs(angle - sa) < (5 * Math.PI) / 180) {
-						angle = sa;
-						break;
-					}
-				}
-				active.rotation = angle;
-				const canvas = canvasRef.current;
-				const ctx = canvas?.getContext('2d');
-				if (ctx) {
-					const clamped = clampStampPosition(active.x, active.y, active, uRef.current, ctx);
-					active.x = clamped.x;
-					active.y = clamped.y;
-				}
-				const layer = layersRef.current.find((l) => l.type === 'stamp' && l.id === active.id);
-				if (layer && layer.type === 'stamp') {
-					layer.stamp = active;
-				}
-				render();
-				return;
-			}
-
-			// 0.1. Resize shape via corner handles without altering stroke width
-			if (isDraggingCornerRef.current) {
-				dragMovedRef.current = true;
-				const rot = active.rotation || 0;
-				const cos = Math.cos(-rot);
-				const sin = Math.sin(-rot);
-				const dx = pt.x - active.x;
-				const dy = pt.y - active.y;
-				const lx = dx * cos - dy * sin;
-				const ly = dx * sin + dy * cos;
-
-				const U = uRef.current;
-				const canvas = canvasRef.current;
-				const canvasW = canvas?.width ?? 10000;
-				const canvasH = canvas?.height ?? 10000;
-				const lw = Math.max(1 * U, (active.strokeWidth || active.size || 2) * U);
-				const halfLw = lw / 2;
-
-				let propW = Math.max(10 * U, Math.abs(lx) * 2);
-				let propH = Math.max(10 * U, Math.abs(ly) * 2);
-
-				const maxProjW = Math.max(1, Math.min(active.x, canvasW - active.x) - halfLw);
-				const maxProjH = Math.max(1, Math.min(active.y, canvasH - active.y) - halfLw);
-
-				let curProjW: number;
-				let curProjH: number;
-
-				if (active.shapeType === 'circle') {
-					const rx = propW / 2;
-					const ry = propH / 2;
-					const rCos = Math.cos(rot);
-					const rSin = Math.sin(rot);
-					curProjW = Math.sqrt((rx * rCos) ** 2 + (ry * rSin) ** 2);
-					curProjH = Math.sqrt((rx * rSin) ** 2 + (ry * rCos) ** 2);
-				} else {
-					const absCos = Math.abs(Math.cos(rot));
-					const absSin = Math.abs(Math.sin(rot));
-					curProjW = (propW / 2) * absCos + (propH / 2) * absSin;
-					curProjH = (propW / 2) * absSin + (propH / 2) * absCos;
-				}
-
-				const scaleFactor = Math.min(
-					1,
-					maxProjW / Math.max(1, curProjW),
-					maxProjH / Math.max(1, curProjH),
-				);
-				propW *= scaleFactor;
-				propH *= scaleFactor;
-
-				active.width = Math.max(6, Math.round(propW / U));
-				active.height = Math.max(6, Math.round(propH / U));
-
-				const layer = layersRef.current.find((l) => l.type === 'stamp' && l.id === active.id);
-				if (layer && layer.type === 'stamp') {
-					layer.stamp = active;
-				}
-				render();
-				return;
-			}
-
-			if (isDraggingResizeRef.current) {
-				// For arrows, move tail (left) or head (right) directly without changing stroke width
-				if (active.shapeType === 'arrow') {
-					dragMovedRef.current = true;
-					const canvas = canvasRef.current;
-					const canvasW = canvas?.width ?? 10000;
-					const canvasH = canvas?.height ?? 10000;
-					const U = uRef.current;
-					const lw = Math.max(1 * U, (active.strokeWidth || active.size || 2) * U);
-					const halfLw = lw / 2;
-
-					if (isDraggingResizeRef.current === 'left') {
-						const head = { x: active.endX ?? active.x, y: active.endY ?? active.y };
-						const clampedTailX = Math.max(halfLw, Math.min(canvasW - halfLw, pt.x));
-						const clampedTailY = Math.max(halfLw, Math.min(canvasH - halfLw, pt.y));
-						active.x = clampedTailX;
-						active.y = clampedTailY;
-						const clampedHead = clampArrowHead(
-							{ x: clampedTailX, y: clampedTailY },
-							head,
-							lw,
-							canvasW,
-							canvasH,
-						);
-						active.endX = clampedHead.x;
-						active.endY = clampedHead.y;
-					} else {
-						const clampedHead = clampArrowHead(
-							{ x: active.x, y: active.y },
-							pt,
-							lw,
-							canvasW,
-							canvasH,
-						);
-						active.endX = clampedHead.x;
-						active.endY = clampedHead.y;
-					}
-					const layer = layersRef.current.find(
-						(l) => l.type === 'stamp' && l.id === active.id,
-					);
-					if (layer && layer.type === 'stamp') {
-						layer.stamp = active;
-					}
-					render();
-					return;
-				}
-
-				const currentDist = Math.abs(pt.x - active.x);
-				const startDist = resizeStartDistRef.current;
-				const ratio = currentDist / startDist;
-				const newCalculatedSize = Math.max(
-					1,
-					Math.min(100, Math.round(resizeStartSizeRef.current * ratio)),
-				);
-
-				const canvas = canvasRef.current;
-				const ctx = canvas?.getContext('2d');
-				let finalSize = newCalculatedSize;
-
-				if (ctx && canvas) {
-					const canvasW = canvas.width;
-					const canvasH = canvas.height;
-
-					// Check whether stamp/drawing bounding box fits within canvas bounds
-					const doesFit = (s: number) => {
-						const testStamp: StampItem = { ...active, size: s };
-						const box = calculateStampBox(testStamp, uRef.current, ctx);
-						return (
-							box.x >= 0 &&
-							box.x + box.w <= canvasW &&
-							box.y >= 0 &&
-							box.y + box.h <= canvasH
-						);
-					};
-
-					if (finalSize > active.size && !doesFit(finalSize)) {
-						let low = active.size;
-						let high = finalSize;
-						let best = active.size;
-						while (low <= high) {
-							const mid = Math.floor((low + high) / 2);
-							if (doesFit(mid)) {
-								best = mid;
-								low = mid + 1;
-							} else {
-								high = mid - 1;
-							}
-						}
-						finalSize = best;
-					}
-				}
-
-				if (finalSize !== active.size) {
-					dragMovedRef.current = true;
-					// Bring resized stamp to top of layer stack
-					const idx = layersRef.current.findIndex(
-						(l) => l.type === 'stamp' && l.id === active.id,
-					);
-					if (idx !== -1 && idx !== layersRef.current.length - 1) {
-						const [layer] = layersRef.current.splice(idx, 1);
-						layersRef.current.push(layer);
-					}
-
-					active.size = newCalculatedSize;
-					if (active.shapeType === 'rect') {
-						active.width = Math.max(4, Math.round(resizeStartWidthRef.current * ratio));
-						active.height = Math.max(4, Math.round(resizeStartHeightRef.current * ratio));
-					} else if (active.shapeType === 'circle') {
-						const s = Math.max(4, Math.round(resizeStartWidthRef.current * ratio));
-						active.width = s;
-						active.height = s;
-					}
-					const canvas = canvasRef.current;
-					const ctx = canvas?.getContext('2d');
-					if (ctx) {
-						const clamped = clampStampPosition(active.x, active.y, active, uRef.current, ctx);
-						active.x = clamped.x;
-						active.y = clamped.y;
-					}
-					const layer = layersRef.current.find(
-						(l) => l.type === 'stamp' && l.id === active.id,
-					);
-					if (layer && layer.type === 'stamp') {
-						layer.stamp = active;
-					}
-					onChangeSize?.(newCalculatedSize);
-					render();
-				}
-				return;
-			}
-
-			if ((isDraggingHandleRef.current || isDraggingStampRef.current) && !dragMovedRef.current) {
-				const start = dragStartPtRef.current;
-				if (
-					start &&
-					//! Поріг у екранних px: canvas px ділимо на canvas px per CSS px (а не на U)
-					(Math.hypot(pt.x - start.x, pt.y - start.y) * scaleRef.current) /
-						getPixelsPerCssPixel() <
-						DRAG_SLOP
-				) {
-					return;
-				}
-				dragMovedRef.current = true;
-				// Bring dragged stamp to top of layer stack
-				const idx = layersRef.current.findIndex(
-					(l) => l.type === 'stamp' && l.id === active.id,
-				);
-				if (idx !== -1 && idx !== layersRef.current.length - 1) {
-					const [layer] = layersRef.current.splice(idx, 1);
-					layersRef.current.push(layer);
-				}
-
-				const canvas = canvasRef.current;
-				const ctx = canvas?.getContext('2d');
-				if (isDraggingHandleRef.current && ctx) {
-					const h = getHandleCoords(active, uRef.current, ctx);
-					dragOffsetRef.current = { x: pt.x - h.x, y: pt.y - h.y };
-				} else {
-					dragOffsetRef.current = { x: pt.x - active.x, y: pt.y - active.y };
-				}
-			}
-
-			if (isDraggingHandleRef.current) {
-				const canvas = canvasRef.current;
-				const ctx = canvas?.getContext('2d');
-				if (ctx) {
-					// Shift stamp by handle drag delta and clamp within canvas boundaries
-					const h = getHandleCoords(active, uRef.current, ctx);
-					const dx = pt.x - dragOffsetRef.current.x - h.x;
-					const dy = pt.y - dragOffsetRef.current.y - h.y;
-					let targetX = active.x + dx;
-					let targetY = active.y + dy;
-					const snapY = rulersSnap
-						? getClosestRulerY(targetY, rulersListRef.current, 16 * uRef.current)
-						: null;
-					if (snapY !== null) {
-						targetY = snapY;
-					}
-					if (rulersSnapItems) {
-						const { snappedX, guide } = getStampItemHorizontalSnap(
-							targetX,
-							targetY,
-							active,
-							getStamps(),
-							rulersListRef.current,
-							uRef.current,
-							ctx,
-						);
-						targetX = snappedX;
-						activeSnapGuideRef.current = guide;
-					} else {
-						activeSnapGuideRef.current = null;
-					}
-					const clamped = clampStampPosition(targetX, targetY, active, uRef.current, ctx);
-					const shiftX = clamped.x - active.x;
-					const shiftY = clamped.y - active.y;
-					active.x = clamped.x;
-					active.y = clamped.y;
-					if (
-						active.shapeType === 'arrow' &&
-						active.endX !== undefined &&
-						active.endY !== undefined
-					) {
-						active.endX += shiftX;
-						active.endY += shiftY;
-					}
-					const layer = layersRef.current.find(
-						(l) => l.type === 'stamp' && l.id === active.id,
-					);
-					if (layer && layer.type === 'stamp') {
-						layer.stamp = active;
-					}
-					render();
-				}
-			} else if (isDraggingStampRef.current) {
-				const canvas = canvasRef.current;
-				const ctx = canvas?.getContext('2d');
-				if (ctx) {
-					let targetX = pt.x - dragOffsetRef.current.x;
-					let targetY = pt.y - dragOffsetRef.current.y;
-					const snapY = rulersSnap
-						? getClosestRulerY(targetY, rulersListRef.current, 16 * uRef.current)
-						: null;
-					if (snapY !== null) {
-						targetY = snapY;
-					}
-					if (rulersSnapItems) {
-						const { snappedX, guide } = getStampItemHorizontalSnap(
-							targetX,
-							targetY,
-							active,
-							getStamps(),
-							rulersListRef.current,
-							uRef.current,
-							ctx,
-						);
-						targetX = snappedX;
-						activeSnapGuideRef.current = guide;
-					} else {
-						activeSnapGuideRef.current = null;
-					}
-					const clamped = clampStampPosition(targetX, targetY, active, uRef.current, ctx);
-					const shiftX = clamped.x - active.x;
-					const shiftY = clamped.y - active.y;
-					active.x = clamped.x;
-					active.y = clamped.y;
-					if (
-						active.shapeType === 'arrow' &&
-						active.endX !== undefined &&
-						active.endY !== undefined
-					) {
-						active.endX += shiftX;
-						active.endY += shiftY;
-					}
-					const layer = layersRef.current.find(
-						(l) => l.type === 'stamp' && l.id === active.id,
-					);
-					if (layer && layer.type === 'stamp') {
-						layer.stamp = active;
-					}
-					render();
-				}
+			const ctx = getStampToolContext();
+			if (onStampMove(pt, ctx)) {
+				dragMovedRef.current = ctx.dragMoved;
+				dragOffsetRef.current = ctx.dragOffset;
+				activeSnapGuideRef.current = ctx.activeSnapGuide;
 			}
 		},
-		[getPixelsPerCssPixel, onChangeSize, render, rulersSnap, rulersSnapItems],
+		[getStampToolContext],
 	);
 
 	const getRulerToolContext = useCallback(
@@ -2327,22 +1779,25 @@ export function CanvasStage({
 				saveHistory();
 			}
 		}
-		if (isDraggingStampRef.current) {
-			isDraggingStampRef.current = false;
-			if (dragMovedRef.current) {
-				saveHistory();
-			}
-		}
-		isDraggingHandleRef.current = false;
-		isDraggingResizeRef.current = null;
-		isDraggingRotateRef.current = false;
-		isDraggingCornerRef.current = null;
-		if (activeSnapGuideRef.current) {
-			activeSnapGuideRef.current = null;
-		}
+		const stCtx = getStampToolContext();
+		onStampCancel(stCtx);
+		isDrawingStampRef.current = stCtx.isDrawingStamp;
+		currentDrawingPathRef.current = stCtx.currentDrawingPath;
+		isDraggingStampRef.current = stCtx.isDraggingStamp;
+		isDraggingHandleRef.current = stCtx.isDraggingHandle;
+		isDraggingResizeRef.current = stCtx.isDraggingResize;
+		isDraggingRotateRef.current = stCtx.isDraggingRotate;
+		isDraggingCornerRef.current = stCtx.isDraggingCorner;
+		activeSnapGuideRef.current = stCtx.activeSnapGuide;
 		dragMovedRef.current = false;
 		scheduleRender();
-	}, [getSelectToolContext, getShapeToolContext, saveHistory, scheduleRender]);
+	}, [
+		getSelectToolContext,
+		getShapeToolContext,
+		getStampToolContext,
+		saveHistory,
+		scheduleRender,
+	]);
 
 	const pointerUp = useCallback(() => {
 		if (isDraggingRulerRef.current) {
@@ -2417,19 +1872,15 @@ export function CanvasStage({
 			return;
 		}
 
-		if (dragMovedRef.current) {
-			dragMovedRef.current = false;
-			saveHistory();
-		}
-		isDraggingStampRef.current = false;
-		isDraggingHandleRef.current = false;
-		isDraggingResizeRef.current = null;
-		isDraggingRotateRef.current = false;
-		isDraggingCornerRef.current = null;
-		if (activeSnapGuideRef.current) {
-			activeSnapGuideRef.current = null;
-			render();
-		}
+		const stCtx = getStampToolContext();
+		onStampUp(stCtx);
+		isDraggingStampRef.current = stCtx.isDraggingStamp;
+		isDraggingHandleRef.current = stCtx.isDraggingHandle;
+		isDraggingResizeRef.current = stCtx.isDraggingResize;
+		isDraggingRotateRef.current = stCtx.isDraggingRotate;
+		isDraggingCornerRef.current = stCtx.isDraggingCorner;
+		activeSnapGuideRef.current = stCtx.activeSnapGuide;
+		dragMovedRef.current = false;
 	}, [
 		currentMode,
 		finalizeDrawingStamp,
@@ -2438,9 +1889,8 @@ export function CanvasStage({
 		getRulerToolContext,
 		getSelectToolContext,
 		getShapeToolContext,
+		getStampToolContext,
 		onDrawingPendingChange,
-		render,
-		saveHistory,
 		scheduleRender,
 	]);
 
