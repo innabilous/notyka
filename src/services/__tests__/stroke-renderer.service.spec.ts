@@ -205,4 +205,44 @@ describe('replayStrokes', () => {
 		expect(paints).toHaveLength(1);
 		expect(paints[0].path.length).toBe(500);
 	});
+
+	it('replays 2000 strokes x 60 points well within performance budget (Task 104)', () => {
+		let callCount = 0;
+		const fastCtx: StrokeRenderContext = {
+			lineCap: 'round',
+			lineJoin: 'round',
+			lineWidth: 2,
+			strokeStyle: '#000',
+			fillStyle: '#000',
+			globalCompositeOperation: 'source-over',
+			save() {},
+			restore() {},
+			beginPath() {},
+			moveTo() {},
+			lineTo() {},
+			quadraticCurveTo() {},
+			arc() {},
+			stroke() {
+				callCount++;
+			},
+			fill() {},
+			clearRect() {},
+		};
+
+		const strokes: StrokeItem[] = [];
+		for (let i = 0; i < 2000; i++) {
+			const points: number[] = [];
+			for (let j = 0; j < 60; j++) points.push(j, j * 2);
+			strokes.push(stroke({ id: `s_${i}`, seq: i * 2, points }));
+		}
+		const erasers = [stroke({ id: 'e1', kind: 'eraser', seq: 1500, points: [10, 10, 20, 20] })];
+
+		const start = performance.now();
+		replayStrokes(fastCtx, 1240, 1754, strokes, erasers);
+		const duration = performance.now() - start;
+
+		expect(callCount).toBe(2001);
+		// Replaying 2000 strokes without DOM canvas should finish under 500ms
+		expect(duration).toBeLessThan(500);
+	});
 });
