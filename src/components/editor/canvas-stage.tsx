@@ -108,6 +108,7 @@ import {
 	isPointInStampBounds,
 	isPointInStampCenter,
 	isStampInSelection,
+	invalidateCanvasThemeCache,
 } from '@/services/canvas-renderer.service';
 import {
 	computePinchFocal,
@@ -3851,6 +3852,20 @@ export function CanvasStage({
 		reportScale,
 		resetTransform,
 	]);
+
+	//! A-9: Скидаємо кеш кольорів теми й перемальовуємо полотно при зміні теми або акценту
+	useEffect(() => {
+		if (typeof window === 'undefined' || typeof MutationObserver === 'undefined') return;
+		const observer = new MutationObserver(() => {
+			invalidateCanvasThemeCache();
+			scheduleRender();
+		});
+		observer.observe(document.documentElement, {
+			attributes: true,
+			attributeFilter: ['style', 'class', 'data-theme', 'data-mantine-color-scheme'],
+		});
+		return () => observer.disconnect();
+	}, [scheduleRender]);
 
 	return (
 		<Box component="main" id="canvas-container" ref={containerRef}>

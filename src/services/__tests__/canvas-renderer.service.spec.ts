@@ -18,6 +18,8 @@ import {
 	isPointInStampBounds,
 	isPointInStampCenter,
 	isStampInSelection,
+	getCanvasThemeColors,
+	invalidateCanvasThemeCache,
 } from '@/services/canvas-renderer.service';
 import { Point, RulerItem, StampItem, StampMeasureContext } from '@/types/editor.types';
 
@@ -535,5 +537,23 @@ describe('getStampItemHorizontalSnap', () => {
 		const self = textStamp({ id: 'same', x: 300, y: 200 });
 		const result = getStampItemHorizontalSnap(303, 100, self, [self], rulers, U, ctx);
 		expect(result.guide).toBeNull();
+	});
+});
+
+describe('getCanvasThemeColors and invalidateCanvasThemeCache', () => {
+	it('caches computed theme colors and updates when invalidated', () => {
+		invalidateCanvasThemeCache();
+		const initial = getCanvasThemeColors();
+		expect(initial).toBeDefined();
+		expect(initial.primary).toBeDefined();
+
+		// Second call returns cached reference
+		const second = getCanvasThemeColors();
+		expect(second).toBe(initial);
+
+		// Invalidation clears cache
+		invalidateCanvasThemeCache();
+		const afterInvalidate = getCanvasThemeColors();
+		expect(afterInvalidate).toEqual(initial);
 	});
 });

@@ -31,12 +31,20 @@ export interface CanvasThemeColors {
 	badge: string;
 }
 
+let cachedThemeColors: CanvasThemeColors | null = null;
+
+export function invalidateCanvasThemeCache(): void {
+	cachedThemeColors = null;
+}
+
 export function getCanvasThemeColors(): CanvasThemeColors {
+	if (cachedThemeColors) return cachedThemeColors;
+
 	if (typeof window !== 'undefined') {
 		const docStyle = getComputedStyle(document.documentElement);
 		const accent = docStyle.getPropertyValue('--accent')?.trim();
 		if (accent) {
-			return {
+			cachedThemeColors = {
 				primary: accent,
 				border: accent,
 				subtle: `color-mix(in srgb, ${accent} 16%, transparent)`,
@@ -44,9 +52,10 @@ export function getCanvasThemeColors(): CanvasThemeColors {
 				guide: accent,
 				badge: accent,
 			};
+			return cachedThemeColors;
 		}
 	}
-	return {
+	cachedThemeColors = {
 		primary: '#3b82f6',
 		border: '#3b82f6',
 		subtle: 'rgba(59, 130, 246, 0.16)',
@@ -54,6 +63,7 @@ export function getCanvasThemeColors(): CanvasThemeColors {
 		guide: '#3b82f6',
 		badge: '#2563eb',
 	};
+	return cachedThemeColors;
 }
 
 function getTrashPaths(): Path2D[] {
