@@ -58,15 +58,21 @@ import {
 	onShapeMove,
 	onShapeUp,
 } from '@/services/editor-tools/shape-tool.service';
+import {
+	SelectToolContext,
+	onSelectCancel,
+	onSelectEmptyDown,
+	onSelectMove,
+	onSelectUp,
+	tryStartMultiDrag,
+} from '@/services/editor-tools/select-tool.service';
 import { drawStroke, replayStrokes } from '@/services/stroke-renderer.service';
 import { computeSafeExportScale } from '@/helpers/export-scale.helpers';
 import {
 	buildShapePreset,
 	clampArrowHead,
-	clampGroupDelta,
 	isPointInCornerResizeHandle,
 	ShapePreset,
-	shouldAddLassoPoint,
 } from '@/helpers/geometry.helpers';
 import {
 	distributeRulersEvenly,
@@ -114,7 +120,6 @@ import {
 	drawSmartGuide,
 	drawStamp,
 	getHandleCoords,
-	getMultiSelectionBounds,
 	getStampItemHorizontalSnap,
 	isPointInDelete,
 	isPointInHandle,
@@ -122,7 +127,6 @@ import {
 	isPointInRotateHandle,
 	isPointInStamp,
 	isPointInStampBounds,
-	isStampInSelection,
 	invalidateCanvasThemeCache,
 } from '@/services/canvas-renderer.service';
 import {
@@ -828,6 +832,44 @@ export function CanvasStage({
 		[finalizeDrawingStamp, render, saveHistoryIfChanged],
 	);
 
+	const getSelectToolContext = useCallback(
+		(): SelectToolContext => ({
+			areaSelectEnabled,
+			selectionShape,
+			selectionMode,
+			selectFilterCategory,
+			u: uRef.current,
+			measureCtx: canvasRef.current?.getContext('2d') ?? null,
+			stamps: getStamps(),
+			selectedStampIds: selectedStampIdsRef.current,
+			isAreaSelecting: isAreaSelectingRef.current,
+			areaSelectPoints: areaSelectPointsRef.current,
+			dragStartPt: dragStartPtRef.current,
+			dragMoved: dragMovedRef.current,
+			isDraggingMulti: isDraggingMultiRef.current,
+			multiDragStartPt: multiDragStartPtRef.current,
+			multiDragOffsets: multiDragOffsetsRef.current,
+			activeStamp: activeStampRef.current,
+			activeOrig: activeOrigRef.current,
+			onSelectedCountChange,
+			onSelectStamp,
+			commitActiveStamp,
+			saveHistory,
+			scheduleRender,
+		}),
+		[
+			areaSelectEnabled,
+			commitActiveStamp,
+			onSelectStamp,
+			onSelectedCountChange,
+			saveHistory,
+			scheduleRender,
+			selectFilterCategory,
+			selectionMode,
+			selectionShape,
+		],
+	);
+
 	const syncCategorySizes = useCallback(
 		(category: StampCategory, size: number, shapeType?: ShapeType) => {
 			let updatedCount = 0;
@@ -1422,34 +1464,12 @@ export function CanvasStage({
 
 			// 2. Drag multi-selected group of stamps by any point inside its bounding box
 			if (selectedStampIdsRef.current.size > 1) {
-				const selectedStamps = getStamps().filter((s) => selectedStampIdsRef.current.has(s.id));
-				const bounds = getMultiSelectionBounds(selectedStamps, uRef.current, ctx);
-				const isInMultiBox =
-					bounds &&
-					pt.x >= bounds.minX &&
-					pt.x <= bounds.maxX &&
-					pt.y >= bounds.minY &&
-					pt.y <= bounds.maxY;
-
-				if (isInMultiBox) {
-					isDraggingMultiRef.current = true;
-					multiDragStartPtRef.current = pt;
-					multiDragOffsetsRef.current = selectedStamps.map((s) => {
-						const posMin = clampStampPosition(-1e9, -1e9, s, uRef.current, ctx);
-						const posMax = clampStampPosition(1e9, 1e9, s, uRef.current, ctx);
-						return {
-							id: s.id,
-							x: s.x,
-							y: s.y,
-							endX: s.endX,
-							endY: s.endY,
-							minDx: posMin.x - s.x,
-							maxDx: posMax.x - s.x,
-							minDy: posMin.y - s.y,
-							maxDy: posMax.y - s.y,
-						};
-					});
-					dragMovedRef.current = false;
+				const sCtx = getSelectToolContext();
+				if (tryStartMultiDrag(pt, sCtx)) {
+					isDraggingMultiRef.current = sCtx.isDraggingMulti;
+					multiDragStartPtRef.current = sCtx.multiDragStartPt;
+					multiDragOffsetsRef.current = sCtx.multiDragOffsets;
+					dragMovedRef.current = sCtx.dragMoved;
 					return;
 				}
 			}
@@ -1505,17 +1525,12 @@ export function CanvasStage({
 
 			// 3.5. Clicking empty space in 'select' mode starts area selection or clears active selection
 			if (currentMode === 'select') {
-				if (areaSelectEnabled) {
-					isAreaSelectingRef.current = true;
-					areaSelectPointsRef.current = [pt];
-					dragStartPtRef.current = pt;
-					dragMovedRef.current = false;
-					return;
-				}
-				// Area selection disabled: clear active selection when clicking empty canvas
-				selectedStampIdsRef.current.clear();
-				onSelectedCountChange?.(0);
-				commitActiveStamp(false);
+				const sCtx = getSelectToolContext();
+				onSelectEmptyDown(pt, sCtx);
+				isAreaSelectingRef.current = sCtx.isAreaSelecting;
+				areaSelectPointsRef.current = sCtx.areaSelectPoints;
+				dragStartPtRef.current = sCtx.dragStartPt;
+				dragMovedRef.current = sCtx.dragMoved;
 				return;
 			}
 
@@ -1690,7 +1705,6 @@ export function CanvasStage({
 		},
 		[
 			activeStampText,
-			areaSelectEnabled,
 			commitActiveStamp,
 			currentMode,
 			currentSize,
@@ -1699,6 +1713,7 @@ export function CanvasStage({
 			deleteActiveStamp,
 			deleteBtnOn,
 			drawDuplicateMode,
+			getSelectToolContext,
 			getShapeToolContext,
 			isAutoCountMode,
 			mainColor,
@@ -2248,50 +2263,9 @@ export function CanvasStage({
 			}
 
 			if (currentMode === 'stamp' || currentMode === 'select') {
-				// 0. Area selection (marquee rectangle or lasso)
-				if (isAreaSelectingRef.current) {
-					dragMovedRef.current = true;
-					const shape = selectionShape || 'rect';
-					if (shape === 'lasso') {
-						const last = areaSelectPointsRef.current[areaSelectPointsRef.current.length - 1];
-						//! Проріджуємо накопичення точок ласо за мінімальною евклідовою відстанню
-						if (shouldAddLassoPoint(last, pt, 4)) {
-							areaSelectPointsRef.current.push(pt);
-						}
-					} else {
-						const start = areaSelectPointsRef.current[0] || pt;
-						areaSelectPointsRef.current = [start, pt];
-					}
-					scheduleRender();
-					return;
-				}
-
-				// 0.1. Move multi-selected stamps together as a rigid block
-				if (isDraggingMultiRef.current) {
-					dragMovedRef.current = true;
-					const start = multiDragStartPtRef.current;
-					if (start) {
-						const rawDx = pt.x - start.x;
-						const rawDy = pt.y - start.y;
-
-						const { dx: clampedDx, dy: clampedDy } = clampGroupDelta(
-							rawDx,
-							rawDy,
-							multiDragOffsetsRef.current,
-						);
-
-						multiDragOffsetsRef.current.forEach(({ id, x, y, endX, endY }) => {
-							const st = getStamps().find((s) => s.id === id);
-							if (!st) return;
-							st.x = x + clampedDx;
-							st.y = y + clampedDy;
-							if (st.shapeType === 'arrow' && endX !== undefined && endY !== undefined) {
-								st.endX = endX + clampedDx;
-								st.endY = endY + clampedDy;
-							}
-						});
-						scheduleRender();
-					}
+				const sCtx = getSelectToolContext();
+				if (onSelectMove(pt, sCtx)) {
+					dragMovedRef.current = sCtx.dragMoved;
 					return;
 				}
 
@@ -2312,10 +2286,10 @@ export function CanvasStage({
 			getEraserToolContext,
 			getPencilToolContext,
 			getRulerToolContext,
+			getSelectToolContext,
 			getShapeToolContext,
 			moveActive,
 			scheduleRender,
-			selectionShape,
 		],
 	);
 
@@ -2339,18 +2313,13 @@ export function CanvasStage({
 			shapeStartPtRef.current = ctx.shapeStartPt;
 			activeStampRef.current = ctx.activeStamp;
 		}
-		if (isAreaSelectingRef.current) {
-			isAreaSelectingRef.current = false;
-			areaSelectPointsRef.current = [];
-		}
-		if (isDraggingMultiRef.current) {
-			isDraggingMultiRef.current = false;
-			multiDragStartPtRef.current = null;
-			multiDragOffsetsRef.current = [];
-			if (dragMovedRef.current) {
-				saveHistory();
-			}
-		}
+		const sCtx = getSelectToolContext();
+		onSelectCancel(sCtx);
+		isAreaSelectingRef.current = sCtx.isAreaSelecting;
+		areaSelectPointsRef.current = sCtx.areaSelectPoints;
+		isDraggingMultiRef.current = sCtx.isDraggingMulti;
+		multiDragStartPtRef.current = sCtx.multiDragStartPt;
+		multiDragOffsetsRef.current = sCtx.multiDragOffsets;
 		if (isDraggingRulerRef.current) {
 			isDraggingRulerRef.current = false;
 			draggedStampIdsRef.current = [];
@@ -2373,7 +2342,7 @@ export function CanvasStage({
 		}
 		dragMovedRef.current = false;
 		scheduleRender();
-	}, [getShapeToolContext, saveHistory, scheduleRender]);
+	}, [getSelectToolContext, getShapeToolContext, saveHistory, scheduleRender]);
 
 	const pointerUp = useCallback(() => {
 		if (isDraggingRulerRef.current) {
@@ -2384,81 +2353,17 @@ export function CanvasStage({
 			return;
 		}
 
-		// Finish area selection (marquee rectangle or lasso)
-		if (isAreaSelectingRef.current) {
-			isAreaSelectingRef.current = false;
-			const pts = [...areaSelectPointsRef.current];
-			areaSelectPointsRef.current = [];
-
-			const shape = selectionShape || 'rect';
-			const mode = selectionMode || 'inside';
-			let isDrag = false;
-			if (pts.length >= 2) {
-				const start = pts[0];
-				const end = pts[pts.length - 1];
-				if (
-					Math.hypot(end.x - start.x, end.y - start.y) >= 6 * uRef.current ||
-					(shape === 'lasso' && pts.length > 5)
-				) {
-					isDrag = true;
-				}
-			}
-
-			if (isDrag) {
-				const canvas = canvasRef.current;
-				const ctx = canvas?.getContext('2d');
-				if (ctx) {
-					const matchedIds: string[] = [];
-					getStamps().forEach((st) => {
-						// Respect active category filter in selection mode
-						if (
-							selectFilterCategory !== 'all' &&
-							getStampCategory(st) !== selectFilterCategory
-						) {
-							return;
-						}
-						if (isStampInSelection(st, shape, mode, pts, uRef.current, ctx)) {
-							matchedIds.push(st.id);
-						}
-					});
-
-					selectedStampIdsRef.current = new Set(matchedIds);
-					onSelectedCountChange?.(matchedIds.length);
-
-					if (matchedIds.length === 1) {
-						const single = getStamps().find((s) => s.id === matchedIds[0]);
-						if (single) {
-							commitActiveStamp(false);
-							activeStampRef.current = single;
-							activeOrigRef.current = JSON.stringify(single);
-							onSelectStamp(single);
-						}
-					} else {
-						commitActiveStamp(false);
-					}
-				}
-			} else {
-				// Simple click without drag clears any active selection
-				selectedStampIdsRef.current.clear();
-				onSelectedCountChange?.(0);
-				commitActiveStamp(false);
-			}
-
-			dragMovedRef.current = false;
-			scheduleRender();
-			return;
-		}
-
-		// Finish multi-selection group drag
-		if (isDraggingMultiRef.current) {
-			isDraggingMultiRef.current = false;
-			multiDragStartPtRef.current = null;
-			multiDragOffsetsRef.current = [];
-			if (dragMovedRef.current) {
-				dragMovedRef.current = false;
-				saveHistory();
-			}
-			scheduleRender();
+		const sCtx = getSelectToolContext();
+		if (onSelectUp(sCtx)) {
+			isAreaSelectingRef.current = sCtx.isAreaSelecting;
+			areaSelectPointsRef.current = sCtx.areaSelectPoints;
+			isDraggingMultiRef.current = sCtx.isDraggingMulti;
+			multiDragStartPtRef.current = sCtx.multiDragStartPt;
+			multiDragOffsetsRef.current = sCtx.multiDragOffsets;
+			dragMovedRef.current = sCtx.dragMoved;
+			selectedStampIdsRef.current = sCtx.selectedStampIds;
+			activeStampRef.current = sCtx.activeStamp;
+			activeOrigRef.current = sCtx.activeOrig;
 			return;
 		}
 
@@ -2526,22 +2431,17 @@ export function CanvasStage({
 			render();
 		}
 	}, [
-		commitActiveStamp,
 		currentMode,
 		finalizeDrawingStamp,
 		getEraserToolContext,
 		getPencilToolContext,
 		getRulerToolContext,
+		getSelectToolContext,
 		getShapeToolContext,
 		onDrawingPendingChange,
-		onSelectStamp,
-		onSelectedCountChange,
 		render,
 		saveHistory,
 		scheduleRender,
-		selectFilterCategory,
-		selectionMode,
-		selectionShape,
 	]);
 
 	const buildExportCanvas = useCallback((customScale?: number): HTMLCanvasElement | null => {
