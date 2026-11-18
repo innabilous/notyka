@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import { Box, SegmentedControl } from '@mantine/core';
 import { SELECT_FILTER_CATEGORIES } from '@/constants/stamps.constants';
 import { SelectFilterCategory, StampCategory, isSelectFilterCategory } from '@/types/editor.types';

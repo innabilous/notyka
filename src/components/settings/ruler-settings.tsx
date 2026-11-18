@@ -1,6 +1,5 @@
 'use client';
 
-import React from 'react';
 import { Box, UnstyledButton } from '@mantine/core';
 import clsx from 'clsx';
 import {

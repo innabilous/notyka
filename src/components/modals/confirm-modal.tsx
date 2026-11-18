@@ -1,6 +1,5 @@
 'use client';
 
-import React from 'react';
 import { Button, Group, Modal, Stack, Text } from '@mantine/core';
 
 interface ConfirmModalProps {

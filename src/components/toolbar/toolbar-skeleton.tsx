@@ -1,6 +1,5 @@
 'use client';
 
-import React from 'react';
 import { Box, Skeleton } from '@mantine/core';
 import classes from './toolbar-skeleton.module.css';
 

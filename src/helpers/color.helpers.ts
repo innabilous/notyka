@@ -15,9 +15,12 @@ export function parseHexColor(color: string): RgbColor | null {
 	const trimmed = color.trim().replace(/^#/, '');
 
 	if (trimmed.length === 3 || trimmed.length === 4) {
-		const r = parseInt(trimmed[0]! + trimmed[0]!, 16);
-		const g = parseInt(trimmed[1]! + trimmed[1]!, 16);
-		const b = parseInt(trimmed[2]! + trimmed[2]!, 16);
+		const c0 = trimmed[0] ?? '0';
+		const c1 = trimmed[1] ?? '0';
+		const c2 = trimmed[2] ?? '0';
+		const r = parseInt(c0 + c0, 16);
+		const g = parseInt(c1 + c1, 16);
+		const b = parseInt(c2 + c2, 16);
 		if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return null;
 		return { r, g, b };
 	}

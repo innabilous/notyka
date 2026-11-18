@@ -1,6 +1,5 @@
 'use client';
 
-import React from 'react';
 import { Box, Indicator, UnstyledButton } from '@mantine/core';
 import clsx from 'clsx';
 import { BoxSelect, LassoSelect, MousePointerSquareDashed, Trash2 } from 'lucide-react';

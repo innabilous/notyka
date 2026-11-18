@@ -10,19 +10,11 @@ import {
 } from '@/types/editor.types';
 import { getStampFont } from '@/helpers/stamp.helpers';
 import {
-	clampArrowHead,
 	doSegmentsIntersect,
 	getShapeRotateHandleCoords,
-	isPointInCornerResizeHandle,
 	isPointInPolygon,
 } from '@/helpers/geometry.helpers';
-import {
-	findRulerNearPoint,
-	getClosestRulerY,
-	getRulerDeleteCoords,
-	isPointInRulerDelete,
-	isStampAttachedToRuler,
-} from '@/helpers/ruler.helpers';
+import { getRulerDeleteCoords, isStampAttachedToRuler } from '@/helpers/ruler.helpers';
 
 let trashPaths: Path2D[] | null = null;
 let rotatePaths: Path2D[] | null = null;

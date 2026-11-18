@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Box, Stack } from '@mantine/core';
 import clsx from 'clsx';
 import { BrandLogo } from './brand-logo';

@@ -1,6 +1,5 @@
 'use client';
 
-import React from 'react';
 import { Box } from '@mantine/core';
 import clsx from 'clsx';
 import { Music } from 'lucide-react';
