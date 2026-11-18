@@ -64,10 +64,11 @@ export function RulerSettings({
 				className={clsx('ruler-setting-btn', visible && 'active')}
 				onClick={onToggleVisible}
 				title={visible ? 'Приховати лінійки' : 'Показати лінійки'}
-				aria-label="Показати/приховати лінійки"
+				aria-label="Відображення лінійок"
+				aria-pressed={visible}
 			>
 				{visible ? <Eye className="icon" /> : <EyeOff className="icon" />}
-				<span>{visible ? 'Показати' : 'Приховати'}</span>
+				<span>Лінійки</span>
 			</UnstyledButton>
 
 			<UnstyledButton
