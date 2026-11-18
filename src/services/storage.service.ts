@@ -1,6 +1,7 @@
 import { EditorSettings, ProjectItem } from '@/types/storage.types';
 import { EditorSettingsSchema } from '@/schemas/editor-settings.schema';
 import { ProjectItemSchema } from '@/schemas/project.schema';
+import { ProjectKey, selectProjectsToEvict } from '@/helpers/project-limit.helpers';
 
 const SETTINGS_KEY = 'notyka_editor_settings';
 const DB_NAME = 'notyka_db';
@@ -150,12 +151,42 @@ async function runTransaction<T>(
  * Saves the project and marks it as the current session in a single transaction, so the project
  * is written once and the session can never point at a project that failed to save.
  */
-export async function saveProjectAsCurrent(project: ProjectItem): Promise<void> {
-	await runTransaction<void>([STORE_PROJECTS, STORE_SESSION], 'readwrite', (tx) => {
-		tx.objectStore(STORE_PROJECTS).put(project);
-		const pointer: SessionPointer = { id: SESSION_KEY, projectId: project.id };
-		tx.objectStore(STORE_SESSION).put(pointer);
-	});
+/**
+ * Saves the project and makes it the current one. When that pushes the history over the limit, the
+ * least recently updated projects are deleted in the same transaction.
+ * Resolves with the number of deleted projects.
+ */
+export async function saveProjectAsCurrent(project: ProjectItem): Promise<number> {
+	const evicted = await runTransaction<number>(
+		[STORE_PROJECTS, STORE_SESSION],
+		'readwrite',
+		(tx, setResult) => {
+			setResult(0);
+			const projects = tx.objectStore(STORE_PROJECTS);
+			projects.put(project);
+			const pointer: SessionPointer = { id: SESSION_KEY, projectId: project.id };
+			tx.objectStore(STORE_SESSION).put(pointer);
+
+			// A key cursor reads only ids and dates, not the heavy project bodies
+			const keys: ProjectKey[] = [];
+			const request = projects.index('updatedAt').openKeyCursor();
+			request.onsuccess = () => {
+				const cursor = request.result;
+				if (cursor) {
+					const { primaryKey, key } = cursor;
+					if (typeof primaryKey === 'string' && typeof key === 'number') {
+						keys.push({ id: primaryKey, updatedAt: key });
+					}
+					cursor.continue();
+					return;
+				}
+				const toDelete = selectProjectsToEvict(keys, project.id);
+				for (const id of toDelete) projects.delete(id);
+				setResult(toDelete.length);
+			};
+		},
+	);
+	return evicted ?? 0;
 }
 
 /** Marks an already saved project as the current session */

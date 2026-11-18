@@ -282,6 +282,62 @@ describe('connection', () => {
 	});
 });
 
+describe('project limit', () => {
+	async function fill(count: number): Promise<void> {
+		for (let i = 0; i < count; i++) {
+			await saveProject(makeProject({ id: `p${i}`, updatedAt: 1000 + i }));
+		}
+	}
+
+	it('deletes nothing while the history has room', async () => {
+		await fill(3);
+		expect(await saveProjectAsCurrent(makeProject({ id: 'new', updatedAt: 5000 }))).toBe(0);
+		expect(await getProjectsList()).toHaveLength(4);
+	});
+
+	it('deletes the oldest project when a new one goes over the limit, in the same save', async () => {
+		await fill(50);
+
+		const evicted = await saveProjectAsCurrent(makeProject({ id: 'new', updatedAt: 5000 }));
+
+		expect(evicted).toBe(1);
+		const ids = (await getProjectsList()).map((p) => p.id);
+		expect(ids).toHaveLength(50);
+		expect(ids).toContain('new');
+		expect(ids).not.toContain('p0');
+		expect(ids).toContain('p1');
+		expect((await loadCurrentSession())?.id).toBe('new');
+	});
+
+	it('does not delete anything when an existing project is saved again at the limit', async () => {
+		await fill(50);
+
+		const evicted = await saveProjectAsCurrent(makeProject({ id: 'p0', updatedAt: 9000 }));
+
+		expect(evicted).toBe(0);
+		expect(await getProjectsList()).toHaveLength(50);
+	});
+
+	it('never deletes the project that was just saved, even when it is the oldest', async () => {
+		await fill(50);
+
+		const evicted = await saveProjectAsCurrent(makeProject({ id: 'old', updatedAt: 1 }));
+
+		expect(evicted).toBe(1);
+		const ids = (await getProjectsList()).map((p) => p.id);
+		expect(ids).toContain('old');
+		expect(ids).not.toContain('p0');
+		expect((await loadCurrentSession())?.id).toBe('old');
+	});
+
+	it('brings an oversized history back to the limit', async () => {
+		await fill(53);
+
+		expect(await saveProjectAsCurrent(makeProject({ id: 'new', updatedAt: 5000 }))).toBe(4);
+		expect(await getProjectsList()).toHaveLength(50);
+	});
+});
+
 describe('readProjectsList', () => {
 	it('counts nothing skipped when every record is valid', async () => {
 		const project = makeProject();

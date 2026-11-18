@@ -1,6 +1,7 @@
 import { RefObject, useCallback, useEffect, useRef } from 'react';
 import type { CanvasStageHandle } from '@/components/editor/canvas-stage';
 import { createIdleDebounce, IdleDebounce } from '@/helpers/idle-debounce.helpers';
+import { MAX_PROJECTS } from '@/helpers/project-limit.helpers';
 import { saveProjectAsCurrent } from '@/services/storage.service';
 
 // Wait after the last change, then up to this long for an idle moment before saving
@@ -32,7 +33,10 @@ export function useProjectPersistence({
 			if (!project) return false;
 			project.countPattern = [...countPatternRef.current];
 			//! Проєкт і вказівник на поточну сесію пишуться однією транзакцією (раніше — двічі, двома копіями)
-			await saveProjectAsCurrent(project);
+			const evicted = await saveProjectAsCurrent(project);
+			//! Ліміт історії діє по-справжньому: найстаріші проєкти видаляються, і користувач має про це знати
+			if (evicted > 0)
+				showToast(`Історія повна (${MAX_PROJECTS}): видалено найстаріші проєкти (${evicted})`);
 			saveFailedNotifiedRef.current = false;
 			return true;
 		} catch (error) {

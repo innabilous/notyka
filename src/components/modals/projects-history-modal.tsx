@@ -18,6 +18,7 @@ import { Clock, Trash2 } from 'lucide-react';
 import { ProjectItem } from '@/types/storage.types';
 import { formatDate, formatElementsCount } from '@/helpers/format.helpers';
 import { getProjectStampCount } from '@/helpers/project.helpers';
+import { MAX_PROJECTS } from '@/helpers/project-limit.helpers';
 import classes from './projects-history-modal.module.css';
 
 interface ProjectsHistoryModalProps {
@@ -48,7 +49,7 @@ export function ProjectsHistoryModal({
 						Історія проектів
 					</Text>
 					<Badge size="xs" className={classes.countBadge}>
-						{projects.length}/50
+						{projects.length}/{MAX_PROJECTS}
 					</Badge>
 				</Group>
 			}
