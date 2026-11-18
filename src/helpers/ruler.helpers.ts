@@ -59,3 +59,63 @@ export function getClosestRulerY(y: number, rulers: RulerItem[], threshold: numb
 	}
 	return closestY;
 }
+
+export interface DistributeRulersOptions {
+	rulersAttachContent?: boolean;
+	stamps?: StampItem[];
+	u?: number;
+}
+
+export interface DistributeRulersResult {
+	rulers: RulerItem[];
+	stamps?: StampItem[];
+	didDistribute: boolean;
+}
+
+/**
+ * Evenly distributes rulers vertically between top and bottom rulers,
+ * optionally updating Y positions of stamps attached to moved rulers.
+ */
+export function distributeRulersEvenly(
+	rulers: RulerItem[],
+	options: DistributeRulersOptions = {},
+): DistributeRulersResult {
+	if (rulers.length < 3) {
+		return { rulers, stamps: options.stamps, didDistribute: false };
+	}
+
+	const sorted = [...rulers].sort((a, b) => a.y - b.y);
+	const top = sorted[0];
+	const bottom = sorted[sorted.length - 1];
+	const totalDist = bottom.y - top.y;
+	if (totalDist <= 0) {
+		return { rulers, stamps: options.stamps, didDistribute: false };
+	}
+
+	const step = totalDist / (sorted.length - 1);
+	const u = options.u ?? 1;
+	const attachContent = options.rulersAttachContent ?? false;
+	const stamps = options.stamps ? [...options.stamps] : undefined;
+
+	const newRulers = sorted.map((ruler, index) => {
+		if (index === 0 || index === sorted.length - 1) return ruler;
+		const newY = Math.round(top.y + index * step);
+		const deltaY = newY - ruler.y;
+
+		if (attachContent && deltaY !== 0 && stamps) {
+			stamps.forEach((st) => {
+				if (isStampAttachedToRuler(st, ruler, sorted, u)) {
+					st.y += deltaY;
+				}
+			});
+		}
+
+		return { ...ruler, y: newY };
+	});
+
+	return {
+		rulers: newRulers,
+		stamps,
+		didDistribute: true,
+	};
+}

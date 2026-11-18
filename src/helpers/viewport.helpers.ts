@@ -1,4 +1,5 @@
 import { Point } from '@/types/editor.types';
+import { MAX_PIXELS, MAX_SIDE, MIN_CANVAS_SIDE } from '@/constants/editor.constants';
 
 export interface Size {
 	width: number;
@@ -36,6 +37,46 @@ export function computeFitCanvasCssSize(
 	return {
 		width: Math.max(MIN_CANVAS_CSS_SIDE, Math.round(canvasSize.width * fitScale)),
 		height: Math.max(MIN_CANVAS_CSS_SIDE, Math.round(canvasSize.height * fitScale)),
+	};
+}
+
+/**
+ * Calculates optimal canvas buffer dimensions for an imported image.
+ * Upscales images smaller than MIN_CANVAS_SIDE to preserve sharpness of stamps,
+ * and caps maximum side / total pixels within safe mobile bounds.
+ */
+export function fitImageToCanvas(
+	imageSize: Size,
+	limits: { minSide?: number; maxSide?: number; maxPixels?: number } = {},
+): Size {
+	const minSideLimit = limits.minSide ?? MIN_CANVAS_SIDE;
+	const maxSideLimit = limits.maxSide ?? MAX_SIDE;
+	const maxPixelsLimit = limits.maxPixels ?? MAX_PIXELS;
+
+	let targetW = imageSize.width;
+	let targetH = imageSize.height;
+	const minSide = Math.min(targetW, targetH);
+
+	if (minSide > 0 && minSide < minSideLimit) {
+		const upscale = minSideLimit / minSide;
+		targetW = Math.round(targetW * upscale);
+		targetH = Math.round(targetH * upscale);
+	}
+
+	const maxSide = Math.max(targetW, targetH);
+	if (maxSide > 0) {
+		const downscale = Math.min(
+			1,
+			maxSideLimit / maxSide,
+			Math.sqrt(maxPixelsLimit / (targetW * targetH)),
+		);
+		targetW = Math.round(targetW * downscale);
+		targetH = Math.round(targetH * downscale);
+	}
+
+	return {
+		width: targetW,
+		height: targetH,
 	};
 }
 

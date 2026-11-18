@@ -36,8 +36,15 @@ import {
 import { ProjectItem } from '@/types/storage.types';
 import { HistoryStack } from '@/services/history-stack.service';
 import { replayStrokes } from '@/services/stroke-renderer.service';
-import { clampArrowHead, isPointInCornerResizeHandle } from '@/helpers/geometry.helpers';
 import {
+	buildShapePreset,
+	clampArrowHead,
+	clampGroupDelta,
+	isPointInCornerResizeHandle,
+	ShapePreset,
+} from '@/helpers/geometry.helpers';
+import {
+	distributeRulersEvenly,
 	findRulerNearPoint,
 	getClosestRulerY,
 	isPointInRulerDelete,
@@ -67,7 +74,7 @@ import {
 	getCanvasPixelsPerCssPixel,
 	getUnitCssSize,
 } from '@/helpers/unit-scale.helpers';
-import { clampPan, computeFitCanvasCssSize } from '@/helpers/viewport.helpers';
+import { clampPan, computeFitCanvasCssSize, fitImageToCanvas } from '@/helpers/viewport.helpers';
 import {
 	calculateStampBox,
 	clampStampPosition,
@@ -299,22 +306,7 @@ export function CanvasStage({
 	const rotateStartAngleRef = useRef<number>(0);
 	const rotateInitialAngleRef = useRef<number>(0);
 	const isDraggingCornerRef = useRef<'tl' | 'tr' | 'br' | 'bl' | null>(null);
-	const lastShapePresetsRef = useRef<
-		Record<
-			ShapeType,
-			{
-				shapeType: ShapeType;
-				width: number;
-				height: number;
-				rotation: number;
-				dx?: number;
-				dy?: number;
-				strokeWidth: number;
-				mainColor: string;
-				strokeColor: string;
-			} | null
-		>
-	>({
+	const lastShapePresetsRef = useRef<Record<ShapeType, ShapePreset | null>>({
 		rect: null,
 		circle: null,
 		arrow: null,
@@ -978,25 +970,11 @@ export function CanvasStage({
 					const naturalW = img.naturalWidth || img.width;
 					const naturalH = img.naturalHeight || img.height;
 
-					// 1. Upscale images smaller than MIN_CANVAS_SIDE to preserve sharp vector/stamp rendering
-					let targetW = naturalW;
-					let targetH = naturalH;
-					const minSide = Math.min(naturalW, naturalH);
-					if (minSide < MIN_CANVAS_SIDE) {
-						const upscale = MIN_CANVAS_SIDE / minSide;
-						targetW = Math.round(naturalW * upscale);
-						targetH = Math.round(naturalH * upscale);
-					}
-
-					// 2. Cap maximum dimensions (2K / 4.5 MP) to bound memory usage
-					const maxSide = Math.max(targetW, targetH);
-					const downscale = Math.min(
-						1,
-						MAX_SIDE / maxSide,
-						Math.sqrt(MAX_PIXELS / (targetW * targetH)),
-					);
-					const canvasW = Math.round(targetW * downscale);
-					const canvasH = Math.round(targetH * downscale);
+					//! Чистий розрахунок розміру буфера полотна для імпортованого зображення
+					const { width: canvasW, height: canvasH } = fitImageToCanvas({
+						width: naturalW,
+						height: naturalH,
+					});
 
 					//! Вписування зображення в контейнер через чистий хелпер
 					const { width: cssW, height: cssH } = computeFitCanvasCssSize(
@@ -1514,23 +1492,7 @@ export function CanvasStage({
 
 						if (selected.category === 'shapes' || selected.shapeType) {
 							const shapeT = selected.shapeType || 'rect';
-							lastShapePresetsRef.current[shapeT] = {
-								shapeType: shapeT,
-								width: selected.width || (shapeT === 'rect' ? 80 : 60),
-								height: selected.height || (shapeT === 'rect' ? 50 : 60),
-								rotation: selected.rotation || 0,
-								dx:
-									shapeT === 'arrow' && selected.endX !== undefined
-										? selected.endX - selected.x
-										: undefined,
-								dy:
-									shapeT === 'arrow' && selected.endY !== undefined
-										? selected.endY - selected.y
-										: undefined,
-								strokeWidth: selected.strokeWidth || selected.size || currentSize,
-								mainColor: selected.mainColor,
-								strokeColor: selected.strokeColor,
-							};
+							lastShapePresetsRef.current[shapeT] = buildShapePreset(selected, currentSize);
 						}
 						activeStampRef.current = selected;
 						activeOrigRef.current = JSON.stringify(selected);
@@ -1647,23 +1609,7 @@ export function CanvasStage({
 			if (stampCategory === 'shapes') {
 				if (active && (active.category === 'shapes' || active.shapeType)) {
 					const shapeT = active.shapeType || 'rect';
-					lastShapePresetsRef.current[shapeT] = {
-						shapeType: shapeT,
-						width: active.width || (shapeT === 'rect' ? 80 : 60),
-						height: active.height || (shapeT === 'rect' ? 50 : 60),
-						rotation: active.rotation || 0,
-						dx:
-							shapeT === 'arrow' && active.endX !== undefined
-								? active.endX - active.x
-								: undefined,
-						dy:
-							shapeT === 'arrow' && active.endY !== undefined
-								? active.endY - active.y
-								: undefined,
-						strokeWidth: active.strokeWidth || active.size || currentSize,
-						mainColor: active.mainColor,
-						strokeColor: active.strokeColor,
-					};
+					lastShapePresetsRef.current[shapeT] = buildShapePreset(active, currentSize);
 				}
 				commitActiveStamp(false);
 				isCreatingShapeRef.current = true;
@@ -2665,26 +2611,11 @@ export function CanvasStage({
 						const rawDx = pt.x - start.x;
 						const rawDy = pt.y - start.y;
 
-						let groupMinDx = -Infinity;
-						let groupMaxDx = Infinity;
-						let groupMinDy = -Infinity;
-						let groupMaxDy = Infinity;
-
-						multiDragOffsetsRef.current.forEach((item) => {
-							if (item.minDx > groupMinDx) groupMinDx = item.minDx;
-							if (item.maxDx < groupMaxDx) groupMaxDx = item.maxDx;
-							if (item.minDy > groupMinDy) groupMinDy = item.minDy;
-							if (item.maxDy < groupMaxDy) groupMaxDy = item.maxDy;
-						});
-
-						const clampedDx =
-							groupMaxDx >= groupMinDx
-								? Math.max(groupMinDx, Math.min(groupMaxDx, rawDx))
-								: 0;
-						const clampedDy =
-							groupMaxDy >= groupMinDy
-								? Math.max(groupMinDy, Math.min(groupMaxDy, rawDy))
-								: 0;
+						const { dx: clampedDx, dy: clampedDy } = clampGroupDelta(
+							rawDx,
+							rawDy,
+							multiDragOffsetsRef.current,
+						);
 
 						multiDragOffsetsRef.current.forEach(({ id, x, y, endX, endY }) => {
 							const st = stampsListRef.current.find((s) => s.id === id);
@@ -2891,23 +2822,7 @@ export function CanvasStage({
 				}
 
 				// Update preset for subsequent shape creation/cloning
-				lastShapePresetsRef.current[shape] = {
-					shapeType: shape,
-					width: active.width || (shape === 'rect' ? 80 : 60),
-					height: active.height || (shape === 'rect' ? 50 : 60),
-					rotation: active.rotation || 0,
-					dx:
-						shape === 'arrow' && active.endX !== undefined
-							? active.endX - active.x
-							: undefined,
-					dy:
-						shape === 'arrow' && active.endY !== undefined
-							? active.endY - active.y
-							: undefined,
-					strokeWidth: active.strokeWidth || active.size || currentSize,
-					mainColor: active.mainColor,
-					strokeColor: active.strokeColor,
-				};
+				lastShapePresetsRef.current[shape] = buildShapePreset(active, currentSize);
 
 				const canvas = canvasRef.current;
 				const ctx = canvas?.getContext('2d');
@@ -3245,52 +3160,36 @@ export function CanvasStage({
 
 	const distributeRulers = useCallback(
 		(notify: boolean = true) => {
-			const rulers = rulersListRef.current;
-			if (rulers.length < 3) {
-				if (notify) {
+			const result = distributeRulersEvenly(rulersListRef.current, {
+				rulersAttachContent,
+				stamps: stampsListRef.current,
+				u: uRef.current,
+			});
+
+			if (!result.didDistribute) {
+				if (notify && rulersListRef.current.length < 3) {
 					onNotify('Потрібно щонайменше 3 лінійки для вирівнювання');
 				}
 				return;
 			}
 
-			const sorted = [...rulers].sort((a, b) => a.y - b.y);
-			const top = sorted[0];
-			const bottom = sorted[sorted.length - 1];
-			const totalDist = bottom.y - top.y;
-			if (totalDist <= 0) return;
-
-			const step = totalDist / (sorted.length - 1);
-			const u = uRef.current;
-
-			sorted.forEach((ruler, index) => {
-				if (index === 0 || index === sorted.length - 1) return;
-				const newY = Math.round(top.y + index * step);
-				const deltaY = newY - ruler.y;
-
-				if (rulersAttachContent && deltaY !== 0) {
-					stampsListRef.current.forEach((st) => {
-						if (isStampAttachedToRuler(st, ruler, sorted, u)) {
-							st.y += deltaY;
-						}
-					});
-					if (
-						activeStampRef.current &&
-						isStampAttachedToRuler(activeStampRef.current, ruler, sorted, u)
-					) {
-						activeStampRef.current.y += deltaY;
+			rulersListRef.current = result.rulers;
+			if (activeStampRef.current && rulersAttachContent) {
+				const active = activeStampRef.current;
+				const sorted = result.rulers;
+				for (const r of sorted) {
+					if (isStampAttachedToRuler(active, r, sorted, uRef.current)) {
+						active.y = r.y;
+						break;
 					}
 				}
-
-				ruler.y = newY;
-			});
+			}
 
 			saveHistory();
 			render();
 			scheduleRender();
 			onContentChange?.();
 			onRulersCountChange?.(rulersListRef.current.length);
-			if (notify) {
-			}
 		},
 		[
 			onContentChange,

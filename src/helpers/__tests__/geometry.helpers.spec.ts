@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+	buildShapePreset,
 	clampArrowHead,
+	clampGroupDelta,
 	doSegmentsIntersect,
 	getShapeRotateHandleCoords,
 	isPointInCornerResizeHandle,
@@ -183,5 +185,58 @@ describe('isPointInCornerResizeHandle', () => {
 		expect(
 			isPointInCornerResizeHandle({ x: 470, y: 480 }, rectStamp({ category: 'notes' }), 1),
 		).toBeNull();
+	});
+});
+
+describe('clampGroupDelta', () => {
+	it('returns raw delta when no items', () => {
+		expect(clampGroupDelta(50, -30, [])).toEqual({ dx: 50, dy: -30 });
+	});
+
+	it('clamps to common bounds of all items', () => {
+		const items = [
+			{ minDx: -10, maxDx: 100, minDy: -5, maxDy: 50 },
+			{ minDx: -20, maxDx: 40, minDy: -15, maxDy: 30 },
+		];
+		// group minDx is -10, group maxDx is 40
+		// group minDy is -5, group maxDy is 30
+		expect(clampGroupDelta(20, 10, items)).toEqual({ dx: 20, dy: 10 });
+		expect(clampGroupDelta(100, 100, items)).toEqual({ dx: 40, dy: 30 });
+		expect(clampGroupDelta(-50, -50, items)).toEqual({ dx: -10, dy: -5 });
+	});
+});
+
+describe('buildShapePreset', () => {
+	it('builds preset from rect stamp', () => {
+		const stamp = rectStamp({
+			width: 120,
+			height: 80,
+			strokeWidth: 4,
+			mainColor: '#fff',
+			strokeColor: '#000',
+		});
+		const preset = buildShapePreset(stamp, 2);
+
+		expect(preset.shapeType).toBe('rect');
+		expect(preset.width).toBe(120);
+		expect(preset.height).toBe(80);
+		expect(preset.strokeWidth).toBe(4);
+		expect(preset.mainColor).toBe('#fff');
+		expect(preset.strokeColor).toBe('#000');
+	});
+
+	it('computes dx/dy for arrow stamp', () => {
+		const stamp = rectStamp({
+			shapeType: 'arrow',
+			x: 100,
+			y: 100,
+			endX: 180,
+			endY: 150,
+		});
+		const preset = buildShapePreset(stamp, 2);
+
+		expect(preset.shapeType).toBe('arrow');
+		expect(preset.dx).toBe(80);
+		expect(preset.dy).toBe(50);
 	});
 });

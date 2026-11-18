@@ -1,4 +1,4 @@
-import { Point, StampItem } from '@/types/editor.types';
+import { Point, ShapeType, StampItem } from '@/types/editor.types';
 
 export function doSegmentsIntersect(p1: Point, p2: Point, p3: Point, p4: Point): boolean {
 	const ccw = (a: Point, b: Point, c: Point) =>
@@ -143,4 +143,72 @@ export function isPointInCornerResizeHandle(
 		}
 	}
 	return null;
+}
+
+export interface MultiDragBoundsItem {
+	minDx: number;
+	maxDx: number;
+	minDy: number;
+	maxDy: number;
+}
+
+/**
+ * Clamps raw (dx, dy) drag movement so that all items in the selection
+ * group stay strictly within their individual bounds.
+ */
+export function clampGroupDelta(
+	rawDx: number,
+	rawDy: number,
+	items: MultiDragBoundsItem[],
+): { dx: number; dy: number } {
+	if (items.length === 0) {
+		return { dx: rawDx, dy: rawDy };
+	}
+
+	let groupMinDx = -Infinity;
+	let groupMaxDx = Infinity;
+	let groupMinDy = -Infinity;
+	let groupMaxDy = Infinity;
+
+	for (const item of items) {
+		if (item.minDx > groupMinDx) groupMinDx = item.minDx;
+		if (item.maxDx < groupMaxDx) groupMaxDx = item.maxDx;
+		if (item.minDy > groupMinDy) groupMinDy = item.minDy;
+		if (item.maxDy < groupMaxDy) groupMaxDy = item.maxDy;
+	}
+
+	const dx = groupMaxDx >= groupMinDx ? Math.max(groupMinDx, Math.min(groupMaxDx, rawDx)) : 0;
+	const dy = groupMaxDy >= groupMinDy ? Math.max(groupMinDy, Math.min(groupMaxDy, rawDy)) : 0;
+
+	return { dx, dy };
+}
+
+export interface ShapePreset {
+	shapeType: ShapeType;
+	width: number;
+	height: number;
+	rotation: number;
+	dx?: number;
+	dy?: number;
+	strokeWidth: number;
+	mainColor: string;
+	strokeColor: string;
+}
+
+/**
+ * Builds a reusable shape preset object from an active or selected shape stamp.
+ */
+export function buildShapePreset(stamp: StampItem, fallbackSize: number): ShapePreset {
+	const shapeT = stamp.shapeType || 'rect';
+	return {
+		shapeType: shapeT,
+		width: stamp.width || (shapeT === 'rect' ? 80 : 60),
+		height: stamp.height || (shapeT === 'rect' ? 50 : 60),
+		rotation: stamp.rotation || 0,
+		dx: shapeT === 'arrow' && stamp.endX !== undefined ? stamp.endX - stamp.x : undefined,
+		dy: shapeT === 'arrow' && stamp.endY !== undefined ? stamp.endY - stamp.y : undefined,
+		strokeWidth: stamp.strokeWidth || stamp.size || fallbackSize,
+		mainColor: stamp.mainColor || 'transparent',
+		strokeColor: stamp.strokeColor || '#ef4444',
+	};
 }

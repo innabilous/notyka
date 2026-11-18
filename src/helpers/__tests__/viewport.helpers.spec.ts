@@ -6,6 +6,7 @@ import {
 	MIN_VISIBLE_SHEET_PX,
 	clampPan,
 	computeFitCanvasCssSize,
+	fitImageToCanvas,
 } from '@/helpers/viewport.helpers';
 
 const viewport = { width: 1000, height: 800 };
@@ -96,5 +97,24 @@ describe('computeFitCanvasCssSize', () => {
 
 		expect(fit.width).toBe(MIN_CANVAS_CSS_SIDE);
 		expect(fit.height).toBe(MIN_CANVAS_CSS_SIDE);
+	});
+});
+
+describe('fitImageToCanvas', () => {
+	it('upscales images with minSide below MIN_CANVAS_SIDE', () => {
+		const size = { width: 500, height: 400 };
+		const fit = fitImageToCanvas(size);
+
+		// minSide is 400 -> upscale to 1000 (ratio 2.5)
+		expect(fit.height).toBe(1000);
+		expect(fit.width).toBe(1250);
+	});
+
+	it('downscales huge images exceeding MAX_SIDE or MAX_PIXELS', () => {
+		const size = { width: 4000, height: 3000 };
+		const fit = fitImageToCanvas(size);
+
+		expect(Math.max(fit.width, fit.height)).toBeLessThanOrEqual(2048);
+		expect(fit.width * fit.height).toBeLessThanOrEqual(4.5e6);
 	});
 });

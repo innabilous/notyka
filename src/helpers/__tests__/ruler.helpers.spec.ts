@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	distributeRulersEvenly,
 	findRulerNearPoint,
 	getClosestRulerY,
 	getRulerDeleteCoords,
@@ -93,6 +94,43 @@ describe('ruler.helpers', () => {
 			const stamp = stampAt(101);
 			expect(isStampAttachedToRuler(stamp, near[0], near, 1)).toBe(true);
 			expect(isStampAttachedToRuler(stamp, near[1], near, 1)).toBe(true);
+		});
+	});
+
+	describe('distributeRulersEvenly', () => {
+		it('returns didDistribute: false when fewer than 3 rulers', () => {
+			const res = distributeRulersEvenly([
+				{ id: 'r1', y: 10 },
+				{ id: 'r2', y: 20 },
+			]);
+			expect(res.didDistribute).toBe(false);
+		});
+
+		it('distributes intermediate rulers evenly between top and bottom', () => {
+			const list: RulerItem[] = [
+				{ id: 'r1', y: 0 },
+				{ id: 'r2', y: 10 },
+				{ id: 'r3', y: 100 },
+			];
+			const res = distributeRulersEvenly(list);
+			expect(res.didDistribute).toBe(true);
+			expect(res.rulers.map((r) => r.y)).toEqual([0, 50, 100]);
+		});
+
+		it('updates attached stamps when rulersAttachContent is enabled', () => {
+			const list: RulerItem[] = [
+				{ id: 'r1', y: 0 },
+				{ id: 'r2', y: 10 },
+				{ id: 'r3', y: 100 },
+			];
+			const stamps = [stampAt(10)];
+			const res = distributeRulersEvenly(list, {
+				rulersAttachContent: true,
+				stamps,
+				u: 1,
+			});
+			expect(res.didDistribute).toBe(true);
+			expect(res.stamps?.[0].y).toBe(50);
 		});
 	});
 });
