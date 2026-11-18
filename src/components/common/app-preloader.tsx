@@ -11,20 +11,19 @@ interface AppPreloaderProps {
 }
 
 export function AppPreloader({ isLoading }: AppPreloaderProps) {
-	const [shouldRender, setShouldRender] = useState(true);
+	const [shouldRender, setShouldRender] = useState(isLoading);
 
 	useEffect(() => {
 		if (!isLoading) {
 			const timer = setTimeout(() => {
 				setShouldRender(false);
-			}, 400);
+			}, 150);
 			return () => clearTimeout(timer);
 		}
-		setShouldRender(true);
 		return undefined;
 	}, [isLoading]);
 
-	if (!shouldRender) return null;
+	if (!shouldRender && !isLoading) return null;
 
 	return (
 		<Box className={clsx('notyka-app-preloader', classes.root, !isLoading && classes.hidden)}>

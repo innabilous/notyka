@@ -342,9 +342,7 @@ export function PhotoEditor() {
 				showToast('Не вдалося відновити попередню сесію');
 			})
 			.finally(() => {
-				setTimeout(() => {
-					setIsLoading(false);
-				}, 250);
+				setIsLoading(false);
 			});
 
 		isMountedRef.current = true;

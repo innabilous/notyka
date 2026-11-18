@@ -1,34 +1,42 @@
 .root {
 	pointer-events: none;
+	width: 100%;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
 }
 
 .brushBar {
 	height: var(--control-height-lg);
-	width: min(440px, calc(100vw - 1.25rem));
-	border-radius: var(--radius-xs);
-	background: var(--panel);
+	width: 100%;
 	display: flex;
 	align-items: center;
-	padding: 0.35rem;
-	gap: 0.6rem;
+	justify-content: center;
+	gap: 0.35rem;
+	background: transparent;
+	border: none;
+	padding: 0;
 }
 
-.sliderSkeleton {
-	flex: 1;
+.stepperSkeleton {
+	display: flex;
+	align-items: center;
+	gap: 2px;
 }
 
 .bottomDock {
 	display: flex;
 	align-items: center;
-	justify-content: center;
-	gap: 2rem;
-	padding: 0.5rem 1rem;
+	justify-content: space-evenly;
 	width: 100%;
+	max-width: 100%;
 	margin: 0;
+	padding: 0.5rem 0.75rem;
+	padding-bottom: max(0.55rem, env(safe-area-inset-bottom, 0px));
 	border-top-left-radius: var(--radius-toolbar);
 	border-top-right-radius: var(--radius-toolbar);
 	border-bottom-left-radius: 0;
 	border-bottom-right-radius: 0;
 	background: var(--panel);
-	border-top: none;
+	border: none;
 }
