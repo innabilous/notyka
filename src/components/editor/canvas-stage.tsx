@@ -10,10 +10,7 @@ import {
 	DEFAULT_BLANK_WIDTH,
 	DRAG_SLOP,
 	MAX_HISTORY,
-	MAX_PIXELS,
 	MAX_SCALE,
-	MAX_SIDE,
-	MIN_CANVAS_SIDE,
 	MIN_SCALE,
 	SMOOTH,
 } from '@/constants/editor.constants';
@@ -98,10 +95,8 @@ import {
 	drawRulers,
 	drawSmartGuide,
 	drawStamp,
-	getDeleteCoords,
 	getHandleCoords,
 	getMultiSelectionBounds,
-	getResizeHandleCoords,
 	getStampItemHorizontalSnap,
 	isPointInDelete,
 	isPointInHandle,
@@ -112,6 +107,14 @@ import {
 	isPointInStampCenter,
 	isStampInSelection,
 } from '@/services/canvas-renderer.service';
+import {
+	computePinchFocal,
+	computePinchTransform,
+	computeTwoPointerStats,
+	isPanGesturePointer,
+	PinchFocal,
+	PointerCoord,
+} from '@/helpers/gesture-controller.helpers';
 import classes from './canvas-stage.module.css';
 
 //! Модель шарів та її чисті функції — у stroke-layers.helpers.ts; тут вони прив'язані до DOM canvas
@@ -370,7 +373,7 @@ export function CanvasStage({
 	const nudgeHistoryTimerRef = useRef<NodeJS.Timeout | null>(null);
 
 	// Multi-touch / Pan flags
-	const isMultiTouchRef = useRef<boolean>(false);
+	const activePointersRef = useRef<Map<number, PointerCoord>>(new Map());
 	const isPanningRef = useRef<boolean>(false);
 	const isSpacePressedRef = useRef<boolean>(false);
 	const panStartRef = useRef<{ clientX: number; clientY: number; panX: number; panY: number }>({
@@ -381,14 +384,7 @@ export function CanvasStage({
 	});
 	const initialPinchDistRef = useRef<number>(0);
 	const startScaleRef = useRef<number>(1);
-	const pinchFocalRef = useRef<{ x: number; y: number; baseLeft: number; baseTop: number } | null>(
-		null,
-	);
-	const ignoreMouseDownRef = useRef<boolean>(false);
-
-	const pendingStartRef = useRef<Point | null>(null);
-	const pendingClientRef = useRef<Point | null>(null);
-	const pendingTimerRef = useRef<NodeJS.Timeout | null>(null);
+	const pinchFocalRef = useRef<PinchFocal | null>(null);
 
 	//! Стан undo/redo винесено в HistoryStack (раніше два ref + ручна арифметика індексів)
 	const [history] = useState(() => new HistoryStack<HistoryItem>(MAX_HISTORY));
@@ -2717,6 +2713,66 @@ export function CanvasStage({
 		],
 	);
 
+	//! Скидання залиплих взаємодій при жестах або перериванні (A-4 / P1-2)
+	const cancelInteraction = useCallback(() => {
+		if (isDrawingRef.current) {
+			isDrawingRef.current = false;
+			strokeDraftRef.current = null;
+			lastCoordsRef.current = null;
+			smoothPosRef.current = null;
+			lastMidRef.current = null;
+		}
+		if (isDrawingStampRef.current) {
+			isDrawingStampRef.current = false;
+			currentDrawingPathRef.current = [];
+		}
+		if (isCreatingShapeRef.current) {
+			isCreatingShapeRef.current = false;
+			shapeStartPtRef.current = null;
+			if (activeStampRef.current) {
+				stampsListRef.current = stampsListRef.current.filter(
+					(s) => s.id !== activeStampRef.current?.id,
+				);
+				activeStampRef.current = null;
+				activeOrigRef.current = '';
+			}
+		}
+		if (isAreaSelectingRef.current) {
+			isAreaSelectingRef.current = false;
+			areaSelectPointsRef.current = [];
+		}
+		if (isDraggingMultiRef.current) {
+			isDraggingMultiRef.current = false;
+			multiDragStartPtRef.current = null;
+			multiDragOffsetsRef.current = [];
+			if (dragMovedRef.current) {
+				saveHistory();
+			}
+		}
+		if (isDraggingRulerRef.current) {
+			isDraggingRulerRef.current = false;
+			draggedStampIdsRef.current = [];
+			if (dragMovedRef.current) {
+				saveHistory();
+			}
+		}
+		if (isDraggingStampRef.current) {
+			isDraggingStampRef.current = false;
+			if (dragMovedRef.current) {
+				saveHistory();
+			}
+		}
+		isDraggingHandleRef.current = false;
+		isDraggingResizeRef.current = null;
+		isDraggingRotateRef.current = false;
+		isDraggingCornerRef.current = null;
+		if (activeSnapGuideRef.current) {
+			activeSnapGuideRef.current = null;
+		}
+		dragMovedRef.current = false;
+		scheduleRender();
+	}, [saveHistory, scheduleRender]);
+
 	const pointerUp = useCallback(() => {
 		if (isDraggingRulerRef.current) {
 			isDraggingRulerRef.current = false;
@@ -3438,155 +3494,21 @@ export function CanvasStage({
 		selectFilterCategory,
 	]);
 
-	// Native gesture listeners on container
+	// Native gesture & pointer listeners on container (A-4 Pointer Events + gesture controller)
 	useEffect(() => {
 		const container = containerRef.current;
 		if (!container) return;
 
-		const flushPending = () => {
-			if (pendingTimerRef.current) clearTimeout(pendingTimerRef.current);
-			if (pendingStartRef.current) {
-				const c = pendingStartRef.current;
-				pendingStartRef.current = null;
-				pointerDown(c);
-			}
-		};
-
-		const cancelPending = () => {
-			if (pendingTimerRef.current) clearTimeout(pendingTimerRef.current);
-			pendingStartRef.current = null;
-		};
-
-		const getTouchStats = (a: Touch, b: Touch) => {
-			return {
-				dist: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
-				center: { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 },
-			};
-		};
-
-		const onTouchStart = (e: TouchEvent) => {
-			ignoreMouseDownRef.current = true;
-			if (e.touches.length === 2) {
-				cancelPending();
-				if (isDrawingRef.current) pointerUp();
-				isMultiTouchRef.current = true;
-				isDrawingRef.current = false;
-				isDraggingStampRef.current = false;
-				isDraggingHandleRef.current = false;
-				isDraggingResizeRef.current = null;
-				isDraggingRotateRef.current = false;
-				isDraggingCornerRef.current = null;
-				isDraggingRulerRef.current = false;
-
-				const a = e.touches[0];
-				const b = e.touches[1];
-				const s = getTouchStats(a, b);
-				initialPinchDistRef.current = s.dist;
-				startScaleRef.current = scaleRef.current;
-
-				const canvas = canvasRef.current;
-				if (canvas) {
-					const cr = canvas.getBoundingClientRect();
-					pinchFocalRef.current = {
-						x: (s.center.x - cr.left) / scaleRef.current,
-						y: (s.center.y - cr.top) / scaleRef.current,
-						baseLeft: cr.left - panRef.current.x,
-						baseTop: cr.top - panRef.current.y,
-					};
-				}
-			} else if (e.touches.length === 1 && !isMultiTouchRef.current) {
-				if (e.target instanceof Element && e.target.closest('#placeholder button')) return;
-				if (!hasCanvas) createBlank();
-				const t = e.touches[0];
-				const now = Date.now();
-				if (
-					isDoubleTap(lastTouchTapRef.current, {
-						time: now,
-						x: t.clientX,
-						y: t.clientY,
-					})
-				) {
-					if (scaleRef.current !== 1 || panRef.current.x !== 0 || panRef.current.y !== 0) {
-						resetTransform();
-						cancelPending();
-						lastTouchTapRef.current = null;
-						return;
-					}
-				}
-				lastTouchTapRef.current = { time: now, x: t.clientX, y: t.clientY };
-				cancelPending();
-				pendingStartRef.current = getCanvasCoords(t.clientX, t.clientY);
-				pendingClientRef.current = { x: t.clientX, y: t.clientY };
-				pendingTimerRef.current = setTimeout(flushPending, 90);
-			}
-		};
-
-		const onTouchMove = (e: TouchEvent) => {
-			e.preventDefault();
-			if (e.touches.length >= 2 && isMultiTouchRef.current) {
-				const a = e.touches[0];
-				const b = e.touches[1];
-				const s = getTouchStats(a, b);
-
-				if (initialPinchDistRef.current > 0 && pinchFocalRef.current) {
-					const ns = Math.min(
-						Math.max(
-							MIN_SCALE,
-							(startScaleRef.current * s.dist) / initialPinchDistRef.current,
-						),
-						MAX_SCALE,
-					);
-					const focal = pinchFocalRef.current;
-
-					panRef.current = {
-						x: s.center.x - focal.x * ns - focal.baseLeft,
-						y: s.center.y - focal.y * ns - focal.baseTop,
-					};
-					scaleRef.current = ns;
-					applyTransform();
-					reportScale();
-				}
-			} else if (e.touches.length === 1 && !isMultiTouchRef.current) {
-				const t = e.touches[0];
-				if (pendingStartRef.current && pendingClientRef.current) {
-					if (
-						Math.hypot(
-							t.clientX - pendingClientRef.current.x,
-							t.clientY - pendingClientRef.current.y,
-						) < 6
-					) {
-						return;
-					}
-					flushPending();
-				}
-				pointerMove(getCanvasCoords(t.clientX, t.clientY));
-			}
-		};
-
-		const onTouchEnd = (e: TouchEvent) => {
-			if (e.touches.length < 2) {
-				isMultiTouchRef.current = false;
-				pinchFocalRef.current = null;
-			}
-			if (e.touches.length === 0) {
-				flushPending();
-				pointerUp();
-				if (cursorPosRef.current) {
-					cursorPosRef.current = null;
-					render();
-				}
-				setTimeout(() => {
-					ignoreMouseDownRef.current = false;
-				}, 400);
-			}
-		};
-
-		// Pointer events for robust middle-click drag across browsers
 		const onPointerDown = (e: PointerEvent) => {
-			const isMiddleClick = e.button === 1 || e.buttons === 4;
-			const isSpaceClick =
-				isSpacePressedRef.current && (e.button === 0 || (e.buttons & 1) !== 0);
-			if (isMiddleClick || isSpaceClick) {
+			activePointersRef.current.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
+
+			const isPan = isPanGesturePointer({
+				button: e.button,
+				buttons: e.buttons,
+				isSpacePressed: isSpacePressedRef.current,
+			});
+
+			if (isPan) {
 				e.preventDefault();
 				e.stopPropagation();
 				isPanningRef.current = true;
@@ -3602,16 +3524,130 @@ export function CanvasStage({
 				} catch {
 					// Ignore if capture not available
 				}
+				return;
+			}
+
+			// Only primary button initiates tool interactions
+			if (e.button !== 0) return;
+
+			if (activePointersRef.current.size === 1) {
+				if (e.target instanceof Element && e.target.closest('#placeholder button')) return;
+				if (!hasCanvas) createBlank();
+
+				const now = Date.now();
+				if (
+					isDoubleTap(lastTouchTapRef.current, {
+						time: now,
+						x: e.clientX,
+						y: e.clientY,
+					})
+				) {
+					if (scaleRef.current !== 1 || panRef.current.x !== 0 || panRef.current.y !== 0) {
+						resetTransform();
+						lastTouchTapRef.current = null;
+						return;
+					}
+				}
+				lastTouchTapRef.current = { time: now, x: e.clientX, y: e.clientY };
+
+				try {
+					container.setPointerCapture(e.pointerId);
+				} catch {
+					// Ignore
+				}
+
+				pointerDown(getCanvasCoords(e.clientX, e.clientY));
+			} else if (activePointersRef.current.size === 2) {
+				// Second pointer triggers multi-touch pinch/pan: cancel single-pointer interaction (UX-P1-2)
+				cancelInteraction();
+
+				const [p1, p2] = Array.from(activePointersRef.current.values());
+				if (p1 && p2) {
+					const stats = computeTwoPointerStats(p1, p2);
+					initialPinchDistRef.current = stats.dist;
+					startScaleRef.current = scaleRef.current;
+
+					const canvas = canvasRef.current;
+					if (canvas) {
+						const cr = canvas.getBoundingClientRect();
+						pinchFocalRef.current = computePinchFocal(
+							stats.center,
+							cr,
+							scaleRef.current,
+							panRef.current,
+						);
+					}
+				}
+			} else {
+				// 3+ fingers: cancel interaction
+				cancelInteraction();
 			}
 		};
 
 		const onPointerMove = (e: PointerEvent) => {
+			if (activePointersRef.current.has(e.pointerId)) {
+				activePointersRef.current.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
+			}
+
 			if (isPanningRef.current) {
 				panRef.current = {
 					x: panStartRef.current.panX + (e.clientX - panStartRef.current.clientX),
 					y: panStartRef.current.panY + (e.clientY - panStartRef.current.clientY),
 				};
 				applyTransform();
+				return;
+			}
+
+			if (
+				activePointersRef.current.size >= 2 &&
+				initialPinchDistRef.current > 0 &&
+				pinchFocalRef.current
+			) {
+				const [p1, p2] = Array.from(activePointersRef.current.values());
+				if (p1 && p2) {
+					const stats = computeTwoPointerStats(p1, p2);
+					const result = computePinchTransform({
+						initialDist: initialPinchDistRef.current,
+						currentDist: stats.dist,
+						startScale: startScaleRef.current,
+						center: stats.center,
+						focal: pinchFocalRef.current,
+						minScale: MIN_SCALE,
+						maxScale: MAX_SCALE,
+					});
+
+					scaleRef.current = result.scale;
+					panRef.current = result.pan;
+					applyTransform();
+					reportScale();
+				}
+				return;
+			}
+
+			if (activePointersRef.current.size <= 1) {
+				const pt = getCanvasCoords(e.clientX, e.clientY);
+				if (
+					isDrawingRef.current ||
+					isDrawingStampRef.current ||
+					isDraggingStampRef.current ||
+					isDraggingHandleRef.current ||
+					isDraggingResizeRef.current ||
+					isDraggingRotateRef.current ||
+					isDraggingCornerRef.current ||
+					isCreatingShapeRef.current ||
+					isAreaSelectingRef.current ||
+					isDraggingMultiRef.current ||
+					isDraggingRulerRef.current
+				) {
+					pointerMove(pt);
+				} else if (
+					currentMode === 'eraser' &&
+					e.target instanceof Node &&
+					container.contains(e.target)
+				) {
+					cursorPosRef.current = pt;
+					render();
+				}
 			}
 		};
 
@@ -3619,92 +3655,56 @@ export function CanvasStage({
 			if (isPanningRef.current) {
 				isPanningRef.current = false;
 				container.style.cursor = isSpacePressedRef.current ? 'grab' : '';
-				try {
-					container.releasePointerCapture(e.pointerId);
-				} catch {
-					// Ignore
-				}
 			}
-		};
 
-		const onMouseDown = (e: MouseEvent) => {
-			const isMiddleClick = e.button === 1 || (e.buttons & 4) !== 0;
-			const isSpaceClick =
-				isSpacePressedRef.current && (e.button === 0 || (e.buttons & 1) !== 0);
-			if (isMiddleClick || isSpaceClick) {
-				e.preventDefault();
-				e.stopPropagation();
-				isPanningRef.current = true;
-				panStartRef.current = {
-					clientX: e.clientX,
-					clientY: e.clientY,
-					panX: panRef.current.x,
-					panY: panRef.current.y,
-				};
-				container.style.cursor = 'grabbing';
-				return;
+			activePointersRef.current.delete(e.pointerId);
+			try {
+				container.releasePointerCapture(e.pointerId);
+			} catch {
+				// Ignore
 			}
-			if (ignoreMouseDownRef.current) return;
-			if (e.button !== 0) return;
-			if (e.target instanceof Element && e.target.closest('#placeholder button')) return;
-			if (!hasCanvas) createBlank();
-			pointerDown(getCanvasCoords(e.clientX, e.clientY));
-		};
 
-		const onMouseMove = (e: MouseEvent) => {
-			if (isPanningRef.current) {
-				panRef.current = {
-					x: panStartRef.current.panX + (e.clientX - panStartRef.current.clientX),
-					y: panStartRef.current.panY + (e.clientY - panStartRef.current.clientY),
-				};
-				applyTransform();
-				return;
+			if (activePointersRef.current.size < 2) {
+				initialPinchDistRef.current = 0;
+				pinchFocalRef.current = null;
 			}
-			if (ignoreMouseDownRef.current) return;
-			const pt = getCanvasCoords(e.clientX, e.clientY);
-			if (
-				isDrawingRef.current ||
-				isDrawingStampRef.current ||
-				isDraggingStampRef.current ||
-				isDraggingHandleRef.current ||
-				isDraggingResizeRef.current ||
-				isDraggingRotateRef.current ||
-				isDraggingCornerRef.current ||
-				isCreatingShapeRef.current ||
-				isAreaSelectingRef.current ||
-				isDraggingMultiRef.current ||
-				isDraggingRulerRef.current
-			) {
-				pointerMove(pt);
-			} else if (
-				currentMode === 'eraser' &&
-				e.target instanceof Node &&
-				container.contains(e.target)
-			) {
-				cursorPosRef.current = pt;
-				render();
-			}
-		};
 
-		const onMouseUp = (e: MouseEvent) => {
-			if (isPanningRef.current) {
-				const isMiddleOrSpace = e.button === 1 || (e.buttons & 4) === 0 || e.button === 0;
-				if (isMiddleOrSpace) {
-					isPanningRef.current = false;
-					container.style.cursor = isSpacePressedRef.current ? 'grab' : '';
-					return;
-				}
-			}
-			if (!ignoreMouseDownRef.current && e.button === 0) {
+			if (activePointersRef.current.size === 0) {
 				pointerUp();
+				if (cursorPosRef.current) {
+					cursorPosRef.current = null;
+					render();
+				}
 			}
 		};
 
-		const onPointerUpGlobal = () => {
+		const onPointerCancel = (e: PointerEvent) => {
+			if (isPanningRef.current) {
+				isPanningRef.current = false;
+				container.style.cursor = '';
+			}
+
+			activePointersRef.current.delete(e.pointerId);
+			try {
+				container.releasePointerCapture(e.pointerId);
+			} catch {
+				// Ignore
+			}
+
+			if (activePointersRef.current.size < 2) {
+				initialPinchDistRef.current = 0;
+				pinchFocalRef.current = null;
+			}
+
+			cancelInteraction();
+		};
+
+		const onPointerUpGlobal = (e: PointerEvent) => {
 			if (isPanningRef.current) {
 				isPanningRef.current = false;
 				container.style.cursor = isSpacePressedRef.current ? 'grab' : '';
 			}
+			activePointersRef.current.delete(e.pointerId);
 		};
 
 		const onWindowBlur = () => {
@@ -3712,6 +3712,8 @@ export function CanvasStage({
 			if (isPanningRef.current) {
 				isPanningRef.current = false;
 			}
+			activePointersRef.current.clear();
+			cancelInteraction();
 			container.style.cursor = '';
 		};
 
@@ -3790,20 +3792,15 @@ export function CanvasStage({
 		container.addEventListener('pointerdown', onPointerDown);
 		container.addEventListener('pointermove', onPointerMove);
 		container.addEventListener('pointerup', onPointerUp);
-		container.addEventListener('pointercancel', onPointerUp);
-		container.addEventListener('touchstart', onTouchStart, { passive: false });
-		container.addEventListener('touchmove', onTouchMove, { passive: false });
-		container.addEventListener('touchend', onTouchEnd);
-		container.addEventListener('mousedown', onMouseDown);
-		window.addEventListener('mousemove', onMouseMove);
-		window.addEventListener('mouseup', onMouseUp);
+		container.addEventListener('pointercancel', onPointerCancel);
+		container.addEventListener('mouseleave', onMouseLeave);
+		container.addEventListener('wheel', onWheel, { passive: false });
+		container.addEventListener('auxclick', onAuxClick);
+
 		window.addEventListener('pointerup', onPointerUpGlobal);
 		window.addEventListener('blur', onWindowBlur);
 		window.addEventListener('keydown', onKeyDown);
 		window.addEventListener('keyup', onKeyUp);
-		container.addEventListener('mouseleave', onMouseLeave);
-		container.addEventListener('wheel', onWheel, { passive: false });
-		container.addEventListener('auxclick', onAuxClick);
 
 		//! Реакція на зміну розміру контейнера / поворот екрана: коригуємо панораму під нові межі вʼюпорту
 		let resizeObserver: ResizeObserver | null = null;
@@ -3828,24 +3825,20 @@ export function CanvasStage({
 			window.removeEventListener('orientationchange', onWindowResize);
 			window.removeEventListener('keydown', onKeyDown);
 			window.removeEventListener('keyup', onKeyUp);
+			window.removeEventListener('pointerup', onPointerUpGlobal);
+			window.removeEventListener('blur', onWindowBlur);
+
 			container.removeEventListener('pointerdown', onPointerDown);
 			container.removeEventListener('pointermove', onPointerMove);
 			container.removeEventListener('pointerup', onPointerUp);
-			container.removeEventListener('pointercancel', onPointerUp);
-			container.removeEventListener('touchstart', onTouchStart);
-			container.removeEventListener('touchmove', onTouchMove);
-			container.removeEventListener('touchend', onTouchEnd);
-			container.removeEventListener('mousedown', onMouseDown);
-			window.removeEventListener('mousemove', onMouseMove);
-			window.removeEventListener('mouseup', onMouseUp);
-			window.removeEventListener('pointerup', onPointerUpGlobal);
-			window.removeEventListener('blur', onWindowBlur);
+			container.removeEventListener('pointercancel', onPointerCancel);
 			container.removeEventListener('mouseleave', onMouseLeave);
 			container.removeEventListener('wheel', onWheel);
 			container.removeEventListener('auxclick', onAuxClick);
 		};
 	}, [
 		applyTransform,
+		cancelInteraction,
 		createBlank,
 		currentMode,
 		getCanvasCoords,
@@ -3855,6 +3848,7 @@ export function CanvasStage({
 		pointerUp,
 		render,
 		reportScale,
+		resetTransform,
 	]);
 
 	return (
