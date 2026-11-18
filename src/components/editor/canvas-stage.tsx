@@ -345,7 +345,7 @@ export function CanvasStage({
 	});
 
 	// Area and multi-selection refs
-	const selectedStampIdsRef = useRef<string[]>([]);
+	const selectedStampIdsRef = useRef<Set<string>>(new Set());
 	const isAreaSelectingRef = useRef<boolean>(false);
 	const areaSelectPointsRef = useRef<Point[]>([]);
 	const isDraggingMultiRef = useRef<boolean>(false);
@@ -576,9 +576,9 @@ export function CanvasStage({
 		}
 
 		// Draw bounding box for multi-selected stamps
-		if (selectedStampIdsRef.current.length > 1) {
+		if (selectedStampIdsRef.current.size > 1) {
 			const multiStamps = stampsListRef.current.filter((s) =>
-				selectedStampIdsRef.current.includes(s.id),
+				selectedStampIdsRef.current.has(s.id),
 			);
 			drawMultiSelectionBox(ctx, multiStamps, uRef.current);
 		}
@@ -1075,7 +1075,7 @@ export function CanvasStage({
 		stampsListRef.current = [];
 		rulersListRef.current = [];
 		activeRulerIdRef.current = null;
-		selectedStampIdsRef.current = [];
+		selectedStampIdsRef.current.clear();
 		onSelectedCountChange?.(0);
 		onRulersCountChange?.(0);
 
@@ -1246,7 +1246,7 @@ export function CanvasStage({
 
 		layersRef.current = layersRef.current.filter((l) => !(l.type === 'stamp' && ids.has(l.id)));
 		stampsListRef.current = stampsListRef.current.filter((s) => !ids.has(s.id));
-		selectedStampIdsRef.current = [];
+		selectedStampIdsRef.current.clear();
 		activeStampRef.current = null;
 		activeOrigRef.current = '';
 		isDraggingStampRef.current = false;
@@ -1262,7 +1262,7 @@ export function CanvasStage({
 	}, [onNotify, onSelectedCountChange, render, saveHistory]);
 
 	const clearSelection = useCallback(() => {
-		selectedStampIdsRef.current = [];
+		selectedStampIdsRef.current.clear();
 		commitActiveStamp(false);
 		onSelectedCountChange?.(0);
 		render();
@@ -1329,7 +1329,7 @@ export function CanvasStage({
 			const selectedIds = selectedStampIdsRef.current;
 			const targets = active
 				? [active]
-				: stampsListRef.current.filter((stamp) => selectedIds.includes(stamp.id));
+				: stampsListRef.current.filter((stamp) => selectedIds.has(stamp.id));
 			if (targets.length === 0) return;
 
 			const cssWidth = parseFloat(canvas.style.width) || canvas.width;
@@ -1454,9 +1454,9 @@ export function CanvasStage({
 			}
 
 			// 2. Drag multi-selected group of stamps by any point inside its bounding box
-			if (selectedStampIdsRef.current.length > 1) {
+			if (selectedStampIdsRef.current.size > 1) {
 				const selectedStamps = stampsListRef.current.filter((s) =>
-					selectedStampIdsRef.current.includes(s.id),
+					selectedStampIdsRef.current.has(s.id),
 				);
 				const bounds = getMultiSelectionBounds(selectedStamps, uRef.current, ctx);
 				const isInMultiBox =
@@ -1516,7 +1516,7 @@ export function CanvasStage({
 
 						commitActiveStamp(false);
 						const selected = l.stamp;
-						selectedStampIdsRef.current = [selected.id];
+						selectedStampIdsRef.current = new Set([selected.id]);
 						onSelectedCountChange?.(1);
 
 						if (selected.category === 'shapes' || selected.shapeType) {
@@ -1548,7 +1548,7 @@ export function CanvasStage({
 					return;
 				}
 				// Area selection disabled: clear active selection when clicking empty canvas
-				selectedStampIdsRef.current = [];
+				selectedStampIdsRef.current.clear();
 				onSelectedCountChange?.(0);
 				commitActiveStamp(false);
 				return;
@@ -2817,7 +2817,7 @@ export function CanvasStage({
 						}
 					});
 
-					selectedStampIdsRef.current = matchedIds;
+					selectedStampIdsRef.current = new Set(matchedIds);
 					onSelectedCountChange?.(matchedIds.length);
 
 					if (matchedIds.length === 1) {
@@ -2834,7 +2834,7 @@ export function CanvasStage({
 				}
 			} else {
 				// Simple click without drag clears any active selection
-				selectedStampIdsRef.current = [];
+				selectedStampIdsRef.current.clear();
 				onSelectedCountChange?.(0);
 				commitActiveStamp(false);
 			}
@@ -3468,14 +3468,16 @@ export function CanvasStage({
 			) {
 				commitActiveStamp(false);
 			}
-			if (selectedStampIdsRef.current.length > 0) {
-				const filtered = selectedStampIdsRef.current.filter((id) => {
-					const s = stampsListRef.current.find((item) => item.id === id);
-					return s && getStampCategory(s) === selectFilterCategory;
-				});
-				if (filtered.length !== selectedStampIdsRef.current.length) {
+			if (selectedStampIdsRef.current.size > 0) {
+				const filtered = new Set(
+					Array.from(selectedStampIdsRef.current).filter((id) => {
+						const s = stampsListRef.current.find((item) => item.id === id);
+						return s && getStampCategory(s) === selectFilterCategory;
+					}),
+				);
+				if (filtered.size !== selectedStampIdsRef.current.size) {
 					selectedStampIdsRef.current = filtered;
-					onSelectedCountChange?.(filtered.length);
+					onSelectedCountChange?.(filtered.size);
 					scheduleRender();
 				}
 			}
