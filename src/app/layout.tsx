@@ -19,6 +19,13 @@ export const metadata: Metadata = {
 	applicationName: APP_NAME,
 	// Icons come from icon.tsx / apple-icon.tsx and the manifest from manifest.ts
 	appleWebApp: { capable: true, title: APP_NAME, statusBarStyle: 'black-translucent' },
+	openGraph: {
+		title: 'Notyka — Мобільний фоторедактор нот',
+		description: APP_DESCRIPTION,
+		siteName: APP_NAME,
+		type: 'website',
+		locale: 'uk_UA',
+	},
 };
 
 export const viewport: Viewport = {
