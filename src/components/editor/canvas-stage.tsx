@@ -181,6 +181,7 @@ interface CanvasStageProps {
 	onNotify: (message: string) => void;
 	onInitBlank: () => void;
 	onContentChange?: () => void;
+	onDrawingPendingChange?: (isPending: boolean) => void;
 	stageRef: React.MutableRefObject<CanvasStageHandle | null>;
 }
 
@@ -196,6 +197,7 @@ export interface CanvasStageHandle {
 	getRulersCount: () => number;
 	commitActiveStamp: (save?: boolean) => void;
 	duplicateActiveStamp: () => void;
+	finalizeDrawingStamp: () => void;
 	fitToScreen: () => void;
 	nudgeSelection: (dxCss: number, dyCss: number) => void;
 	deleteSelectedStamps: () => void;
@@ -255,6 +257,7 @@ export function CanvasStage({
 	onNotify,
 	onInitBlank,
 	onContentChange,
+	onDrawingPendingChange,
 	stageRef,
 }: CanvasStageProps) {
 	const containerRef = useRef<HTMLDivElement>(null);
@@ -669,6 +672,7 @@ export function CanvasStage({
 			clearTimeout(drawDebounceTimerRef.current);
 			drawDebounceTimerRef.current = null;
 		}
+		onDrawingPendingChange?.(false);
 
 		const paths = accumulatedDrawingPathsRef.current;
 		if (paths.length === 0) return;
@@ -751,7 +755,16 @@ export function CanvasStage({
 		saveHistory();
 		render();
 		onSelectStamp(newStamp);
-	}, [currentSize, mainColor, onSelectStamp, render, rulersSnap, saveHistory, strokeColor]);
+	}, [
+		currentSize,
+		mainColor,
+		onDrawingPendingChange,
+		onSelectStamp,
+		render,
+		rulersSnap,
+		saveHistory,
+		strokeColor,
+	]);
 
 	const commitActiveStamp = useCallback(
 		(save: boolean = true) => {
@@ -1174,13 +1187,14 @@ export function CanvasStage({
 			clearTimeout(drawDebounceTimerRef.current);
 			drawDebounceTimerRef.current = null;
 			accumulatedDrawingPathsRef.current = [];
+			onDrawingPendingChange?.(false);
 		}
 		activeStampRef.current = null;
 		activeOrigRef.current = '';
 		const item = history.undo();
 		if (!item) return;
 		restoreHistory(item);
-	}, [flushPendingNudge, history, restoreHistory]);
+	}, [flushPendingNudge, history, onDrawingPendingChange, restoreHistory]);
 
 	const handleRedo = useCallback(() => {
 		flushPendingNudge();
@@ -1188,13 +1202,14 @@ export function CanvasStage({
 			clearTimeout(drawDebounceTimerRef.current);
 			drawDebounceTimerRef.current = null;
 			accumulatedDrawingPathsRef.current = [];
+			onDrawingPendingChange?.(false);
 		}
 		activeStampRef.current = null;
 		activeOrigRef.current = '';
 		const item = history.redo();
 		if (!item) return;
 		restoreHistory(item);
-	}, [flushPendingNudge, history, restoreHistory]);
+	}, [flushPendingNudge, history, onDrawingPendingChange, restoreHistory]);
 
 	const getCanvasCoords = useCallback((cx: number, cy: number): Point => {
 		const canvas = canvasRef.current;
@@ -1597,6 +1612,7 @@ export function CanvasStage({
 				if (drawDebounceTimerRef.current) {
 					clearTimeout(drawDebounceTimerRef.current);
 					drawDebounceTimerRef.current = null;
+					onDrawingPendingChange?.(false);
 				} else {
 					commitActiveStamp(false);
 				}
@@ -2864,6 +2880,7 @@ export function CanvasStage({
 			if (drawDebounceTimerRef.current) {
 				clearTimeout(drawDebounceTimerRef.current);
 			}
+			onDrawingPendingChange?.(true);
 			drawDebounceTimerRef.current = setTimeout(() => {
 				finalizeDrawingStamp();
 			}, 1000);
@@ -3238,6 +3255,7 @@ export function CanvasStage({
 			getRulersCount: () => rulersListRef.current.length,
 			commitActiveStamp,
 			duplicateActiveStamp,
+			finalizeDrawingStamp,
 			fitToScreen: resetTransform,
 			nudgeSelection,
 			deleteSelectedStamps,
@@ -3307,6 +3325,7 @@ export function CanvasStage({
 		deleteSelectedStamps,
 		distributeRulers,
 		duplicateActiveStamp,
+		finalizeDrawingStamp,
 		handleRedo,
 		handleUndo,
 		loadImage,

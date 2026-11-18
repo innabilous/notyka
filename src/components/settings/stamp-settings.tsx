@@ -12,6 +12,7 @@ import {
 } from '@mantine/core';
 import clsx from 'clsx';
 import {
+	Check,
 	Circle,
 	Eraser,
 	ListOrdered,
@@ -77,6 +78,8 @@ interface StampSettingsProps {
 	onOpenAddCustomModal: () => void;
 	onDeleteCustomStamp: (text: string) => void;
 	onChangeCustomText?: (text: string) => void;
+	isDrawingPending?: boolean;
+	onFinalizeDrawingStamp?: () => void;
 	isDrawDuplicateMode?: boolean;
 	onToggleDrawDuplicateMode?: () => void;
 	onToggleAutoCount?: () => void;
@@ -123,6 +126,8 @@ export function StampSettings({
 	onOpenAddCustomModal,
 	onDeleteCustomStamp,
 	onChangeCustomText,
+	isDrawingPending = false,
+	onFinalizeDrawingStamp,
 	isDrawDuplicateMode = false,
 	onToggleDrawDuplicateMode,
 	isAutoCountMode = false,
@@ -572,13 +577,38 @@ export function StampSettings({
 				{/* 6. Freehand stamp drawing mode */}
 				{category === 'draw' && (
 					<Box className={clsx('stamp-draw-actions', classes.drawActions)}>
-						<Text
-							component="span"
-							title="Малюйте штрихи, вони автоматично об'єднаються у штамп через 1 секунду"
-							className={classes.drawHint}
-						>
-							Об&apos;єднується через 1 секунду
-						</Text>
+						{isDrawingPending ? (
+							<Group gap="xs" align="center" className={classes.pendingGroup}>
+								<Box
+									className={classes.progressBarWrap}
+									title="Автоматичне об'єднання через 1 секунду"
+								>
+									<Box className={classes.progressBar} />
+								</Box>
+								<Text component="span" className={classes.drawHint}>
+									Об&apos;єднання...
+								</Text>
+								{onFinalizeDrawingStamp && (
+									<UnstyledButton
+										className={classes.finalizeBtn}
+										onClick={onFinalizeDrawingStamp}
+										title="Завершити об'єднання зараз"
+										aria-label="Завершити об'єднання зараз"
+									>
+										<Check size={14} className="icon" />
+										<span>Готово</span>
+									</UnstyledButton>
+								)}
+							</Group>
+						) : (
+							<Text
+								component="span"
+								title="Малюйте штрихи, вони автоматично об'єднаються у штамп через 1 секунду"
+								className={classes.drawHint}
+							>
+								Об&apos;єднується через 1 секунду
+							</Text>
+						)}
 						{onToggleDrawDuplicateMode && (
 							<Group gap="xs" align="center" className={classes.duplicateGroup}>
 								<Text

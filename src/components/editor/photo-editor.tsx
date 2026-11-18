@@ -155,6 +155,7 @@ export function PhotoEditor() {
 	const [activeStampText, setActiveStampText] = useState<string>('До');
 	const [stampCategory, setStampCategory] = useState<StampCategory>('notes');
 	const [customStamps, setCustomStamps] = useState<string[]>([]);
+	const [isDrawingPending, setIsDrawingPending] = useState<boolean>(false);
 	//! Авторахунок: патерн, два курсори й режим — один хук, переходи між станами — чисті функції
 	const {
 		isAutoCountMode,
@@ -1494,6 +1495,7 @@ export function PhotoEditor() {
 				onNotify={showToast}
 				onInitBlank={() => setHasCanvas(true)}
 				onContentChange={scheduleAutoSave}
+				onDrawingPendingChange={setIsDrawingPending}
 				stageRef={stageRef}
 			/>
 
@@ -1652,6 +1654,8 @@ export function PhotoEditor() {
 							onOpenAddCustomModal={() => setCustomStampModalOpen(true)}
 							onDeleteCustomStamp={handleDeleteCustomStamp}
 							onChangeCustomText={handleChangeCustomText}
+							isDrawingPending={isDrawingPending}
+							onFinalizeDrawingStamp={() => stageRef.current?.finalizeDrawingStamp()}
 							isDrawDuplicateMode={drawDuplicateMode}
 							onToggleDrawDuplicateMode={() => setDrawDuplicateMode((prev) => !prev)}
 							selectedShape={selectedShape}

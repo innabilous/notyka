@@ -9,6 +9,61 @@
 	box-sizing: border-box;
 }
 
+.pendingGroup {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	flex: 1;
+	min-width: 0;
+}
+
+.progressBarWrap {
+	width: 48px;
+	height: 4px;
+	background: var(--line);
+	border-radius: 2px;
+	overflow: hidden;
+	flex-shrink: 0;
+}
+
+.progressBar {
+	height: 100%;
+	background: var(--accent);
+	border-radius: 2px;
+	animation: drawProgress 1s linear forwards;
+}
+
+@keyframes drawProgress {
+	from {
+		width: 100%;
+	}
+	to {
+		width: 0%;
+	}
+}
+
+.finalizeBtn {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25rem;
+	padding: 0.2rem 0.5rem;
+	font-size: 0.75rem;
+	font-weight: 600;
+	background: var(--accent);
+	color: var(--accent-contrast);
+	border-radius: 6px;
+	cursor: pointer;
+	border: none;
+	flex-shrink: 0;
+	transition:
+		background-color 0.15s ease,
+		transform 0.1s ease;
+}
+
+.finalizeBtn:active {
+	transform: scale(0.95);
+}
+
 .drawHint {
 	font-size: 0.75rem;
 	color: var(--mantine-color-dimmed);
