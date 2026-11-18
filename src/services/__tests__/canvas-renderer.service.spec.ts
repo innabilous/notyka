@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
 	calculateStampBox,
 	clampStampPosition,
@@ -20,6 +20,8 @@ import {
 	isStampInSelection,
 	getCanvasThemeColors,
 	invalidateCanvasThemeCache,
+	drawTrashButton,
+	TrashButtonContext,
 } from '@/services/canvas-renderer.service';
 import { Point, RulerItem, StampItem, StampMeasureContext } from '@/types/editor.types';
 
@@ -555,5 +557,39 @@ describe('getCanvasThemeColors and invalidateCanvasThemeCache', () => {
 		invalidateCanvasThemeCache();
 		const afterInvalidate = getCanvasThemeColors();
 		expect(afterInvalidate).toEqual(initial);
+	});
+});
+
+describe('drawTrashButton', () => {
+	it('draws a circular delete button with red fill and white border', () => {
+		const arcCalls: Array<{ x: number; y: number; r: number }> = [];
+		const mockCtx: TrashButtonContext = {
+			beginPath: vi.fn(),
+			arc: vi.fn((x: number, y: number, r: number) => {
+				arcCalls.push({ x, y, r });
+			}),
+			fill: vi.fn(),
+			stroke: vi.fn(),
+			save: vi.fn(),
+			restore: vi.fn(),
+			translate: vi.fn(),
+			scale: vi.fn(),
+			fillStyle: '',
+			strokeStyle: '',
+			lineWidth: 0,
+			lineCap: 'round',
+			lineJoin: 'round',
+		};
+
+		drawTrashButton(mockCtx, { x: 150, y: 250 }, 2);
+
+		expect(mockCtx.beginPath).toHaveBeenCalled();
+		expect(arcCalls).toHaveLength(1);
+		expect(arcCalls[0]).toEqual({ x: 150, y: 250, r: 17 });
+		expect(mockCtx.fillStyle).toBe('#ef4444');
+		expect(mockCtx.strokeStyle).toBe('#ffffff');
+		expect(mockCtx.lineWidth).toBe(3);
+		expect(mockCtx.fill).toHaveBeenCalled();
+		expect(mockCtx.stroke).toHaveBeenCalled();
 	});
 });

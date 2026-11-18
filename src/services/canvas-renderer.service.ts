@@ -88,6 +88,47 @@ function getRotatePaths(): Path2D[] {
 	return rotatePaths ?? [];
 }
 
+export interface TrashButtonContext {
+	beginPath(): void;
+	arc(x: number, y: number, radius: number, startAngle: number, endAngle: number): void;
+	fill(): void;
+	stroke(path?: Path2D): void;
+	save(): void;
+	restore(): void;
+	translate(x: number, y: number): void;
+	scale(x: number, y: number): void;
+	fillStyle: string | CanvasGradient | CanvasPattern;
+	strokeStyle: string | CanvasGradient | CanvasPattern;
+	lineWidth: number;
+	lineCap: CanvasLineCap;
+	lineJoin: CanvasLineJoin;
+}
+
+//! Винесена функція малювання кнопки кошика (Task 090 / A-8)
+export function drawTrashButton(ctx: TrashButtonContext, center: Point, U: number): void {
+	ctx.beginPath();
+	ctx.arc(center.x, center.y, 8.5 * U, 0, Math.PI * 2);
+	ctx.fillStyle = '#ef4444';
+	ctx.fill();
+	ctx.strokeStyle = '#ffffff';
+	ctx.lineWidth = 1.5 * U;
+	ctx.stroke();
+
+	const paths = getTrashPaths();
+	if (paths.length > 0) {
+		ctx.save();
+		const k = (9 * U) / 24;
+		ctx.translate(center.x - 12 * k, center.y - 12 * k);
+		ctx.scale(k, k);
+		ctx.strokeStyle = '#ffffff';
+		ctx.lineWidth = 2.2;
+		ctx.lineCap = 'round';
+		ctx.lineJoin = 'round';
+		paths.forEach((pth) => ctx.stroke(pth));
+		ctx.restore();
+	}
+}
+
 export function getStampLines(stamp: StampItem, U: number, ctx: StampMeasureContext): string[] {
 	ctx.save();
 	ctx.font = getStampFont(stamp.size, U);
@@ -978,27 +1019,7 @@ export function drawStamp(
 
 			if (deleteBtnOn) {
 				const d = getDeleteCoords(stamp, U, ctx);
-				ctx.beginPath();
-				ctx.arc(d.x, d.y, 8.5 * U, 0, Math.PI * 2);
-				ctx.fillStyle = '#ef4444';
-				ctx.fill();
-				ctx.strokeStyle = '#ffffff';
-				ctx.lineWidth = 1.5 * U;
-				ctx.stroke();
-
-				const paths = getTrashPaths();
-				if (paths.length > 0) {
-					ctx.save();
-					const k = (9 * U) / 24;
-					ctx.translate(d.x - 12 * k, d.y - 12 * k);
-					ctx.scale(k, k);
-					ctx.strokeStyle = '#ffffff';
-					ctx.lineWidth = 2.2;
-					ctx.lineCap = 'round';
-					ctx.lineJoin = 'round';
-					paths.forEach((pth) => ctx.stroke(pth));
-					ctx.restore();
-				}
+				drawTrashButton(ctx, d, U);
 			}
 		} else {
 			const bx = calculateStampBox(stamp, U, ctx);
@@ -1055,27 +1076,7 @@ export function drawStamp(
 
 			if (deleteBtnOn) {
 				const d = getDeleteCoords(stamp, U, ctx);
-				ctx.beginPath();
-				ctx.arc(d.x, d.y, 8.5 * U, 0, Math.PI * 2);
-				ctx.fillStyle = '#ef4444';
-				ctx.fill();
-				ctx.strokeStyle = '#ffffff';
-				ctx.lineWidth = 1.5 * U;
-				ctx.stroke();
-
-				const paths = getTrashPaths();
-				if (paths.length > 0) {
-					ctx.save();
-					const k = (9 * U) / 24;
-					ctx.translate(d.x - 12 * k, d.y - 12 * k);
-					ctx.scale(k, k);
-					ctx.strokeStyle = '#ffffff';
-					ctx.lineWidth = 2.2;
-					ctx.lineCap = 'round';
-					ctx.lineJoin = 'round';
-					paths.forEach((pth) => ctx.stroke(pth));
-					ctx.restore();
-				}
+				drawTrashButton(ctx, d, U);
 			}
 
 			if (resizeHandlesOn) {
@@ -1279,27 +1280,7 @@ export function drawRulers(
 		if (isActive) {
 			const d = getRulerDeleteCoords(ruler, U);
 			ctx.setLineDash([]);
-			ctx.beginPath();
-			ctx.arc(d.x, d.y, 8.5 * U, 0, Math.PI * 2);
-			ctx.fillStyle = '#ef4444';
-			ctx.fill();
-			ctx.strokeStyle = '#ffffff';
-			ctx.lineWidth = 1.5 * U;
-			ctx.stroke();
-
-			const paths = getTrashPaths();
-			if (paths.length > 0) {
-				ctx.save();
-				const k = (9 * U) / 24;
-				ctx.translate(d.x - 12 * k, d.y - 12 * k);
-				ctx.scale(k, k);
-				ctx.strokeStyle = '#ffffff';
-				ctx.lineWidth = 2.2;
-				ctx.lineCap = 'round';
-				ctx.lineJoin = 'round';
-				paths.forEach((pth) => ctx.stroke(pth));
-				ctx.restore();
-			}
+			drawTrashButton(ctx, d, U);
 		}
 
 		ctx.restore();
