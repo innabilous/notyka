@@ -1,5 +1,64 @@
 import { Point, ShapeType, StampItem } from '@/types/editor.types';
 
+export interface AABB {
+	minX: number;
+	maxX: number;
+	minY: number;
+	maxY: number;
+}
+
+/**
+ * Computes axis-aligned bounding box for a series of 2D points.
+ */
+export function computePointsAABB(points: Point[]): AABB | null {
+	if (points.length === 0) return null;
+	const first = points[0];
+	let minX = first.x;
+	let maxX = first.x;
+	let minY = first.y;
+	let maxY = first.y;
+	for (let i = 1; i < points.length; i++) {
+		const p = points[i];
+		if (p.x < minX) minX = p.x;
+		if (p.x > maxX) maxX = p.x;
+		if (p.y < minY) minY = p.y;
+		if (p.y > maxY) maxY = p.y;
+	}
+	return { minX, maxX, minY, maxY };
+}
+
+/**
+ * Determines whether two axis-aligned bounding boxes overlap.
+ */
+export function doAABBsOverlap(a: AABB, b: AABB): boolean {
+	return a.minX <= b.maxX && a.maxX >= b.minX && a.minY <= b.maxY && a.maxY >= b.minY;
+}
+
+/**
+ * Determines whether the inner bounding box is fully enclosed by outer.
+ */
+export function isAABBInside(inner: AABB, outer: AABB): boolean {
+	return (
+		inner.minX >= outer.minX &&
+		inner.maxX <= outer.maxX &&
+		inner.minY >= outer.minY &&
+		inner.maxY <= outer.maxY
+	);
+}
+
+/**
+ * Determines whether a new point should be appended to a lasso path,
+ * avoiding point clutter from high-frequency pointermove events.
+ */
+export function shouldAddLassoPoint(
+	lastPoint: Point | undefined,
+	newPoint: Point,
+	minDistance = 4,
+): boolean {
+	if (!lastPoint) return true;
+	return Math.hypot(newPoint.x - lastPoint.x, newPoint.y - lastPoint.y) >= minDistance;
+}
+
 export function doSegmentsIntersect(p1: Point, p2: Point, p3: Point, p4: Point): boolean {
 	const ccw = (a: Point, b: Point, c: Point) =>
 		(c.y - a.y) * (b.x - a.x) > (b.y - a.y) * (c.x - a.x);

@@ -10,8 +10,11 @@ import {
 } from '@/types/editor.types';
 import { getStampFont } from '@/helpers/stamp.helpers';
 import {
+	computePointsAABB,
+	doAABBsOverlap,
 	doSegmentsIntersect,
 	getShapeRotateHandleCoords,
+	isAABBInside,
 	isPointInPolygon,
 } from '@/helpers/geometry.helpers';
 import { getRulerDeleteCoords, isStampAttachedToRuler } from '@/helpers/ruler.helpers';
@@ -1419,6 +1422,18 @@ export function isStampInSelection(
 
 	const stampPts = getStampBoundingPoints(stamp, U, ctx);
 	if (stampPts.length === 0) return false;
+
+	const selBox = computePointsAABB(points);
+	const stampBox = computePointsAABB(stampPts);
+	if (!selBox || !stampBox) return false;
+
+	//! Швидкий O(1) AABB-відсів перед складним геометричним тестом полігону/відрізків
+	if (mode === 'inside' && !isAABBInside(stampBox, selBox)) {
+		return false;
+	}
+	if (mode === 'intersect' && !doAABBsOverlap(stampBox, selBox)) {
+		return false;
+	}
 
 	if (shape === 'rect') {
 		const p0 = points[0];

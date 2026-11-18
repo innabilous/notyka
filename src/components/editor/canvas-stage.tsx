@@ -40,6 +40,7 @@ import {
 	clampGroupDelta,
 	isPointInCornerResizeHandle,
 	ShapePreset,
+	shouldAddLassoPoint,
 } from '@/helpers/geometry.helpers';
 import {
 	distributeRulersEvenly,
@@ -2623,7 +2624,11 @@ export function CanvasStage({
 					dragMovedRef.current = true;
 					const shape = selectionShape || 'rect';
 					if (shape === 'lasso') {
-						areaSelectPointsRef.current.push(pt);
+						const last = areaSelectPointsRef.current[areaSelectPointsRef.current.length - 1];
+						//! Проріджуємо накопичення точок ласо за мінімальною евклідовою відстанню
+						if (shouldAddLassoPoint(last, pt, 4)) {
+							areaSelectPointsRef.current.push(pt);
+						}
 					} else {
 						const start = areaSelectPointsRef.current[0] || pt;
 						areaSelectPointsRef.current = [start, pt];

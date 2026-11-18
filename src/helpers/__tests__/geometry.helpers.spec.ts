@@ -3,10 +3,14 @@ import {
 	buildShapePreset,
 	clampArrowHead,
 	clampGroupDelta,
+	computePointsAABB,
+	doAABBsOverlap,
 	doSegmentsIntersect,
 	getShapeRotateHandleCoords,
+	isAABBInside,
 	isPointInCornerResizeHandle,
 	isPointInPolygon,
+	shouldAddLassoPoint,
 } from '@/helpers/geometry.helpers';
 import { StampItem } from '@/types/editor.types';
 
@@ -238,5 +242,82 @@ describe('buildShapePreset', () => {
 		expect(preset.shapeType).toBe('arrow');
 		expect(preset.dx).toBe(80);
 		expect(preset.dy).toBe(50);
+	});
+});
+
+describe('computePointsAABB', () => {
+	it('returns null for empty array', () => {
+		expect(computePointsAABB([])).toBeNull();
+	});
+
+	it('computes correct min/max bounds', () => {
+		const points = [
+			{ x: 10, y: 25 },
+			{ x: -5, y: 40 },
+			{ x: 30, y: 0 },
+			{ x: 15, y: -10 },
+		];
+		expect(computePointsAABB(points)).toEqual({
+			minX: -5,
+			maxX: 30,
+			minY: -10,
+			maxY: 40,
+		});
+	});
+});
+
+describe('doAABBsOverlap', () => {
+	const boxA = { minX: 0, maxX: 10, minY: 0, maxY: 10 };
+
+	it('detects overlapping boxes', () => {
+		const boxB = { minX: 5, maxX: 15, minY: 5, maxY: 15 };
+		expect(doAABBsOverlap(boxA, boxB)).toBe(true);
+	});
+
+	it('detects adjacent touching boxes as overlapping', () => {
+		const boxB = { minX: 10, maxX: 20, minY: 0, maxY: 10 };
+		expect(doAABBsOverlap(boxA, boxB)).toBe(true);
+	});
+
+	it('rejects separated boxes', () => {
+		const boxB = { minX: 11, maxX: 20, minY: 0, maxY: 10 };
+		expect(doAABBsOverlap(boxA, boxB)).toBe(false);
+	});
+});
+
+describe('isAABBInside', () => {
+	const outer = { minX: 0, maxX: 100, minY: 0, maxY: 100 };
+
+	it('accepts strictly inner box', () => {
+		const inner = { minX: 10, maxX: 90, minY: 10, maxY: 90 };
+		expect(isAABBInside(inner, outer)).toBe(true);
+	});
+
+	it('accepts identical box', () => {
+		expect(isAABBInside(outer, outer)).toBe(true);
+	});
+
+	it('rejects box that overflows horizontally or vertically', () => {
+		expect(isAABBInside({ minX: -1, maxX: 50, minY: 10, maxY: 50 }, outer)).toBe(false);
+		expect(isAABBInside({ minX: 10, maxX: 101, minY: 10, maxY: 50 }, outer)).toBe(false);
+		expect(isAABBInside({ minX: 10, maxX: 50, minY: -5, maxY: 50 }, outer)).toBe(false);
+		expect(isAABBInside({ minX: 10, maxX: 50, minY: 10, maxY: 105 }, outer)).toBe(false);
+	});
+});
+
+describe('shouldAddLassoPoint', () => {
+	it('always allows the first point', () => {
+		expect(shouldAddLassoPoint(undefined, { x: 5, y: 5 })).toBe(true);
+	});
+
+	it('skips point below minDistance threshold', () => {
+		const last = { x: 10, y: 10 };
+		expect(shouldAddLassoPoint(last, { x: 12, y: 11 }, 4)).toBe(false);
+	});
+
+	it('accepts point at or exceeding minDistance threshold', () => {
+		const last = { x: 10, y: 10 };
+		expect(shouldAddLassoPoint(last, { x: 14, y: 10 }, 4)).toBe(true);
+		expect(shouldAddLassoPoint(last, { x: 13, y: 13 }, 4)).toBe(true);
 	});
 });
