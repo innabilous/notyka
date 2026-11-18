@@ -21,9 +21,15 @@ import {
 	getCanvasThemeColors,
 	invalidateCanvasThemeCache,
 	drawTrashButton,
+	drawSmartGuide,
+	drawRulers,
+	drawAreaSelectionOverlay,
+	drawMultiSelectionBox,
+	drawStamp,
+	CanvasDrawingContext,
 	TrashButtonContext,
 } from '@/services/canvas-renderer.service';
-import { Point, RulerItem, StampItem, StampMeasureContext } from '@/types/editor.types';
+import { Point, RulerItem, SnapGuide, StampItem, StampMeasureContext } from '@/types/editor.types';
 
 const U = 1;
 const CHAR_WIDTH = 10;
@@ -37,6 +43,41 @@ function createCtx(canvasW = 1000, canvasH = 1000): StampMeasureContext {
 		save: () => undefined,
 		restore: () => undefined,
 		// Fixed glyph width keeps all expectations independent from a real font
+		measureText: (text: string) => ({ width: text.length * CHAR_WIDTH }),
+	};
+}
+
+function createMockDrawingCtx(canvasW = 1000, canvasH = 1000): CanvasDrawingContext {
+	return {
+		font: '',
+		textAlign: 'start',
+		textBaseline: 'alphabetic',
+		canvas: { width: canvasW, height: canvasH },
+		fillStyle: '#000000',
+		strokeStyle: '#000000',
+		lineWidth: 1,
+		lineCap: 'round',
+		lineJoin: 'round',
+		save: vi.fn(),
+		restore: vi.fn(),
+		translate: vi.fn(),
+		scale: vi.fn(),
+		rotate: vi.fn(),
+		beginPath: vi.fn(),
+		closePath: vi.fn(),
+		moveTo: vi.fn(),
+		lineTo: vi.fn(),
+		stroke: vi.fn(),
+		fill: vi.fn(),
+		rect: vi.fn(),
+		fillRect: vi.fn(),
+		roundRect: vi.fn(),
+		arc: vi.fn(),
+		ellipse: vi.fn(),
+		fillText: vi.fn(),
+		strokeText: vi.fn(),
+		strokeRect: vi.fn(),
+		setLineDash: vi.fn(),
 		measureText: (text: string) => ({ width: text.length * CHAR_WIDTH }),
 	};
 }
@@ -591,5 +632,251 @@ describe('drawTrashButton', () => {
 		expect(mockCtx.lineWidth).toBe(3);
 		expect(mockCtx.fill).toHaveBeenCalled();
 		expect(mockCtx.stroke).toHaveBeenCalled();
+	});
+});
+
+describe('drawSmartGuide', () => {
+	it('draws dashed guideline and terminal dots at endpoint coordinates', () => {
+		const ctx = createMockDrawingCtx();
+		const guide: SnapGuide = { x: 300, y1: 100, y2: 500 };
+
+		drawSmartGuide(ctx, guide, 2);
+
+		expect(ctx.save).toHaveBeenCalled();
+		expect(ctx.setLineDash).toHaveBeenCalledWith([8, 6]);
+		expect(ctx.moveTo).toHaveBeenCalledWith(300, 100);
+		expect(ctx.lineTo).toHaveBeenCalledWith(300, 500);
+		expect(ctx.stroke).toHaveBeenCalled();
+		expect(ctx.arc).toHaveBeenCalledWith(300, 100, 5, 0, Math.PI * 2);
+		expect(ctx.arc).toHaveBeenCalledWith(300, 500, 5, 0, Math.PI * 2);
+		expect(ctx.fill).toHaveBeenCalled();
+		expect(ctx.restore).toHaveBeenCalled();
+	});
+});
+
+describe('drawRulers', () => {
+	it('returns immediately when rulers list is empty', () => {
+		const ctx = createMockDrawingCtx();
+		drawRulers([], null, false, ctx, 1, 800, false);
+		expect(ctx.save).not.toHaveBeenCalled();
+	});
+
+	it('draws inactive rulers with dashed stroke', () => {
+		const ctx = createMockDrawingCtx();
+		const rulers: RulerItem[] = [
+			{ id: 'r1', y: 150 },
+			{ id: 'r2', y: 300 },
+		];
+
+		drawRulers(rulers, null, false, ctx, 1, 800, false);
+
+		expect(ctx.save).toHaveBeenCalledTimes(2);
+		expect(ctx.moveTo).toHaveBeenCalledWith(0, 150);
+		expect(ctx.lineTo).toHaveBeenCalledWith(800, 150);
+		expect(ctx.moveTo).toHaveBeenCalledWith(0, 300);
+		expect(ctx.lineTo).toHaveBeenCalledWith(800, 300);
+		expect(ctx.stroke).toHaveBeenCalledTimes(2);
+		expect(ctx.restore).toHaveBeenCalledTimes(2);
+	});
+
+	it('draws active ruler in ruler mode with active border style', () => {
+		const ctx = createMockDrawingCtx();
+		const rulers: RulerItem[] = [{ id: 'r1', y: 200 }];
+
+		drawRulers(rulers, 'r1', true, ctx, 1, 1000, false);
+
+		expect(ctx.setLineDash).toHaveBeenCalledWith([6, 4]);
+		expect(ctx.stroke).toHaveBeenCalled();
+	});
+
+	it('renders distance indicators when showDistance is enabled', () => {
+		const ctx = createMockDrawingCtx();
+		const rulers: RulerItem[] = [
+			{ id: 'r1', y: 100 },
+			{ id: 'r2', y: 250 },
+		];
+
+		drawRulers(rulers, null, false, ctx, 1, 1000, true);
+
+		expect(ctx.fillText).toHaveBeenCalled();
+	});
+});
+
+describe('drawAreaSelectionOverlay', () => {
+	it('returns early when points count is less than 2', () => {
+		const ctx = createMockDrawingCtx();
+		drawAreaSelectionOverlay(ctx, 'rect', [{ x: 10, y: 10 }], 1);
+		expect(ctx.save).not.toHaveBeenCalled();
+	});
+
+	it('draws rectangular selection overlay for rect shape', () => {
+		const ctx = createMockDrawingCtx();
+		const points: Point[] = [
+			{ x: 50, y: 50 },
+			{ x: 200, y: 150 },
+		];
+
+		drawAreaSelectionOverlay(ctx, 'rect', points, 1);
+
+		expect(ctx.save).toHaveBeenCalled();
+		expect(ctx.fillRect).toHaveBeenCalledWith(50, 50, 150, 100);
+		expect(ctx.strokeRect).toHaveBeenCalledWith(50, 50, 150, 100);
+		expect(ctx.restore).toHaveBeenCalled();
+	});
+
+	it('draws polygon path for lasso/freehand selection', () => {
+		const ctx = createMockDrawingCtx();
+		const points: Point[] = [
+			{ x: 10, y: 10 },
+			{ x: 50, y: 20 },
+			{ x: 40, y: 80 },
+		];
+
+		drawAreaSelectionOverlay(ctx, 'lasso', points, 1);
+
+		expect(ctx.save).toHaveBeenCalled();
+		expect(ctx.beginPath).toHaveBeenCalled();
+		expect(ctx.moveTo).toHaveBeenCalledWith(10, 10);
+		expect(ctx.lineTo).toHaveBeenCalledWith(50, 20);
+		expect(ctx.lineTo).toHaveBeenCalledWith(40, 80);
+		expect(ctx.closePath).toHaveBeenCalled();
+		expect(ctx.fill).toHaveBeenCalled();
+		expect(ctx.stroke).toHaveBeenCalled();
+		expect(ctx.restore).toHaveBeenCalled();
+	});
+});
+
+describe('drawMultiSelectionBox', () => {
+	it('returns null when less than 2 stamps provided', () => {
+		const ctx = createMockDrawingCtx();
+		const stamp = textStamp({ id: 's1' });
+
+		const result = drawMultiSelectionBox(ctx, [stamp], 1);
+		expect(result).toBeNull();
+		expect(ctx.save).not.toHaveBeenCalled();
+	});
+
+	it('draws individual stamp bounding boxes and outer multi-selection frame', () => {
+		const ctx = createMockDrawingCtx();
+		const s1 = textStamp({ id: 's1', x: 100, y: 100, text: 'A' });
+		const s2 = textStamp({ id: 's2', x: 300, y: 200, text: 'B' });
+
+		const result = drawMultiSelectionBox(ctx, [s1, s2], 1);
+
+		expect(result).not.toBeNull();
+		expect(result?.minX).toBeLessThan(result?.maxX ?? 0);
+		expect(ctx.save).toHaveBeenCalled();
+		expect(ctx.stroke).toHaveBeenCalled();
+		expect(ctx.strokeRect).toHaveBeenCalled();
+		expect(ctx.arc).toHaveBeenCalled();
+	});
+});
+
+describe('drawStamp', () => {
+	it('draws text stamp lines and text fill', () => {
+		const ctx = createMockDrawingCtx();
+		const stamp = textStamp({ text: 'Hello', mainColor: '#123456', strokeColor: 'transparent' });
+
+		drawStamp(stamp, false, ctx, 1);
+
+		expect(ctx.save).toHaveBeenCalled();
+		expect(ctx.fillStyle).toBe('#123456');
+		expect(ctx.fillText).toHaveBeenCalledWith('Hello', 500, 500);
+		expect(ctx.restore).toHaveBeenCalled();
+	});
+
+	it('draws active selection box, rotate handle, resize handles and delete button', () => {
+		const ctx = createMockDrawingCtx();
+		const stamp = textStamp({ text: 'Active' });
+
+		drawStamp(stamp, true, ctx, 1, true, true);
+
+		expect(ctx.strokeRect).toHaveBeenCalled();
+		expect(ctx.arc).toHaveBeenCalled();
+		expect(ctx.restore).toHaveBeenCalled();
+	});
+
+	it('draws rectangular shape stamp', () => {
+		const ctx = createMockDrawingCtx();
+		const shapeStamp: StampItem = {
+			id: 'shape-rect',
+			category: 'shapes',
+			shapeType: 'rect',
+			text: '',
+			x: 200,
+			y: 200,
+			size: 20,
+			width: 100,
+			height: 60,
+			mainColor: '#ff0000',
+			strokeColor: '#00ff00',
+		};
+
+		drawStamp(shapeStamp, false, ctx, 1);
+
+		expect(ctx.save).toHaveBeenCalled();
+		expect(ctx.translate).toHaveBeenCalledWith(200, 200);
+		expect(ctx.fill).toHaveBeenCalled();
+		expect(ctx.stroke).toHaveBeenCalled();
+		expect(ctx.restore).toHaveBeenCalled();
+	});
+
+	it('draws arrow shape stamp', () => {
+		const ctx = createMockDrawingCtx();
+		const arrowStamp: StampItem = {
+			id: 'arrow-1',
+			category: 'shapes',
+			shapeType: 'arrow',
+			text: '',
+			x: 100,
+			y: 100,
+			endX: 300,
+			endY: 100,
+			size: 15,
+			mainColor: '#ef4444',
+			strokeColor: 'transparent',
+		};
+
+		drawStamp(arrowStamp, false, ctx, 1);
+
+		expect(ctx.save).toHaveBeenCalled();
+		expect(ctx.beginPath).toHaveBeenCalled();
+		expect(ctx.stroke).toHaveBeenCalled();
+		expect(ctx.fill).toHaveBeenCalled();
+		expect(ctx.restore).toHaveBeenCalled();
+	});
+
+	it('draws custom drawing stamp with paths', () => {
+		const ctx = createMockDrawingCtx();
+		const drawStampItem: StampItem = {
+			id: 'draw-1',
+			category: 'draw',
+			isDrawing: true,
+			text: '',
+			x: 150,
+			y: 150,
+			size: 24,
+			mainColor: '#3b82f6',
+			strokeColor: 'transparent',
+			paths: [
+				{
+					points: [
+						{ x: 0, y: 0 },
+						{ x: 10, y: 10 },
+						{ x: 20, y: 0 },
+					],
+				},
+			],
+		};
+
+		drawStamp(drawStampItem, false, ctx, 1);
+
+		expect(ctx.save).toHaveBeenCalled();
+		expect(ctx.translate).toHaveBeenCalledWith(150, 150);
+		expect(ctx.moveTo).toHaveBeenCalledWith(0, 0);
+		expect(ctx.lineTo).toHaveBeenCalledWith(10, 10);
+		expect(ctx.lineTo).toHaveBeenCalledWith(20, 0);
+		expect(ctx.stroke).toHaveBeenCalled();
+		expect(ctx.restore).toHaveBeenCalled();
 	});
 });

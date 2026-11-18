@@ -104,6 +104,30 @@ export interface TrashButtonContext {
 	lineJoin: CanvasLineJoin;
 }
 
+export interface CanvasDrawingContext extends StampMeasureContext, TrashButtonContext {
+	closePath(): void;
+	moveTo(x: number, y: number): void;
+	lineTo(x: number, y: number): void;
+	rect(x: number, y: number, w: number, h: number): void;
+	fillRect(x: number, y: number, w: number, h: number): void;
+	roundRect?(x: number, y: number, w: number, h: number, radii?: number | number[]): void;
+	ellipse(
+		x: number,
+		y: number,
+		radiusX: number,
+		radiusY: number,
+		rotation: number,
+		startAngle: number,
+		endAngle: number,
+		counterclockwise?: boolean,
+	): void;
+	fillText(text: string, x: number, y: number, maxWidth?: number): void;
+	strokeText(text: string, x: number, y: number, maxWidth?: number): void;
+	strokeRect(x: number, y: number, w: number, h: number): void;
+	setLineDash(segments: number[]): void;
+	rotate(angle: number): void;
+}
+
 //! Винесена функція малювання кнопки кошика (Task 090 / A-8)
 export function drawTrashButton(ctx: TrashButtonContext, center: Point, U: number): void {
 	ctx.beginPath();
@@ -732,7 +756,7 @@ export function isPointInDelete(
 export function drawStamp(
 	stamp: StampItem,
 	isActive: boolean,
-	ctx: CanvasRenderingContext2D,
+	ctx: CanvasDrawingContext,
 	U: number,
 	deleteBtnOn: boolean = true,
 	resizeHandlesOn: boolean = true,
@@ -1226,7 +1250,7 @@ export function getStampItemHorizontalSnap(
 	};
 }
 
-export function drawSmartGuide(ctx: CanvasRenderingContext2D, guide: SnapGuide, U: number): void {
+export function drawSmartGuide(ctx: CanvasDrawingContext, guide: SnapGuide, U: number): void {
 	const themeColors = getCanvasThemeColors();
 	ctx.save();
 	ctx.strokeStyle = themeColors.guide;
@@ -1250,7 +1274,7 @@ export function drawRulers(
 	rulers: RulerItem[],
 	activeRulerId: string | null,
 	isRulerMode: boolean,
-	ctx: CanvasRenderingContext2D,
+	ctx: CanvasDrawingContext,
 	U: number,
 	canvasWidth: number,
 	showDistance: boolean = false,
@@ -1504,7 +1528,7 @@ export function isStampInSelection(
 }
 
 export function drawAreaSelectionOverlay(
-	ctx: CanvasRenderingContext2D,
+	ctx: CanvasDrawingContext,
 	shape: SelectionShape,
 	points: Point[],
 	U: number,
@@ -1601,7 +1625,7 @@ export function getMultiSelectionBounds(
 }
 
 export function drawMultiSelectionBox(
-	ctx: CanvasRenderingContext2D,
+	ctx: CanvasDrawingContext,
 	stamps: StampItem[],
 	U: number,
 ): { minX: number; minY: number; maxX: number; maxY: number } | null {
