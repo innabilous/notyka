@@ -16,6 +16,7 @@ import clsx from 'clsx';
 import { Ban, Check, Pipette } from 'lucide-react';
 import { PALETTE_COLORS } from '@/constants/editor.constants';
 import { ShapeType, StampCategory, ToolMode } from '@/types/editor.types';
+import { isLightColor } from '@/helpers/color.helpers';
 import classes from './color-palette-modal.module.css';
 
 interface ColorPaletteModalProps {
@@ -29,11 +30,6 @@ interface ColorPaletteModalProps {
 	onChangeMainColor: (color: string) => void;
 	onChangeStrokeColor: (color: string) => void;
 	onToggleBadgeMode?: (isBadge: boolean) => void;
-}
-
-function isLightColor(color: string): boolean {
-	const c = color.toLowerCase();
-	return c === '#ffffff' || c === '#fff200' || c === '#ffff00' || c === '#f59e0b';
 }
 
 interface PaletteGridProps {
@@ -58,6 +54,10 @@ function PaletteGrid({
 	ariaPrefix,
 }: PaletteGridProps) {
 	const normSelected = selectedColor.toLowerCase();
+	const isCustom =
+		!PALETTE_COLORS.some((c) => c.toLowerCase() === normSelected) &&
+		normSelected !== 'transparent' &&
+		normSelected.startsWith('#');
 
 	return (
 		<Box className={classes.grid}>
@@ -88,6 +88,27 @@ function PaletteGrid({
 					</ColorSwatch>
 				);
 			})}
+
+			{isCustom && (
+				<ColorSwatch
+					key={`${ariaPrefix}-custom-${selectedColor}`}
+					component="button"
+					type="button"
+					color={selectedColor}
+					size={28}
+					radius="xl"
+					className={clsx(classes.swatch, classes.swatchSelected)}
+					onClick={() => onSelectColor(selectedColor)}
+					aria-label={`Обрати власний колір ${selectedColor}`}
+				>
+					<Check
+						size={15}
+						strokeWidth={3}
+						color={isLightColor(selectedColor) ? '#000000' : '#ffffff'}
+						className={classes.checkIcon}
+					/>
+				</ColorSwatch>
+			)}
 
 			{showTransparent ? (
 				<Tooltip label={transparentTooltip}>
