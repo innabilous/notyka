@@ -188,4 +188,52 @@ describe('resizeCropRect', () => {
 		expect(result.w).toBe(0.1);
 		expect(result.h).toBe(0.1);
 	});
+
+	it('resizes with fixed 1:1 aspect ratio preserving aspect across corner drags', () => {
+		const result = resizeCropRect({
+			mode: 'se',
+			startCrop: { x: 0.2, y: 0.2, w: 0.4, h: 0.4 },
+			dx: 0.2,
+			dy: 0.2,
+			aspectRatio: '1:1',
+			imgW: 1000,
+			imgH: 1000,
+			rotation: 0,
+		});
+		expect(result.w).toBeCloseTo(0.6);
+		expect(result.h).toBeCloseTo(0.6);
+	});
+
+	it('resizes with fixed 1:1 aspect ratio via side handle (e)', () => {
+		const result = resizeCropRect({
+			mode: 'e',
+			startCrop: { x: 0.2, y: 0.2, w: 0.4, h: 0.4 },
+			dx: 0.2,
+			dy: 0,
+			aspectRatio: '1:1',
+			imgW: 1000,
+			imgH: 1000,
+			rotation: 0,
+		});
+		expect(result.w).toBeCloseTo(0.6);
+		expect(result.h).toBeCloseTo(0.6);
+		expect(result.y).toBeCloseTo(0.1);
+	});
+
+	it('clamps move to viewport boundaries', () => {
+		const result = resizeCropRect({
+			mode: 'move',
+			startCrop: initial,
+			dx: 1.0,
+			dy: 1.0,
+			aspectRatio: 'free',
+			imgW: 1000,
+			imgH: 1000,
+			rotation: 0,
+		});
+		expect(result.x).toBeCloseTo(0.4); // 1 - 0.6
+		expect(result.y).toBeCloseTo(0.4);
+		expect(result.w).toBe(0.6);
+		expect(result.h).toBe(0.6);
+	});
 });
