@@ -87,6 +87,7 @@ import {
 	TapEventLike,
 } from '@/helpers/viewport.helpers';
 import { isKeyboardOwnedByTarget } from '@/helpers/hotkeys.helpers';
+import { createId } from '@/helpers/id.helpers';
 import {
 	calculateStampBox,
 	clampStampPosition,
@@ -732,7 +733,7 @@ export function CanvasStage({
 		}));
 
 		const newStamp: StampItem = {
-			id: `draw_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+			id: createId('draw'),
 			x: centerX,
 			y: finalY,
 			size: currentSize,
@@ -950,7 +951,7 @@ export function CanvasStage({
 		const container = containerRef.current;
 		if (!container) return;
 
-		currentProjectIdRef.current = `proj_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+		currentProjectIdRef.current = createId('proj');
 		currentProjectTitleRef.current = `Аркуш ${new Date().toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}`;
 
 		currentImageRef.current = null;
@@ -990,7 +991,7 @@ export function CanvasStage({
 			const handleImageSource = (src: string, defaultTitle: string) => {
 				const img = new Image();
 				img.onload = () => {
-					currentProjectIdRef.current = `proj_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+					currentProjectIdRef.current = createId('proj');
 					currentProjectTitleRef.current =
 						title ||
 						defaultTitle ||
@@ -1287,7 +1288,7 @@ export function CanvasStage({
 
 		const cloned: StampItem = {
 			...active,
-			id: `${active.isDrawing ? 'draw' : 'stamp'}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+			id: createId(active.isDrawing ? 'draw' : 'stamp'),
 			x: active.x + offset,
 			y: active.y + offset,
 			endX: active.endX !== undefined ? active.endX + offset : undefined,
@@ -1593,7 +1594,7 @@ export function CanvasStage({
 
 					const cloned: StampItem = {
 						...active,
-						id: `draw_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+						id: createId('draw'),
 						x: finalX,
 						y: finalY,
 						paths: clonedPaths,
@@ -1661,7 +1662,7 @@ export function CanvasStage({
 				shapeStartPtRef.current = { x: clampedStartX, y: clampedStartY };
 
 				const newShapeStamp: StampItem = {
-					id: `shape_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+					id: createId('shape'),
 					x: clampedStartX,
 					y: clampedStartY,
 					size: preset?.strokeWidth ?? currentSize,
@@ -1732,7 +1733,7 @@ export function CanvasStage({
 			const isAuto = Boolean(isAutoCountMode && stampCategory === 'count');
 
 			const newStamp: StampItem = {
-				id: `${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+				id: createId('stamp'),
 				x: finalX,
 				y: finalY,
 				size: currentSize,
@@ -2349,7 +2350,7 @@ export function CanvasStage({
 
 				// 2. Click empty canvas -> create new ruler
 				const newRuler: RulerItem = {
-					id: `ruler_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+					id: createId('ruler'),
 					y: pt.y,
 				};
 				rulersListRef.current.push(newRuler);
@@ -2398,12 +2399,7 @@ export function CanvasStage({
 					const canvas = canvasRef.current;
 					const newCanvas = createLayerCanvas(canvas?.width ?? 0, canvas?.height ?? 0);
 					layersRef.current.push(
-						createStrokeLayer(
-							`stroke_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-							newCanvas,
-							[],
-							erasersRef.current,
-						),
+						createStrokeLayer(createId('stroke'), newCanvas, [], erasersRef.current),
 					);
 					activeStrokeCanvasRef.current = newCanvas;
 				}
@@ -2424,7 +2420,7 @@ export function CanvasStage({
 
 			// Start recording the stroke as data; the canvas keeps being drawn incrementally for speed
 			strokeDraftRef.current = {
-				id: `stroke_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+				id: createId('stroke'),
 				kind: isEraser ? 'eraser' : 'pencil',
 				color: mainColor,
 				width: (isEraser ? currentSize * 1.5 : currentSize) * uRef.current,
@@ -3117,9 +3113,7 @@ export function CanvasStage({
 			const bgDataUrl = currentImageRef.current ? bgDataUrlRef.current : null;
 
 			const project: ProjectItem = {
-				id:
-					currentProjectIdRef.current ||
-					`proj_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+				id: currentProjectIdRef.current || createId('proj'),
 				title:
 					title ||
 					currentProjectTitleRef.current ||
