@@ -35,7 +35,7 @@ import {
 	ToolMode,
 	isStampCategory,
 } from '@/types/editor.types';
-import { ProjectItem } from '@/types/storage.types';
+import { ProjectItem, ProjectMeta } from '@/types/storage.types';
 import {
 	buildChordFromParts,
 	buildChordText,
@@ -51,6 +51,7 @@ import {
 	clearSettings,
 	deleteProject,
 	loadCurrentSession,
+	loadProject,
 	readProjectsList,
 	readSettings,
 	setCurrentProject,
@@ -216,7 +217,7 @@ export function PhotoEditor() {
 	const [isPaletteOpen, setIsPaletteOpen] = useState<boolean>(false);
 	const [isHistoryOpen, setIsHistoryOpen] = useState<boolean>(false);
 	const [isClearConfirmOpen, setIsClearConfirmOpen] = useState<boolean>(false);
-	const [projectsList, setProjectsList] = useState<ProjectItem[]>([]);
+	const [projectsList, setProjectsList] = useState<ProjectMeta[]>([]);
 
 	// Image crop & edit modal state
 	const [cropModalOpen, setCropModalOpen] = useState<boolean>(false);
@@ -1401,8 +1402,21 @@ export function PhotoEditor() {
 	}, [hasCanvas, persistProject, showToast]);
 
 	const handleSelectProject = useCallback(
-		async (project: ProjectItem) => {
+		async (meta: ProjectMeta) => {
 			setIsHistoryOpen(false);
+			//! Список має лише легкі записи; повний проєкт (штрихи, історія, фон) читається тут, лише при відкритті
+			let project: ProjectItem | null;
+			try {
+				project = await loadProject(meta.id);
+			} catch (error) {
+				console.warn('Failed to load project:', error);
+				showToast('Не вдалося відкрити проєкт');
+				return;
+			}
+			if (!project) {
+				showToast('Проєкт пошкоджено або не знайдено');
+				return;
+			}
 			if (stageRef.current) {
 				await stageRef.current.loadProject(project);
 				if (project.countPattern) restoreCountPattern(project.countPattern);
@@ -1414,7 +1428,7 @@ export function PhotoEditor() {
 				}
 			}
 		},
-		[restoreCountPattern],
+		[restoreCountPattern, showToast],
 	);
 
 	const handleDeleteProject = useCallback(

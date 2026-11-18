@@ -6,6 +6,7 @@ import {
 	deleteProject,
 	getProjectsList,
 	loadCurrentSession,
+	loadProject,
 	loadSettings,
 	readProjectsList,
 	readSettings,
@@ -14,6 +15,7 @@ import {
 	saveSettings,
 	setCurrentProject,
 } from '@/services/storage.service';
+import { toProjectMeta } from '@/helpers/project.helpers';
 import { EditorSettings, ProjectItem } from '@/types/storage.types';
 
 const SETTINGS_KEY = 'notyka_editor_settings';
@@ -92,7 +94,7 @@ const settings: EditorSettings = {
 // Reads a record bypassing the service
 function rawGet(storeName: string, key: string): Promise<unknown> {
 	return new Promise((resolve, reject) => {
-		const open = indexedDB.open(DB_NAME, 1);
+		const open = indexedDB.open(DB_NAME, 2);
 		open.onsuccess = () => {
 			const db = open.result;
 			const req = db.transaction(storeName, 'readonly').objectStore(storeName).get(key);
@@ -109,7 +111,7 @@ function rawGet(storeName: string, key: string): Promise<unknown> {
 // Writes a record bypassing the service, to emulate corrupted data in the database
 function rawPut(storeName: string, value: unknown): Promise<void> {
 	return new Promise((resolve, reject) => {
-		const open = indexedDB.open(DB_NAME, 1);
+		const open = indexedDB.open(DB_NAME, 2);
 		open.onsuccess = () => {
 			const db = open.result;
 			const tx = db.transaction(storeName, 'readwrite');
@@ -203,7 +205,7 @@ describe('current session', () => {
 		const project = makeProject();
 		await saveProjectAsCurrent(project);
 		expect(await loadCurrentSession()).toEqual(project);
-		expect(await getProjectsList()).toEqual([project]);
+		expect(await getProjectsList()).toEqual([toProjectMeta(project)]);
 	});
 
 	it('stores only a pointer in the session store, not a second copy of the project', async () => {
@@ -344,13 +346,13 @@ describe('readProjectsList', () => {
 	it('counts nothing skipped when every record is valid', async () => {
 		const project = makeProject();
 		await saveProject(project);
-		expect(await readProjectsList()).toEqual({ projects: [project], skipped: 0 });
+		expect(await readProjectsList()).toEqual({ projects: [toProjectMeta(project)], skipped: 0 });
 	});
 
 	it('counts records that fail validation instead of dropping them silently', async () => {
 		await saveProject(makeProject({ id: 'good', updatedAt: 2000 }));
-		await rawPut('projects', { id: 'broken-1', updatedAt: 1500 });
-		await rawPut('projects', { id: 'broken-2', updatedAt: 1000, title: 5 });
+		await rawPut('project-meta', { id: 'broken-1', updatedAt: 1500 });
+		await rawPut('project-meta', { id: 'broken-2', updatedAt: 1000, title: 5 });
 
 		const result = await readProjectsList();
 
@@ -360,7 +362,7 @@ describe('readProjectsList', () => {
 
 	it('is what getProjectsList returns the projects of', async () => {
 		await saveProject(makeProject({ id: 'a' }));
-		await rawPut('projects', { id: 'broken', updatedAt: 1 });
+		await rawPut('project-meta', { id: 'broken', updatedAt: 1 });
 		expect((await getProjectsList()).map((p) => p.id)).toEqual(['a']);
 	});
 });
@@ -373,7 +375,7 @@ describe('projects', () => {
 	it('round-trips a project', async () => {
 		const project = makeProject();
 		await saveProject(project);
-		expect(await getProjectsList()).toEqual([project]);
+		expect(await getProjectsList()).toEqual([toProjectMeta(project)]);
 	});
 
 	it('sorts projects by update time, newest first', async () => {
@@ -394,7 +396,7 @@ describe('projects', () => {
 
 	it('skips records that fail validation', async () => {
 		await saveProject(makeProject({ id: 'valid', updatedAt: 100 }));
-		await rawPut('projects', { id: 'broken', updatedAt: 200, title: 123 });
+		await rawPut('project-meta', { id: 'broken', updatedAt: 200, title: 123 });
 		const ids = (await getProjectsList()).map((p) => p.id);
 		expect(ids).toEqual(['valid']);
 	});
@@ -405,6 +407,111 @@ describe('projects', () => {
 		await deleteProject('a');
 		await expect(deleteProject('missing')).resolves.toBeUndefined();
 		expect((await getProjectsList()).map((p) => p.id)).toEqual(['b']);
+	});
+});
+
+describe('light list and heavy bodies', () => {
+	it('lists only light records, without strokes, history or background', async () => {
+		await saveProject(makeProject({ id: 'a', bgDataUrl: 'data:image/png;base64,AAAA' }));
+
+		const [item] = await getProjectsList();
+
+		expect(Object.keys(item).sort()).toEqual([
+			'hasImage',
+			'id',
+			'stampCount',
+			'thumbnail',
+			'title',
+			'updatedAt',
+		]);
+	});
+
+	it('counts stamps for the list at save time', async () => {
+		const stamp = {
+			type: 'stamp' as const,
+			id: 's1',
+			stamp: {
+				id: 's1',
+				x: 0,
+				y: 0,
+				size: 10,
+				text: 'До',
+				mainColor: '#000',
+				strokeColor: '#fff',
+			},
+		};
+		const base = makeProject();
+		await saveProject({ ...base, layers: [...base.layers, stamp, { ...stamp, id: 's2' }] });
+
+		expect((await getProjectsList())[0].stampCount).toBe(2);
+	});
+
+	it('loads the whole project by id', async () => {
+		const project = makeProject({ id: 'full' });
+		await saveProject(project);
+		expect(await loadProject('full')).toEqual(project);
+	});
+
+	it('returns null for an unknown or invalid project', async () => {
+		expect(await loadProject('missing')).toBeNull();
+		await rawPut('projects', { id: 'broken', title: 42 });
+		expect(await loadProject('broken')).toBeNull();
+	});
+
+	it('keeps the list in step with the body when a project is saved again', async () => {
+		await saveProject(makeProject({ id: 'a', title: 'First', updatedAt: 100 }));
+		await saveProject(makeProject({ id: 'a', title: 'Second', updatedAt: 200 }));
+
+		expect((await getProjectsList()).map((p) => p.title)).toEqual(['Second']);
+		expect((await loadProject('a'))?.title).toBe('Second');
+	});
+
+	it('deletes the body together with the list record', async () => {
+		await saveProject(makeProject({ id: 'a' }));
+		await deleteProject('a');
+		expect(await rawGet('projects', 'a')).toBeUndefined();
+		expect(await rawGet('project-meta', 'a')).toBeUndefined();
+	});
+
+	it('removes bodies of evicted projects too', async () => {
+		for (let i = 0; i < 50; i++) {
+			await saveProject(makeProject({ id: `p${i}`, updatedAt: 1000 + i }));
+		}
+		await saveProjectAsCurrent(makeProject({ id: 'new', updatedAt: 5000 }));
+
+		expect(await rawGet('projects', 'p0')).toBeUndefined();
+		expect(await rawGet('project-meta', 'p0')).toBeUndefined();
+		expect(await rawGet('projects', 'new')).toBeDefined();
+	});
+
+	it('clears both stores', async () => {
+		await saveProjectAsCurrent(makeProject());
+		await clearAllStorage();
+		expect(await rawGet('projects', 'proj_1')).toBeUndefined();
+		expect(await rawGet('project-meta', 'proj_1')).toBeUndefined();
+	});
+});
+
+describe('upgrade from version 1', () => {
+	it('recreates the stores empty instead of migrating the old data', async () => {
+		await new Promise<void>((resolve, reject) => {
+			const open = indexedDB.open(DB_NAME, 1);
+			open.onupgradeneeded = () => {
+				const db = open.result;
+				db.createObjectStore('projects', { keyPath: 'id' }).put({ id: 'old', title: 'Old' });
+				db.createObjectStore('session', { keyPath: 'id' });
+			};
+			open.onsuccess = () => {
+				open.result.close();
+				resolve();
+			};
+			open.onerror = () => reject(open.error);
+		});
+
+		expect(await getProjectsList()).toEqual([]);
+		expect(await loadProject('old')).toBeNull();
+		await saveProject(makeProject({ id: 'new' }));
+		expect((await getProjectsList()).map((p) => p.id)).toEqual(['new']);
 	});
 });
 

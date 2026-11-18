@@ -1,12 +1,16 @@
-import { EditorSettings, ProjectItem } from '@/types/storage.types';
+import { EditorSettings, ProjectItem, ProjectMeta } from '@/types/storage.types';
 import { EditorSettingsSchema } from '@/schemas/editor-settings.schema';
-import { ProjectItemSchema } from '@/schemas/project.schema';
+import { ProjectItemSchema, ProjectMetaSchema } from '@/schemas/project.schema';
+import { toProjectMeta } from '@/helpers/project.helpers';
 import { ProjectKey, selectProjectsToEvict } from '@/helpers/project-limit.helpers';
 
 const SETTINGS_KEY = 'notyka_editor_settings';
 const DB_NAME = 'notyka_db';
-const DB_VERSION = 1;
+//! Версія 2: список проєктів читає лише легкі записи з `project-meta`. Старі сховища v1 не мігруються
+//! (застосунок ще не випущений) — вони перестворюються порожніми
+const DB_VERSION = 2;
 const STORE_PROJECTS = 'projects';
+const STORE_META = 'project-meta';
 const STORE_SESSION = 'session';
 
 export function saveSettings(settings: EditorSettings): void {
@@ -91,10 +95,18 @@ function openDB(): Promise<IDBDatabase> {
 	const promise = new Promise<IDBDatabase>((resolve, reject) => {
 		const request = factory.open(DB_NAME, DB_VERSION);
 
-		request.onupgradeneeded = () => {
+		request.onupgradeneeded = (event) => {
 			const db = request.result;
+			if (event.oldVersion > 0 && event.oldVersion < 2) {
+				for (const name of [STORE_PROJECTS, STORE_SESSION]) {
+					if (db.objectStoreNames.contains(name)) db.deleteObjectStore(name);
+				}
+			}
 			if (!db.objectStoreNames.contains(STORE_PROJECTS)) {
-				const store = db.createObjectStore(STORE_PROJECTS, { keyPath: 'id' });
+				db.createObjectStore(STORE_PROJECTS, { keyPath: 'id' });
+			}
+			if (!db.objectStoreNames.contains(STORE_META)) {
+				const store = db.createObjectStore(STORE_META, { keyPath: 'id' });
 				store.createIndex('updatedAt', 'updatedAt', { unique: false });
 			}
 			if (!db.objectStoreNames.contains(STORE_SESSION)) {
@@ -146,28 +158,26 @@ async function runTransaction<T>(
 }
 
 /**
- * Saves the project and marks it as the current session in a single transaction, so the project
- * is written once and the session can never point at a project that failed to save.
- */
-/**
- * Saves the project and makes it the current one. When that pushes the history over the limit, the
- * least recently updated projects are deleted in the same transaction.
+ * Saves the project and makes it the current one. The body and the light list record are written
+ * together; when that pushes the history over the limit, the least recently updated projects are
+ * deleted from both stores in the same transaction.
  * Resolves with the number of deleted projects.
  */
 export async function saveProjectAsCurrent(project: ProjectItem): Promise<number> {
 	const evicted = await runTransaction<number>(
-		[STORE_PROJECTS, STORE_SESSION],
+		[STORE_PROJECTS, STORE_META, STORE_SESSION],
 		'readwrite',
 		(tx, setResult) => {
 			setResult(0);
-			const projects = tx.objectStore(STORE_PROJECTS);
-			projects.put(project);
+			const bodies = tx.objectStore(STORE_PROJECTS);
+			const metas = tx.objectStore(STORE_META);
+			bodies.put(project);
+			metas.put(toProjectMeta(project));
 			const pointer: SessionPointer = { id: SESSION_KEY, projectId: project.id };
 			tx.objectStore(STORE_SESSION).put(pointer);
 
-			// A key cursor reads only ids and dates, not the heavy project bodies
 			const keys: ProjectKey[] = [];
-			const request = projects.index('updatedAt').openKeyCursor();
+			const request = metas.index('updatedAt').openKeyCursor();
 			request.onsuccess = () => {
 				const cursor = request.result;
 				if (cursor) {
@@ -179,7 +189,10 @@ export async function saveProjectAsCurrent(project: ProjectItem): Promise<number
 					return;
 				}
 				const toDelete = selectProjectsToEvict(keys, project.id);
-				for (const id of toDelete) projects.delete(id);
+				for (const id of toDelete) {
+					bodies.delete(id);
+					metas.delete(id);
+				}
 				setResult(toDelete.length);
 			};
 		},
@@ -218,35 +231,52 @@ export async function loadCurrentSession(): Promise<ProjectItem | null> {
 }
 
 export async function saveProject(project: ProjectItem): Promise<void> {
-	await runTransaction<void>(STORE_PROJECTS, 'readwrite', (tx) => {
+	await runTransaction<void>([STORE_PROJECTS, STORE_META], 'readwrite', (tx) => {
 		tx.objectStore(STORE_PROJECTS).put(project);
+		tx.objectStore(STORE_META).put(toProjectMeta(project));
 	});
 }
 
+/** One project with its whole body, or null when it is missing or fails validation */
+export async function loadProject(id: string): Promise<ProjectItem | null> {
+	const project = await runTransaction<ProjectItem | null>(
+		STORE_PROJECTS,
+		'readonly',
+		(tx, setResult) => {
+			setResult(null);
+			const request = tx.objectStore(STORE_PROJECTS).get(id);
+			request.onsuccess = () => {
+				const result = ProjectItemSchema.safeParse(request.result);
+				setResult(result.success ? result.data : null);
+			};
+		},
+	);
+	return project ?? null;
+}
+
 export interface ProjectsListResult {
-	projects: ProjectItem[];
+	projects: ProjectMeta[];
 	/** Stored records that failed validation and are left out of `projects` */
 	skipped: number;
 }
 
-export async function getProjectsList(): Promise<ProjectItem[]> {
+export async function getProjectsList(): Promise<ProjectMeta[]> {
 	return (await readProjectsList()).projects;
 }
 
+//! Читає лише `project-meta`: назва, мініатюра, дата, кількість штампів. Тіла проєктів (штрихи, історія, фон) не чіпаються
 export async function readProjectsList(): Promise<ProjectsListResult> {
 	const db = await openDB();
 	return new Promise((resolve, reject) => {
-		const tx = db.transaction(STORE_PROJECTS, 'readonly');
-		const store = tx.objectStore(STORE_PROJECTS);
-		const index = store.index('updatedAt');
-		const req = index.openCursor(null, 'prev');
-		const projects: ProjectItem[] = [];
+		const tx = db.transaction(STORE_META, 'readonly');
+		const req = tx.objectStore(STORE_META).index('updatedAt').openCursor(null, 'prev');
+		const projects: ProjectMeta[] = [];
 		let skipped = 0;
 
 		req.onsuccess = () => {
 			const cursor = req.result;
 			if (cursor) {
-				const validation = ProjectItemSchema.safeParse(cursor.value);
+				const validation = ProjectMetaSchema.safeParse(cursor.value);
 				if (validation.success) {
 					projects.push(validation.data);
 				} else {
@@ -263,15 +293,17 @@ export async function readProjectsList(): Promise<ProjectsListResult> {
 }
 
 export async function deleteProject(id: string): Promise<void> {
-	await runTransaction<void>(STORE_PROJECTS, 'readwrite', (tx) => {
+	await runTransaction<void>([STORE_PROJECTS, STORE_META], 'readwrite', (tx) => {
 		tx.objectStore(STORE_PROJECTS).delete(id);
+		tx.objectStore(STORE_META).delete(id);
 	});
 }
 
 export async function clearAllStorage(): Promise<void> {
 	clearSettings();
-	await runTransaction<void>([STORE_PROJECTS, STORE_SESSION], 'readwrite', (tx) => {
+	await runTransaction<void>([STORE_PROJECTS, STORE_META, STORE_SESSION], 'readwrite', (tx) => {
 		tx.objectStore(STORE_PROJECTS).clear();
+		tx.objectStore(STORE_META).clear();
 		tx.objectStore(STORE_SESSION).clear();
 	});
 }

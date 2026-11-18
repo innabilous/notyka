@@ -79,6 +79,16 @@ export interface ProjectHistory {
 	step: number;
 }
 
+/** What the projects list needs; the heavy body (strokes, history, background) is read only on open */
+export interface ProjectMeta {
+	id: string;
+	title: string;
+	updatedAt: number;
+	thumbnail: string;
+	hasImage: boolean;
+	stampCount: number;
+}
+
 export interface ProjectItem {
 	id: string;
 	title: string;

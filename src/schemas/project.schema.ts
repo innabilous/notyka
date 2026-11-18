@@ -120,3 +120,12 @@ export const ProjectItemSchema = z.object({
 	unitScale: z.number().positive(),
 	countPattern: z.array(z.string()).optional(),
 });
+
+export const ProjectMetaSchema = z.object({
+	id: z.string(),
+	title: z.string(),
+	updatedAt: z.number(),
+	thumbnail: z.string(),
+	hasImage: z.boolean(),
+	stampCount: z.number().int().nonnegative(),
+});

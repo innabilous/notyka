@@ -15,16 +15,15 @@ import {
 	UnstyledButton,
 } from '@mantine/core';
 import { Clock, Trash2 } from 'lucide-react';
-import { ProjectItem } from '@/types/storage.types';
+import { ProjectMeta } from '@/types/storage.types';
 import { formatDate, formatElementsCount } from '@/helpers/format.helpers';
-import { getProjectStampCount } from '@/helpers/project.helpers';
 import { MAX_PROJECTS } from '@/helpers/project-limit.helpers';
 import classes from './projects-history-modal.module.css';
 
 interface ProjectsHistoryModalProps {
 	opened: boolean;
-	projects: ProjectItem[];
-	onSelectProject: (project: ProjectItem) => void;
+	projects: ProjectMeta[];
+	onSelectProject: (project: ProjectMeta) => void;
 	onDeleteProject: (id: string, e: React.MouseEvent) => void;
 	onClose: () => void;
 }
@@ -101,7 +100,7 @@ export function ProjectsHistoryModal({
 												</Text>
 												<Text size="xs" c="dimmed">
 													{formatDate(item.updatedAt)} •{' '}
-													{formatElementsCount(getProjectStampCount(item))}
+													{formatElementsCount(item.stampCount)}
 												</Text>
 											</Stack>
 										</Group>

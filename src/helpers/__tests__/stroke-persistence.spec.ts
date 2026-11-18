@@ -12,7 +12,7 @@ import {
 import { getNextStrokeSeq } from '@/helpers/stroke.helpers';
 import { ProjectItemSchema } from '@/schemas/project.schema';
 import { HistoryStack } from '@/services/history-stack.service';
-import { getProjectsList, saveProject } from '@/services/storage.service';
+import { loadProject, saveProject } from '@/services/storage.service';
 import { replayStrokes, StrokeRenderContext } from '@/services/stroke-renderer.service';
 import { HistoryItem, StrokeItem } from '@/types/editor.types';
 import { ProjectItem } from '@/types/storage.types';
@@ -142,10 +142,10 @@ describe('saved project round trip', () => {
 			);
 
 			await saveProject(project);
-			const [loaded] = await getProjectsList();
+			const loaded = await loadProject(project.id);
 
 			expect(loaded).toEqual(project);
-			expect(loaded.layers.map((l) => `${l.type}:${l.id}`)).toEqual([
+			expect(loaded?.layers.map((l) => `${l.type}:${l.id}`)).toEqual([
 				'stroke:base',
 				'stamp:st',
 				'stroke:top',
