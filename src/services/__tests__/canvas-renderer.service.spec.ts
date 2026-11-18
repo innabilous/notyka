@@ -16,6 +16,7 @@ import {
 	isPointInRotateHandle,
 	isPointInStamp,
 	isPointInStampBounds,
+	isPointInStampCenter,
 	isStampInSelection,
 } from '@/services/canvas-renderer.service';
 import { Point, RulerItem, StampItem, StampMeasureContext } from '@/types/editor.types';
@@ -311,6 +312,22 @@ describe('hit testing', () => {
 	it('detects points inside a text stamp box', () => {
 		expect(isPointInStamp({ x: 500, y: 500 }, textStamp(), U, ctx)).toBe(true);
 		expect(isPointInStamp({ x: 530, y: 500 }, textStamp(), U, ctx)).toBe(false);
+	});
+
+	it('requires points to hit the inner core in isPointInStampCenter', () => {
+		const stamp = textStamp();
+		// Center of text box is hit
+		expect(isPointInStampCenter({ x: 500, y: 500 }, stamp, U, ctx)).toBe(true);
+		// Outer border of the text box is inside isPointInStamp, but NOT in isPointInStampCenter
+		const bx = calculateStampBox(stamp, U, ctx);
+		expect(isPointInStamp({ x: bx.x + 1, y: bx.y + 1 }, stamp, U, ctx)).toBe(true);
+		expect(isPointInStampCenter({ x: bx.x + 1, y: bx.y + 1 }, stamp, U, ctx)).toBe(false);
+
+		// Shape center vs edge
+		const rect = shapeStamp();
+		expect(isPointInStampCenter({ x: 500, y: 500 }, rect, U, ctx)).toBe(true);
+		expect(isPointInStamp({ x: 535, y: 500 }, rect, U, ctx)).toBe(true);
+		expect(isPointInStampCenter({ x: 535, y: 500 }, rect, U, ctx)).toBe(false);
 	});
 
 	it('detects points inside a rectangle including hit padding', () => {

@@ -562,6 +562,61 @@ export function isPointInStamp(
 	return p.x >= bx.x && p.x <= bx.x + bx.w && p.y >= bx.y && p.y <= bx.y + bx.h;
 }
 
+/**
+ * Checks whether a point hits the inner core of a stamp.
+ * Used by the eraser so moving nearby does not accidentally delete the whole stamp.
+ */
+export function isPointInStampCenter(
+	p: Point,
+	stamp: StampItem,
+	U: number,
+	ctx: StampMeasureContext,
+): boolean {
+	if (stamp.category === 'shapes' || stamp.shapeType) {
+		if (stamp.shapeType === 'arrow') {
+			const p1 = { x: stamp.x, y: stamp.y };
+			const p2 = {
+				x: stamp.endX ?? stamp.x + stamp.size * 3 * U,
+				y: stamp.endY ?? stamp.y,
+			};
+			const midX = (p1.x + p2.x) / 2;
+			const midY = (p1.y + p2.y) / 2;
+			const radius = Math.max(4 * U, 0.25 * Math.hypot(p2.x - p1.x, p2.y - p1.y));
+			return Math.hypot(p.x - midX, p.y - midY) <= radius;
+		}
+
+		const rot = stamp.rotation || 0;
+		const cos = Math.cos(-rot);
+		const sin = Math.sin(-rot);
+		const dx = p.x - stamp.x;
+		const dy = p.y - stamp.y;
+		const lx = dx * cos - dy * sin;
+		const ly = dx * sin + dy * cos;
+
+		if (stamp.shapeType === 'circle') {
+			const rx = (stamp.width ? stamp.width / 2 : stamp.size) * U * 0.4;
+			const ry = (stamp.height ? stamp.height / 2 : stamp.size) * U * 0.4;
+			if (rx <= 0 || ry <= 0) return false;
+			const ex = lx / rx;
+			const ey = ly / ry;
+			return ex * ex + ey * ey <= 1;
+		}
+		const w = (stamp.width || stamp.size * 2) * U * 0.4;
+		const h = (stamp.height || stamp.size * 1.5) * U * 0.4;
+		return Math.abs(lx) <= w / 2 && Math.abs(ly) <= h / 2;
+	}
+
+	const bx = calculateStampBox(stamp, U, ctx);
+	const insetX = bx.w * 0.25;
+	const insetY = bx.h * 0.25;
+	return (
+		p.x >= bx.x + insetX &&
+		p.x <= bx.x + bx.w - insetX &&
+		p.y >= bx.y + insetY &&
+		p.y <= bx.y + bx.h - insetY
+	);
+}
+
 export function isPointInStampBounds(
 	p: Point,
 	stamp: StampItem,

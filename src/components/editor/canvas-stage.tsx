@@ -100,6 +100,7 @@ import {
 	isPointInRotateHandle,
 	isPointInStamp,
 	isPointInStampBounds,
+	isPointInStampCenter,
 	isStampInSelection,
 } from '@/services/canvas-renderer.service';
 import classes from './canvas-stage.module.css';
@@ -1818,7 +1819,9 @@ export function CanvasStage({
 				if (ctx) {
 					for (let i = stampsListRef.current.length - 1; i >= 0; i--) {
 						const st = stampsListRef.current[i];
-						if (isPointInStamp({ x: tx, y: ty }, st, uRef.current, ctx)) {
+						//! Стираємо штамп гумкою лише за прямим попаданням у центральне ядро (UX-7),
+						//! щоб випадковий дотик поруч не стирав штамп цілком
+						if (isPointInStampCenter({ x: tx, y: ty }, st, uRef.current, ctx)) {
 							stampsListRef.current.splice(i, 1);
 							layersRef.current = layersRef.current.filter(
 								(l) => !(l.type === 'stamp' && l.id === st.id),
