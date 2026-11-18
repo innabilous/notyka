@@ -624,6 +624,22 @@ export function CanvasStage({
 		onContentChange?.();
 	}, [history, onContentChange, updateUndoRedo]);
 
+	//! Те саме, що saveHistory, але без кроку, ідентичного поточному: зміни властивостей штампа зберігаються з затримкою
+	//! (слайдер), а потім ще раз при фіксації штампа — дубль не має створювати порожній крок undo
+	const saveHistoryIfChanged = useCallback(() => {
+		const current = history.items[history.step];
+		const next: HistoryItem = {
+			rulers: JSON.parse(JSON.stringify(rulersListRef.current)),
+			erasers: erasersRef.current,
+			layers: snapshotLayers(layersRef.current),
+		};
+		if (current && isSameHistoryState(current, next)) {
+			onContentChange?.();
+			return;
+		}
+		saveHistory();
+	}, [history, onContentChange, saveHistory]);
+
 	// Turns the stroke that was just drawn into data. The canvas already shows it (drawn live),
 	// so the layer's `rendered` marker is moved forward and a later restore can skip the replay
 	const commitStrokeDraft = useCallback(() => {
@@ -766,10 +782,10 @@ export function CanvasStage({
 			render();
 
 			if (changed && save) {
-				saveHistory();
+				saveHistoryIfChanged();
 			}
 		},
-		[finalizeDrawingStamp, render, saveHistory],
+		[finalizeDrawingStamp, render, saveHistoryIfChanged],
 	);
 
 	const syncCategorySizes = useCallback(
@@ -1170,8 +1186,8 @@ export function CanvasStage({
 		if (nudgeHistoryTimerRef.current === null) return;
 		clearTimeout(nudgeHistoryTimerRef.current);
 		nudgeHistoryTimerRef.current = null;
-		saveHistory();
-	}, [saveHistory]);
+		saveHistoryIfChanged();
+	}, [saveHistoryIfChanged]);
 
 	const handleUndo = useCallback(() => {
 		flushPendingNudge();
@@ -1331,11 +1347,11 @@ export function CanvasStage({
 				if (nudgeHistoryTimerRef.current !== null) clearTimeout(nudgeHistoryTimerRef.current);
 				nudgeHistoryTimerRef.current = setTimeout(() => {
 					nudgeHistoryTimerRef.current = null;
-					saveHistory();
+					saveHistoryIfChanged();
 				}, NUDGE_HISTORY_DELAY_MS);
 			}
 		},
-		[render, saveHistory],
+		[render, saveHistoryIfChanged],
 	);
 
 	const placeStamp = useCallback(
@@ -3351,6 +3367,7 @@ export function CanvasStage({
 			updateActiveStampProps: (sz, txt, mClr, sClr, bMode) => {
 				const active = activeStampRef.current;
 				if (!active) return;
+				const before = JSON.stringify(active);
 				if (sz !== undefined) {
 					active.size = sz;
 					if (active.shapeType) {
@@ -3377,6 +3394,18 @@ export function CanvasStage({
 					l.stamp = active;
 				}
 				render();
+
+				//! Зміна властивостей (розмір, колір, текст) раніше лише перемальовувала: її не бачили ні автозбереження, ні undo.
+				//! Крок історії відкладений на паузу (слайдер дає десятки викликів), undo/redo скидає його вручну
+				if (JSON.stringify(active) !== before) {
+					onContentChange?.();
+					if (nudgeHistoryTimerRef.current !== null)
+						clearTimeout(nudgeHistoryTimerRef.current);
+					nudgeHistoryTimerRef.current = setTimeout(() => {
+						nudgeHistoryTimerRef.current = null;
+						saveHistoryIfChanged();
+					}, NUDGE_HISTORY_DELAY_MS);
+				}
 			},
 		};
 	}, [
@@ -3402,6 +3431,7 @@ export function CanvasStage({
 		resetTransform,
 		rulersAttachContent,
 		saveHistory,
+		saveHistoryIfChanged,
 		serializeProject,
 		stageRef,
 		syncCategorySizes,
