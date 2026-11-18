@@ -549,12 +549,7 @@ export function StampSettings({
 							Об&apos;єднується через 1 секунду
 						</Text>
 						{onToggleDrawDuplicateMode && (
-							<Group
-								gap="xs"
-								align="center"
-								className={classes.duplicateGroup}
-								onClick={onToggleDrawDuplicateMode}
-							>
+							<Group gap="xs" align="center" className={classes.duplicateGroup}>
 								<Text
 									component="label"
 									htmlFor="draw-duplicate-switch"
@@ -569,10 +564,9 @@ export function StampSettings({
 									id="draw-duplicate-switch"
 									size="xs"
 									checked={isDrawDuplicateMode}
-									onChange={(e) => {
-										e.stopPropagation();
-										onToggleDrawDuplicateMode();
-									}}
+									//! Єдиний обробник: клік по підпису (htmlFor) і Space на перемикачі дають рівно один onChange.
+									//! Раніше ще й onClick на Group — з клавіатури виходило два виклики, тобто нуль змін
+									onChange={onToggleDrawDuplicateMode}
 									aria-label="Режим дублювання малюнка"
 									title={
 										isDrawDuplicateMode
