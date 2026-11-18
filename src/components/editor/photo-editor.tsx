@@ -68,9 +68,11 @@ import {
 	resolveToolSize,
 } from '@/helpers/tool-style.helpers';
 import { deriveSelectionFromStamp } from '@/helpers/stamp-selection.helpers';
+import { toSavedStampPanel } from '@/helpers/stamp-panel.helpers';
 import { useAutoCount } from '@/hooks/use-auto-count';
 import { useProjectPersistence } from '@/hooks/use-project-persistence';
 import { useRulerSettings } from '@/hooks/use-ruler-settings';
+import { useStampPanel } from '@/hooks/use-stamp-panel';
 import { useToast } from '@/hooks/use-toast';
 import { CanvasStage, CanvasStageHandle } from './canvas-stage';
 import classes from './photo-editor.module.css';
@@ -133,19 +135,26 @@ export function PhotoEditor() {
 		ruler: 24,
 	});
 
-	const [selectedNote, setSelectedNote] = useState<string>('До');
-	const [selectedAccidental, setSelectedAccidental] = useState<string>('');
-	const [selectedChordRoot, setSelectedChordRoot] = useState<string>('A');
-	const [selectedChordAccidental, setSelectedChordAccidental] = useState<string>('');
-	const [selectedChordModifier, setSelectedChordModifier] = useState<string>('');
-	const [selectedChordSlash, setSelectedChordSlash] = useState<boolean>(false);
-	const [selectedChordBassRoot, setSelectedChordBassRoot] = useState<string>('');
-	const [selectedChordBassAccidental, setSelectedChordBassAccidental] = useState<string>('');
+	//! Стан панелей штампів (ноти, акорди, рахунок, текст) в одному хуку
+	const stampPanel = useStampPanel();
+	const {
+		selectedNote,
+		selectedAccidental,
+		selectedChordRoot,
+		selectedChordAccidental,
+		selectedChordModifier,
+		selectedChordSlash,
+		selectedChordBassRoot,
+		selectedChordBassAccidental,
+		selectedCount,
+		selectedCustom,
+		customText,
+	} = stampPanel.values;
+
 	const [stampBadgeMode, setStampBadgeMode] = useState<boolean>(false);
 	const [activeStampText, setActiveStampText] = useState<string>('До');
 	const [stampCategory, setStampCategory] = useState<StampCategory>('notes');
 	const [customStamps, setCustomStamps] = useState<string[]>([]);
-	const [selectedCount, setSelectedCount] = useState<string>('1');
 	//! Авторахунок: патерн, два курсори й режим — один хук, переходи між станами — чисті функції
 	const {
 		isAutoCountMode,
@@ -168,8 +177,6 @@ export function PhotoEditor() {
 		restorePattern: restoreCountPattern,
 		resetAll: resetAutoCount,
 	} = useAutoCount();
-	const [selectedCustom, setSelectedCustom] = useState<string>('');
-	const [customText, setCustomText] = useState<string>('Текст');
 	const [customStampModalOpen, setCustomStampModalOpen] = useState<boolean>(false);
 	const [drawDuplicateMode, setDrawDuplicateMode] = useState<boolean>(false);
 	const [sizeLocked, setSizeLocked] = useState<boolean>(true);
@@ -286,20 +293,7 @@ export function PhotoEditor() {
 			if (savedSettings.toolColors) setToolColors(savedSettings.toolColors);
 			if (savedSettings.categoryColors)
 				setCategoryColors((prev) => ({ ...prev, ...savedSettings.categoryColors }));
-			if (savedSettings.selectedNote) setSelectedNote(savedSettings.selectedNote);
-			if (savedSettings.selectedAccidental !== undefined)
-				setSelectedAccidental(savedSettings.selectedAccidental);
-			if (savedSettings.selectedChordRoot) setSelectedChordRoot(savedSettings.selectedChordRoot);
-			if (savedSettings.selectedChordAccidental !== undefined)
-				setSelectedChordAccidental(savedSettings.selectedChordAccidental);
-			if (savedSettings.selectedChordModifier !== undefined)
-				setSelectedChordModifier(savedSettings.selectedChordModifier);
-			if (savedSettings.selectedChordSlash !== undefined)
-				setSelectedChordSlash(savedSettings.selectedChordSlash);
-			if (savedSettings.selectedChordBassRoot !== undefined)
-				setSelectedChordBassRoot(savedSettings.selectedChordBassRoot);
-			if (savedSettings.selectedChordBassAccidental !== undefined)
-				setSelectedChordBassAccidental(savedSettings.selectedChordBassAccidental);
+			stampPanel.restore(savedSettings);
 			if (savedSettings.stampBadgeMode !== undefined)
 				setStampBadgeMode(savedSettings.stampBadgeMode);
 			if (savedSettings.activeStampText) setActiveStampText(savedSettings.activeStampText);
@@ -323,12 +317,9 @@ export function PhotoEditor() {
 				setAreaSelectEnabled(savedSettings.areaSelectEnabled);
 			if (savedSettings.selectionShape) setSelectionShape(savedSettings.selectionShape);
 			if (savedSettings.selectionMode) setSelectionMode(savedSettings.selectionMode);
-			if (savedSettings.customText) setCustomText(savedSettings.customText);
 			setSelectedShape(savedSettings.selectedShape);
 			setShapeSizes(savedSettings.shapeSizes);
 			setShapeColors(savedSettings.shapeColors);
-			setSelectedCount(savedSettings.selectedCount);
-			setSelectedCustom(savedSettings.selectedCustom);
 			setDrawDuplicateMode(savedSettings.drawDuplicateMode);
 			if (savedSettings.isAutoCountMode !== undefined)
 				setIsAutoCountMode(savedSettings.isAutoCountMode);
@@ -365,14 +356,7 @@ export function PhotoEditor() {
 			toolSizes,
 			toolColors,
 			categoryColors,
-			selectedNote,
-			selectedAccidental,
-			selectedChordRoot,
-			selectedChordAccidental,
-			selectedChordModifier,
-			selectedChordSlash,
-			selectedChordBassRoot,
-			selectedChordBassAccidental,
+			...toSavedStampPanel(stampPanel.values),
 			stampBadgeMode,
 			activeStampText,
 			stampCategory,
@@ -387,12 +371,9 @@ export function PhotoEditor() {
 			areaSelectEnabled,
 			selectionShape,
 			selectionMode,
-			customText,
 			selectedShape,
 			shapeSizes,
 			shapeColors,
-			selectedCount,
-			selectedCustom,
 			drawDuplicateMode,
 			isAutoCountMode,
 			countPattern: [...countPattern],
@@ -405,22 +386,11 @@ export function PhotoEditor() {
 		countPattern,
 		currentMode,
 		customStamps,
-		customText,
 		deleteBtnOn,
 		drawDuplicateMode,
 		isAutoCountMode,
 		noteSizes,
 		resizeHandlesOn,
-		selectedAccidental,
-		selectedChordAccidental,
-		selectedChordBassAccidental,
-		selectedChordBassRoot,
-		selectedChordModifier,
-		selectedChordRoot,
-		selectedChordSlash,
-		selectedCount,
-		selectedCustom,
-		selectedNote,
 		selectedShape,
 		selectionMode,
 		selectionShape,
@@ -429,6 +399,7 @@ export function PhotoEditor() {
 		sizeLocked,
 		stampBadgeMode,
 		stampCategory,
+		stampPanel.values,
 		toolColors,
 		toolSizes,
 		visibleStampCategories,
@@ -555,31 +526,31 @@ export function PhotoEditor() {
 
 	const handleSelectNote = useCallback(
 		(note: string) => {
-			setSelectedNote(note);
+			stampPanel.selectNote(note);
 			applyStampText(`${note}${selectedAccidental}`);
 		},
-		[applyStampText, selectedAccidental],
+		[applyStampText, selectedAccidental, stampPanel],
 	);
 
 	const handleSelectAccidental = useCallback(
 		(acc: string) => {
 			const nextAcc = toggleChordPart(selectedAccidental, acc);
-			setSelectedAccidental(nextAcc);
+			stampPanel.selectAccidental(nextAcc);
 			applyStampText(`${selectedNote}${nextAcc}`);
 		},
-		[applyStampText, selectedAccidental, selectedNote],
+		[applyStampText, selectedAccidental, selectedNote, stampPanel],
 	);
 
 	const handleSelectStampText = useCallback(
 		(text: string) => {
 			if (stampCategory === 'count') {
-				setSelectedCount(text);
+				stampPanel.selectCount(text);
 			} else if (stampCategory === 'custom') {
-				setSelectedCustom(text);
+				stampPanel.selectCustom(text);
 			}
 			applyStampText(text);
 		},
-		[applyStampText, stampCategory],
+		[applyStampText, stampCategory, stampPanel],
 	);
 
 	// Applies a change to any part of the chord and rebuilds the stamp text
@@ -594,12 +565,7 @@ export function PhotoEditor() {
 				bassAccidental: selectedChordBassAccidental,
 				...changes,
 			};
-			setSelectedChordRoot(next.root);
-			setSelectedChordAccidental(next.accidental);
-			setSelectedChordModifier(next.modifier);
-			setSelectedChordSlash(next.hasSlash);
-			setSelectedChordBassRoot(next.bassRoot);
-			setSelectedChordBassAccidental(next.bassAccidental);
+			stampPanel.updateChord(next);
 			applyStampText(buildChordFromParts(next));
 		},
 		[
@@ -610,6 +576,7 @@ export function PhotoEditor() {
 			selectedChordModifier,
 			selectedChordRoot,
 			selectedChordSlash,
+			stampPanel,
 		],
 	);
 
@@ -747,7 +714,7 @@ export function PhotoEditor() {
 			if (cat === 'notes') {
 				const note = NOTES.includes(selectedNote) ? selectedNote : NOTES[0];
 				if (note !== selectedNote) {
-					setSelectedNote(note);
+					stampPanel.selectNote(note);
 				}
 				nextText = `${note}${selectedAccidental}`;
 			} else if (cat === 'chords') {
@@ -755,7 +722,7 @@ export function PhotoEditor() {
 					? selectedChordRoot
 					: CHORD_ROOTS[0];
 				if (root !== selectedChordRoot) {
-					setSelectedChordRoot(root);
+					stampPanel.updateChord({ root });
 				}
 				nextText = buildChordText(
 					root,
@@ -773,7 +740,7 @@ export function PhotoEditor() {
 						? selectedCount
 						: COUNT_ITEMS[0];
 					if (countItem !== selectedCount) {
-						setSelectedCount(countItem);
+						stampPanel.selectCount(countItem);
 					}
 					nextText = countItem;
 				}
@@ -783,7 +750,7 @@ export function PhotoEditor() {
 						? selectedCustom
 						: customStamps[0];
 					if (customItem !== selectedCustom) {
-						setSelectedCustom(customItem);
+						stampPanel.selectCustom(customItem);
 					}
 					nextText = customItem;
 				} else {
@@ -821,6 +788,7 @@ export function PhotoEditor() {
 			selectedNote,
 			selectedShape,
 			shapeSizes,
+			stampPanel,
 		],
 	);
 
@@ -842,7 +810,7 @@ export function PhotoEditor() {
 	// Update custom multiline text stamp value
 	const handleChangeCustomText = useCallback(
 		(text: string) => {
-			setCustomText(text);
+			stampPanel.setCustomText(text);
 			setActiveStampText(text);
 			stageRef.current?.updateActiveStampProps(
 				toolSizes.stamp,
@@ -852,13 +820,13 @@ export function PhotoEditor() {
 				stampBadgeMode,
 			);
 		},
-		[currentMainColor, currentStrokeColor, stampBadgeMode, toolSizes.stamp],
+		[currentMainColor, currentStrokeColor, stampBadgeMode, stampPanel, toolSizes.stamp],
 	);
 
 	const handleAddCustomStamp = useCallback(
 		(text: string) => {
 			setCustomStamps((prev) => [text, ...prev.filter((item) => item !== text)].slice(0, 30));
-			setSelectedCustom(text);
+			stampPanel.selectCustom(text);
 			handleSelectStampText(text);
 			showToast(`Додано штамп «${text}»`);
 		},
@@ -871,16 +839,16 @@ export function PhotoEditor() {
 			setCustomStamps(next);
 			if (activeStampText === text) {
 				if (next.length > 0) {
-					setSelectedCustom(next[0]);
+					stampPanel.selectCustom(next[0]);
 					handleSelectStampText(next[0]);
 				} else {
-					setSelectedCustom('');
+					stampPanel.selectCustom('');
 					setActiveStampText('');
 				}
 			}
 			showToast(`Видалено штамп «${text}»`);
 		},
-		[activeStampText, customStamps, handleSelectStampText, showToast],
+		[activeStampText, customStamps, handleSelectStampText, showToast, stampPanel],
 	);
 
 	//! Що саме змінюється при зміні розміру (інструмент, фігура, штамп) вирішує чиста applySizeChange
@@ -1103,21 +1071,7 @@ export function PhotoEditor() {
 			setCategoryColors((prev) => ({ ...prev, [patch.colorCategory]: colors }));
 			setActiveStampText(patch.text);
 
-			if (patch.note) {
-				setSelectedNote(patch.note.note);
-				setSelectedAccidental(patch.note.accidental);
-			}
-			if (patch.count !== undefined) setSelectedCount(patch.count);
-			if (patch.custom !== undefined) setSelectedCustom(patch.custom);
-			if (patch.customText !== undefined) setCustomText(patch.customText);
-			if (patch.chord) {
-				setSelectedChordRoot(patch.chord.root);
-				setSelectedChordAccidental(patch.chord.accidental);
-				setSelectedChordModifier(patch.chord.modifier);
-				setSelectedChordSlash(patch.chord.hasSlash);
-				setSelectedChordBassRoot(patch.chord.bassRoot);
-				setSelectedChordBassAccidental(patch.chord.bassAccidental);
-			}
+			stampPanel.applyPatch(patch);
 			if (patch.shape) {
 				const { type, size, main, stroke } = patch.shape;
 				setSelectedShape(type);
@@ -1130,7 +1084,7 @@ export function PhotoEditor() {
 				if (text !== null) setActiveStampText(text);
 			}
 		},
-		[setIsAutoCountMode, syncAutoCountToStamp],
+		[setIsAutoCountMode, stampPanel, syncAutoCountToStamp],
 	);
 
 	const handleToggleDeleteBtn = useCallback(() => {
@@ -1204,18 +1158,10 @@ export function PhotoEditor() {
 			circle: { main: 'transparent', stroke: '#ef4444' },
 			arrow: { main: '#ef4444', stroke: '#ef4444' },
 		});
-		setSelectedNote('До');
-		setSelectedAccidental('');
-		setSelectedChordRoot('A');
-		setSelectedChordAccidental('');
-		setSelectedChordModifier('');
-		setSelectedChordSlash(false);
-		setSelectedChordBassRoot('');
-		setSelectedChordBassAccidental('');
+		stampPanel.reset();
 		setStampBadgeMode(false);
 		setActiveStampText('До');
 		setStampCategory('notes');
-		setSelectedCount('1');
 		setSizeLocked(true);
 		setNoteSizes({});
 		resetRulerSettings();
@@ -1223,16 +1169,14 @@ export function PhotoEditor() {
 		setSelectionShape('rect');
 		setSelectionMode('inside');
 		setSelectedStampsCount(0);
-		setCustomText('Текст');
 		//! Раніше не скидалися власні штампи, вибраний власний штамп і режим дублювання
 		setCustomStamps([]);
-		setSelectedCustom('');
 		setDrawDuplicateMode(false);
 		resetAutoCount();
 		clearSettings();
 		showToast('Налаштування скинуто до початкових');
 		setIsSettingsOpen(false);
-	}, [resetAutoCount, resetRulerSettings, showToast]);
+	}, [resetAutoCount, resetRulerSettings, showToast, stampPanel]);
 
 	// Clear all application data (projects database, active session, settings, and canvas)
 	const handleClearAllData = useCallback(async () => {
