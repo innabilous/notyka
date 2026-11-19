@@ -1,9 +1,10 @@
 'use client';
 
 import { useMemo } from 'react';
-import { Box, SegmentedControl } from '@mantine/core';
-import { SelectFilterCategory, StampCategory, isSelectFilterCategory } from '@/types/editor.types';
+import { Box } from '@mantine/core';
+import { SelectFilterCategory, StampCategory } from '@/types/editor.types';
 import { getSelectCategoryOptions } from '@/helpers/select-category-bar.helpers';
+import { CompactCategoryBar } from '@/components/common/compact-category-bar';
 import classes from './select-category-bar.module.css';
 
 interface SelectCategoryBarProps {
@@ -17,7 +18,14 @@ export function SelectCategoryBar({
 	availableCategories = [],
 	onChangeCategory,
 }: SelectCategoryBarProps) {
-	const data = useMemo(() => getSelectCategoryOptions(availableCategories), [availableCategories]);
+	const items = useMemo(() => {
+		const options = getSelectCategoryOptions(availableCategories);
+		return options.map((opt) => ({
+			id: opt.value,
+			label: opt.label,
+			disabled: opt.disabled,
+		}));
+	}, [availableCategories]);
 
 	return (
 		<Box
@@ -25,23 +33,12 @@ export function SelectCategoryBar({
 			className={classes.root}
 			aria-label="Фільтр категорій для виділення"
 		>
-			<Box className="stamp-category-tabs">
-				<SegmentedControl
-					fullWidth
-					size="xs"
-					withItemsBorders={false}
-					value={category}
-					onChange={(val) => {
-						if (isSelectFilterCategory(val)) onChangeCategory(val);
-					}}
-					data={data}
-					classNames={{
-						root: 'stamp-segmented-root',
-						indicator: 'stamp-segmented-indicator',
-						label: 'stamp-segmented-label',
-					}}
-				/>
-			</Box>
+			<CompactCategoryBar
+				value={category}
+				items={items}
+				onChange={onChangeCategory}
+				ariaLabel="Фільтр категорій для виділення"
+			/>
 		</Box>
 	);
 }

@@ -1,15 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import {
-	Box,
-	Group,
-	SegmentedControl,
-	Switch,
-	Text,
-	Textarea,
-	UnstyledButton,
-} from '@mantine/core';
+import { Box, Group, Switch, Text, Textarea, UnstyledButton } from '@mantine/core';
 import clsx from 'clsx';
 import {
 	Check,
@@ -33,7 +25,8 @@ import {
 	STAMP_CATEGORIES,
 } from '@/constants/stamps.constants';
 import { getNotesForSystem } from '@/helpers/notation.helpers';
-import { NoteNamingSystem, ShapeType, StampCategory, isStampCategory } from '@/types/editor.types';
+import { CompactCategoryBar } from '@/components/common/compact-category-bar';
+import { NoteNamingSystem, ShapeType, StampCategory } from '@/types/editor.types';
 import classes from './stamp-settings.module.css';
 
 const ALL_STAMP_CATEGORIES_DATA = STAMP_CATEGORIES.map((c) => ({
@@ -148,25 +141,16 @@ export function StampSettings({
 		<Box id="stamp-settings">
 			{/* Level 1: Category selector */}
 			<Box className="stamp-category-tabs">
-				<SegmentedControl
-					fullWidth
-					size="xs"
-					withItemsBorders={false}
+				<CompactCategoryBar
 					value={category}
+					items={displayedCategories.map((c) => ({ id: c.value, label: c.label }))}
 					onChange={(val) => {
-						if (isStampCategory(val)) {
-							onChangeCategory(val);
-							if (val !== 'custom') {
-								setIsDeleteMode(false);
-							}
+						onChangeCategory(val);
+						if (val !== 'custom') {
+							setIsDeleteMode(false);
 						}
 					}}
-					data={displayedCategories}
-					classNames={{
-						root: 'stamp-segmented-root',
-						indicator: 'stamp-segmented-indicator',
-						label: 'stamp-segmented-label',
-					}}
+					ariaLabel="Розділ штампу"
 				/>
 			</Box>
 
