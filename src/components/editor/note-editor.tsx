@@ -22,7 +22,9 @@ import {
 	DEFAULT_VISIBLE_STAMP_CATEGORIES,
 	DEFAULT_VISIBLE_TOOLS,
 } from '@/constants/editor.constants';
+import { DEFAULT_NOTE_NAMING_SYSTEM } from '@/constants/stamps.constants';
 import {
+	NoteNamingSystem,
 	STAMP_CATEGORY_IDS,
 	SelectFilterCategory,
 	SelectionMode,
@@ -32,6 +34,7 @@ import {
 	StampItem,
 	TOOL_MODES,
 	ToolMode,
+	isNoteNamingSystem,
 	isStampCategory,
 } from '@/types/editor.types';
 import { ProjectItem, ProjectMeta } from '@/types/storage.types';
@@ -43,6 +46,7 @@ import {
 	toggleChordPart,
 } from '@/helpers/chord.helpers';
 import { isKeyboardOwnedByTarget, resolveHotkey, stepToolSize } from '@/helpers/hotkeys.helpers';
+import { convertNoteToSystem } from '@/helpers/notation.helpers';
 import { getRememberedStampSize } from '@/helpers/stamp-size.helpers';
 import { pickFallbackItem, toggleVisibility } from '@/helpers/visibility.helpers';
 import {
@@ -182,6 +186,9 @@ export function NoteEditor() {
 	const [drawDuplicateMode, setDrawDuplicateMode] = useState<boolean>(false);
 	const [sizeLocked, setSizeLocked] = useState<boolean>(true);
 	const [noteSizes, setNoteSizes] = useState<Record<string, number>>({});
+	const [noteNamingSystem, setNoteNamingSystem] = useState<NoteNamingSystem>(
+		DEFAULT_NOTE_NAMING_SYSTEM,
+	);
 
 	const [deleteBtnOn, setDeleteBtnOn] = useState<boolean>(true);
 	const [resizeHandlesOn, setResizeHandlesOn] = useState<boolean>(true);
@@ -278,6 +285,8 @@ export function NoteEditor() {
 				if (savedSettings.customStamps) setCustomStamps(savedSettings.customStamps);
 				if (savedSettings.sizeLocked !== undefined) setSizeLocked(savedSettings.sizeLocked);
 				if (savedSettings.noteSizes) setNoteSizes(savedSettings.noteSizes);
+				if (isNoteNamingSystem(savedSettings.noteNamingSystem))
+					setNoteNamingSystem(savedSettings.noteNamingSystem);
 				if (savedSettings.deleteBtnOn !== undefined) setDeleteBtnOn(savedSettings.deleteBtnOn);
 				if (savedSettings.resizeHandlesOn !== undefined)
 					setResizeHandlesOn(savedSettings.resizeHandlesOn);
@@ -353,6 +362,7 @@ export function NoteEditor() {
 			customStamps,
 			sizeLocked,
 			noteSizes,
+			noteNamingSystem,
 			deleteBtnOn,
 			resizeHandlesOn,
 			visibleTools,
@@ -379,6 +389,7 @@ export function NoteEditor() {
 		deleteBtnOn,
 		drawDuplicateMode,
 		isAutoCountMode,
+		noteNamingSystem,
 		noteSizes,
 		resizeHandlesOn,
 		selectedShape,
@@ -1051,14 +1062,18 @@ export function NoteEditor() {
 	//! Що показати в панелях для штампа з полотна вирішує чиста deriveSelectionFromStamp; тут лише застосування
 	const handleSelectStampFromCanvas = useCallback(
 		(stamp: StampItem) => {
-			const patch = deriveSelectionFromStamp(stamp);
+			const patch = deriveSelectionFromStamp(stamp, noteNamingSystem);
 			const colors = { main: patch.main, stroke: patch.stroke };
 
 			setToolSizes((prev) => ({ ...prev, stamp: patch.size }));
 			setToolColors((prev) => ({ ...prev, stamp: colors }));
 			setStampCategory(patch.stampCategory);
 			setCategoryColors((prev) => ({ ...prev, [patch.colorCategory]: colors }));
-			setActiveStampText(patch.text);
+			if (patch.stampCategory === 'notes' && patch.note) {
+				setActiveStampText(patch.note.note + patch.note.accidental);
+			} else {
+				setActiveStampText(patch.text);
+			}
 
 			stampPanel.applyPatch(patch);
 			if (patch.shape) {
@@ -1073,7 +1088,7 @@ export function NoteEditor() {
 				if (text !== null) setActiveStampText(text);
 			}
 		},
-		[setIsAutoCountMode, stampPanel, syncAutoCountToStamp],
+		[noteNamingSystem, setIsAutoCountMode, stampPanel, syncAutoCountToStamp],
 	);
 
 	const handleToggleDeleteBtn = useCallback(() => {
@@ -1153,6 +1168,7 @@ export function NoteEditor() {
 		setStampCategory('notes');
 		setSizeLocked(true);
 		setNoteSizes({});
+		setNoteNamingSystem(DEFAULT_NOTE_NAMING_SYSTEM);
 		resetRulerSettings();
 		setAreaSelectEnabled(false);
 		setSelectionShape('rect');
@@ -1166,6 +1182,32 @@ export function NoteEditor() {
 		showToast('Налаштування скинуто до початкових');
 		setIsSettingsOpen(false);
 	}, [resetAutoCount, resetRulerSettings, showToast, stampPanel]);
+
+	const handleChangeNoteNamingSystem = useCallback(
+		(newSystem: NoteNamingSystem) => {
+			setNoteNamingSystem(newSystem);
+			// Convert currently selected note to the new system
+			const currentSelected = stampPanel.values.selectedNote;
+			const convertedNote = convertNoteToSystem(currentSelected, newSystem);
+			stampPanel.selectNote(convertedNote);
+
+			// If stamp category is notes, update activeStampText as well
+			if (stampCategory === 'notes') {
+				setActiveStampText(convertedNote + stampPanel.values.selectedAccidental);
+			}
+
+			// Migrate remembered note sizes to the converted note keys
+			setNoteSizes((prev) => {
+				const updated: Record<string, number> = {};
+				for (const [key, size] of Object.entries(prev)) {
+					const convertedKey = convertNoteToSystem(key, newSystem);
+					updated[convertedKey] = size;
+				}
+				return updated;
+			});
+		},
+		[stampCategory, stampPanel],
+	);
 
 	// Clear all application data (projects database, active session, settings, and canvas)
 	const handleClearAllData = useCallback(async () => {
@@ -1626,11 +1668,13 @@ export function NoteEditor() {
 				deleteBtnOn={deleteBtnOn}
 				resizeHandlesOn={resizeHandlesOn}
 				compactRulers={compactRulers}
+				noteNamingSystem={noteNamingSystem}
 				onToggleTool={handleToggleTool}
 				onToggleStampCategory={handleToggleStampCategory}
 				onToggleDeleteBtn={handleToggleDeleteBtn}
 				onToggleResizeHandles={handleToggleResizeHandles}
 				onToggleCompactRulers={handleToggleCompactRulers}
+				onChangeNoteNamingSystem={handleChangeNoteNamingSystem}
 				onResetSettings={handleResetSettingsOnly}
 				onClearAllData={handleClearAllData}
 				onClose={() => setIsSettingsOpen(false)}
@@ -1700,6 +1744,7 @@ export function NoteEditor() {
 						<StampSettings
 							selectedNote={selectedNote}
 							selectedAccidental={selectedAccidental}
+							noteNamingSystem={noteNamingSystem}
 							selectedChordRoot={selectedChordRoot}
 							selectedChordAccidental={selectedChordAccidental}
 							selectedChordModifier={selectedChordModifier}

@@ -30,10 +30,10 @@ import {
 	CHORD_QUALITIES,
 	CHORD_ROOTS,
 	COUNT_ITEMS,
-	NOTES,
 	STAMP_CATEGORIES,
 } from '@/constants/stamps.constants';
-import { ShapeType, StampCategory, isStampCategory } from '@/types/editor.types';
+import { getNotesForSystem } from '@/helpers/notation.helpers';
+import { NoteNamingSystem, ShapeType, StampCategory, isStampCategory } from '@/types/editor.types';
 import classes from './stamp-settings.module.css';
 
 const ALL_STAMP_CATEGORIES_DATA = STAMP_CATEGORIES.map((c) => ({
@@ -44,6 +44,7 @@ const ALL_STAMP_CATEGORIES_DATA = STAMP_CATEGORIES.map((c) => ({
 interface StampSettingsProps {
 	selectedNote: string;
 	selectedAccidental: string;
+	noteNamingSystem?: NoteNamingSystem;
 	selectedChordRoot: string;
 	selectedChordAccidental: string;
 	selectedChordModifier: string;
@@ -91,6 +92,7 @@ interface StampSettingsProps {
 export function StampSettings({
 	selectedNote,
 	selectedAccidental,
+	noteNamingSystem,
 	selectedChordRoot,
 	selectedChordAccidental,
 	selectedChordModifier,
@@ -140,6 +142,7 @@ export function StampSettings({
 		: ALL_STAMP_CATEGORIES_DATA;
 	const displayedCategories =
 		availableCategories.length > 0 ? availableCategories : ALL_STAMP_CATEGORIES_DATA;
+	const notes = getNotesForSystem(noteNamingSystem);
 
 	return (
 		<Box id="stamp-settings">
@@ -180,7 +183,7 @@ export function StampSettings({
 				{/* 1. Musical notes and accidentals */}
 				{category === 'notes' && (
 					<Box className="stamp-chips-row fit-width">
-						{NOTES.map((note) => {
+						{notes.map((note) => {
 							const isNoteActive = selectedNote === note;
 							return (
 								<UnstyledButton

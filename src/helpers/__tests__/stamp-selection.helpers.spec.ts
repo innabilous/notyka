@@ -61,6 +61,24 @@ describe('deriveSelectionFromStamp: notes', () => {
 			deriveSelectionFromStamp(stamp({ category: 'notes', text: 'Доба' })).note,
 		).toBeUndefined();
 	});
+
+	it('maps note to active note naming system when provided', () => {
+		expect(
+			deriveSelectionFromStamp(stamp({ category: 'notes', text: 'До♯' }), 'english').note,
+		).toEqual({ note: 'C', accidental: '♯' });
+
+		expect(
+			deriveSelectionFromStamp(stamp({ category: 'notes', text: 'Сі' }), 'german').note,
+		).toEqual({ note: 'H', accidental: '' });
+
+		expect(
+			deriveSelectionFromStamp(stamp({ category: 'notes', text: 'C#' }), 'solfege-it').note,
+		).toEqual({ note: 'Do', accidental: '#' });
+
+		expect(
+			deriveSelectionFromStamp(stamp({ category: 'notes', text: 'Мі' }), 'degrees').note,
+		).toEqual({ note: '3', accidental: '' });
+	});
 });
 
 describe('deriveSelectionFromStamp: counts, custom and free text', () => {

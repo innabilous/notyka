@@ -1,7 +1,8 @@
-import { COUNT_ITEMS, NOTES } from '@/constants/stamps.constants';
+import { COUNT_ITEMS, DEFAULT_NOTE_NAMING_SYSTEM } from '@/constants/stamps.constants';
 import { ChordParts, parseChordText } from '@/helpers/chord.helpers';
+import { getNotesForSystem, parseNoteToken } from '@/helpers/notation.helpers';
 import { getStampCategory } from '@/helpers/stamp.helpers';
-import { ShapeType, StampCategory, StampItem } from '@/types/editor.types';
+import { NoteNamingSystem, ShapeType, StampCategory, StampItem } from '@/types/editor.types';
 
 export interface SelectedShapeSettings {
 	type: ShapeType;
@@ -35,13 +36,6 @@ export interface StampSelectionPatch {
 
 const DEFAULT_SHAPE_SIZE = 2;
 const DEFAULT_SHAPE_STROKE = '#ef4444';
-const ACCIDENTAL_SUFFIX = /[♭♯]$/;
-
-function parseNoteText(text: string): { note: string; accidental: string } | null {
-	const accidental = text.match(ACCIDENTAL_SUFFIX)?.[0] ?? '';
-	const note = text.replace(ACCIDENTAL_SUFFIX, '');
-	return NOTES.includes(note) ? { note, accidental } : null;
-}
 
 function parseShape(stamp: StampItem): SelectedShapeSettings | null {
 	if (!stamp.shapeType) return null;
@@ -54,7 +48,10 @@ function parseShape(stamp: StampItem): SelectedShapeSettings | null {
 }
 
 /** Works out the panel state that matches a stamp, without touching any state */
-export function deriveSelectionFromStamp(stamp: StampItem): StampSelectionPatch {
+export function deriveSelectionFromStamp(
+	stamp: StampItem,
+	activeSystem: NoteNamingSystem = DEFAULT_NOTE_NAMING_SYSTEM,
+): StampSelectionPatch {
 	const category = getStampCategory(stamp);
 	const patch: StampSelectionPatch = {
 		stampCategory: stamp.isAutoCount ? 'count' : category,
@@ -67,8 +64,14 @@ export function deriveSelectionFromStamp(stamp: StampItem): StampSelectionPatch 
 
 	if (category === 'notes') {
 		// A text that is not a note (e.g. a word that happens to start with one) leaves the note panel alone
-		const note = parseNoteText(stamp.text);
-		if (note) patch.note = note;
+		const parsed = parseNoteToken(stamp.text);
+		if (parsed) {
+			const activeNotes = getNotesForSystem(activeSystem);
+			patch.note = {
+				note: activeNotes[parsed.stepIndex] ?? parsed.base,
+				accidental: parsed.accidental,
+			};
+		}
 	} else if (category === 'count') {
 		if (COUNT_ITEMS.includes(stamp.text)) patch.count = stamp.text;
 	} else if (category === 'custom') {

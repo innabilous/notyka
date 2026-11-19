@@ -1,4 +1,11 @@
-import { NoteNamingSystem, SelectFilterCategory, StampCategory } from '@/types/editor.types';
+import {
+	NOTE_NAMING_SYSTEM_IDS,
+	NoteNamingSystem,
+	SelectFilterCategory,
+	StampCategory,
+} from '@/types/editor.types';
+
+export { NOTE_NAMING_SYSTEM_IDS };
 
 export const STAMP_CATEGORIES: readonly { id: StampCategory; label: string }[] = [
 	{ id: 'notes', label: 'Ноти' },

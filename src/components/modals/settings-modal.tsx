@@ -40,12 +40,16 @@ import {
 } from 'lucide-react';
 import { useAppearance } from '@/theme/app-theme-provider';
 import { ACCENT_SKIN_METADATA, ACCENT_SKIN_ORDER } from '@/theme/theme';
+import { NOTE_NAMING_SYSTEM_CONFIGS } from '@/constants/stamps.constants';
 import {
+	NOTE_NAMING_SYSTEM_IDS,
+	NoteNamingSystem,
 	StampCategory,
 	ToolMode,
 	isAccentSkin,
 	isDarkSurfaceTone,
 	isLightSurfaceTone,
+	isNoteNamingSystem,
 } from '@/types/editor.types';
 import {
 	DangerZoneAction,
@@ -65,11 +69,13 @@ interface SettingsModalProps {
 	deleteBtnOn: boolean;
 	resizeHandlesOn: boolean;
 	compactRulers?: boolean;
+	noteNamingSystem?: NoteNamingSystem;
 	onToggleTool: (tool: ToolMode) => void;
 	onToggleStampCategory: (category: StampCategory) => void;
 	onToggleDeleteBtn: () => void;
 	onToggleResizeHandles: () => void;
 	onToggleCompactRulers?: () => void;
+	onChangeNoteNamingSystem?: (system: NoteNamingSystem) => void;
 	onResetSettings: () => void;
 	onClearAllData: () => void;
 	onClose: () => void;
@@ -108,11 +114,13 @@ export function SettingsModal({
 	deleteBtnOn,
 	resizeHandlesOn,
 	compactRulers = false,
+	noteNamingSystem,
 	onToggleTool,
 	onToggleStampCategory,
 	onToggleDeleteBtn,
 	onToggleResizeHandles,
 	onToggleCompactRulers,
+	onChangeNoteNamingSystem,
 	onResetSettings,
 	onClearAllData,
 	onClose,
@@ -267,6 +275,58 @@ export function SettingsModal({
 									})}
 								/>
 							</Stack>
+						</Stack>
+
+						<Divider />
+
+						{/* Musical notation system */}
+						<Stack gap="xs">
+							<Text size="xs" fw={700} c="dimmed" tt="uppercase" lts="0.05em">
+								Позначення нот
+							</Text>
+							<Paper p="xs" radius="lg" className={classes.rowCard}>
+								<Stack gap={6}>
+									<Text size="xs" c="dimmed">
+										Основна система для панелі штампів, партитури та озвучування
+									</Text>
+									<SegmentedControl
+										fullWidth
+										orientation="vertical"
+										size="xs"
+										value={noteNamingSystem ?? 'solfege-uk'}
+										onChange={(val) => {
+											if (isNoteNamingSystem(val) && onChangeNoteNamingSystem) {
+												onChangeNoteNamingSystem(val);
+											}
+										}}
+										classNames={{
+											root: classes.compactSegmentRoot,
+											label: classes.compactSegmentLabel,
+										}}
+										data={NOTE_NAMING_SYSTEM_IDS.map((sysId) => {
+											const cfg = NOTE_NAMING_SYSTEM_CONFIGS[sysId];
+											return {
+												value: sysId,
+												label: (
+													<Group
+														justify="space-between"
+														align="center"
+														wrap="nowrap"
+														w="100%"
+													>
+														<Text size="xs" fw={600}>
+															{cfg.label}
+														</Text>
+														<Text size="xs" c="dimmed" ff="monospace">
+															{cfg.example}
+														</Text>
+													</Group>
+												),
+											};
+										})}
+									/>
+								</Stack>
+							</Paper>
 						</Stack>
 
 						<Divider />
