@@ -15,6 +15,12 @@ import clsx from 'clsx';
 import { Ban, Check, Pipette } from 'lucide-react';
 import { PALETTE_COLORS } from '@/constants/editor.constants';
 import { ShapeType, StampCategory, ToolMode } from '@/types/editor.types';
+import {
+	canToggleFillTransparent,
+	canToggleStrokeTransparent,
+	getShapeTransparencyState,
+	resolveArrowColor,
+} from '@/helpers/color-palette.helpers';
 import { isLightColor } from '@/helpers/color.helpers';
 import classes from './color-palette-popover.module.css';
 
@@ -179,12 +185,7 @@ export function ColorPalettePopover({
 	function renderContent() {
 		// Arrow shape uses a single color without fill/stroke split
 		if (isShapes && selectedShape === 'arrow') {
-			const arrowColor =
-				strokeColor && strokeColor !== 'transparent'
-					? strokeColor
-					: mainColor && mainColor !== 'transparent'
-						? mainColor
-						: '#ef4444';
+			const arrowColor = resolveArrowColor(strokeColor, mainColor);
 
 			const handleSetArrowColor = (color: string) => {
 				onChangeMainColor(color);
@@ -212,8 +213,7 @@ export function ColorPalettePopover({
 
 		// Rectangle and circle/oval allow independent fill and stroke, but at least one must remain visible
 		if (isShapes && (selectedShape === 'rect' || selectedShape === 'circle')) {
-			const isFillTransparent = mainColor === 'transparent';
-			const isStrokeTransparent = strokeColor === 'transparent';
+			const transparency = getShapeTransparencyState(mainColor, strokeColor);
 
 			return (
 				<Stack gap="xs">
@@ -230,15 +230,11 @@ export function ColorPalettePopover({
 							selectedColor={mainColor}
 							onSelectColor={onChangeMainColor}
 							showTransparent={true}
-							isTransparentSelected={isFillTransparent}
-							isTransparentDisabled={isStrokeTransparent}
-							transparentTooltip={
-								isStrokeTransparent
-									? 'Фігура має мати обводку або заливку'
-									: 'Без заливки (прозоро)'
-							}
+							isTransparentSelected={transparency.isFillTransparent}
+							isTransparentDisabled={transparency.isFillTransparentDisabled}
+							transparentTooltip={transparency.fillTransparentTooltip}
 							onSelectTransparent={() =>
-								!isStrokeTransparent && onChangeMainColor('transparent')
+								canToggleFillTransparent(strokeColor) && onChangeMainColor('transparent')
 							}
 							ariaPrefix="заливка"
 						/>
@@ -257,15 +253,11 @@ export function ColorPalettePopover({
 							selectedColor={strokeColor}
 							onSelectColor={onChangeStrokeColor}
 							showTransparent={true}
-							isTransparentSelected={isStrokeTransparent}
-							isTransparentDisabled={isFillTransparent}
-							transparentTooltip={
-								isFillTransparent
-									? 'Фігура має мати обводку або заливку'
-									: 'Без обводки (прозоро)'
-							}
+							isTransparentSelected={transparency.isStrokeTransparent}
+							isTransparentDisabled={transparency.isStrokeTransparentDisabled}
+							transparentTooltip={transparency.strokeTransparentTooltip}
 							onSelectTransparent={() =>
-								!isFillTransparent && onChangeStrokeColor('transparent')
+								canToggleStrokeTransparent(mainColor) && onChangeStrokeColor('transparent')
 							}
 							ariaPrefix="обводка"
 						/>

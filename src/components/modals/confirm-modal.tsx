@@ -1,6 +1,7 @@
 'use client';
 
 import { Button, Group, Modal, Stack, Text } from '@mantine/core';
+import { getConfirmModalLabels } from '@/helpers/confirm-modal.helpers';
 
 interface ConfirmModalProps {
 	opened: boolean;
@@ -16,11 +17,13 @@ export function ConfirmModal({
 	opened,
 	title,
 	message,
-	confirmLabel = 'Підтвердити',
-	cancelLabel = 'Скасувати',
+	confirmLabel,
+	cancelLabel,
 	onConfirm,
 	onCancel,
 }: ConfirmModalProps) {
+	const labels = getConfirmModalLabels(confirmLabel, cancelLabel);
+
 	return (
 		<Modal
 			opened={opened}
@@ -39,10 +42,10 @@ export function ConfirmModal({
 				</Text>
 				<Group justify="flex-end" gap="xs">
 					<Button variant="default" size="xs" onClick={onCancel}>
-						{cancelLabel}
+						{labels.cancelLabel}
 					</Button>
 					<Button color="red" size="xs" onClick={onConfirm} data-autofocus>
-						{confirmLabel}
+						{labels.confirmLabel}
 					</Button>
 				</Group>
 			</Stack>

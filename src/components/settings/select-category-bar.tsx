@@ -2,8 +2,8 @@
 
 import { useMemo } from 'react';
 import { Box, SegmentedControl } from '@mantine/core';
-import { SELECT_FILTER_CATEGORIES } from '@/constants/stamps.constants';
 import { SelectFilterCategory, StampCategory, isSelectFilterCategory } from '@/types/editor.types';
+import { getSelectCategoryOptions } from '@/helpers/select-category-bar.helpers';
 import classes from './select-category-bar.module.css';
 
 interface SelectCategoryBarProps {
@@ -17,16 +17,7 @@ export function SelectCategoryBar({
 	availableCategories = [],
 	onChangeCategory,
 }: SelectCategoryBarProps) {
-	const availableSet = useMemo(() => new Set(availableCategories), [availableCategories]);
-	const data = useMemo(
-		() =>
-			SELECT_FILTER_CATEGORIES.map((c) => ({
-				label: c.label,
-				value: c.id,
-				disabled: c.id !== 'all' && !availableSet.has(c.id),
-			})),
-		[availableSet],
-	);
+	const data = useMemo(() => getSelectCategoryOptions(availableCategories), [availableCategories]);
 
 	return (
 		<Box

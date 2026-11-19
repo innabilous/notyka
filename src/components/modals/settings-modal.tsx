@@ -47,6 +47,11 @@ import {
 	isDarkSurfaceTone,
 	isLightSurfaceTone,
 } from '@/types/editor.types';
+import {
+	DangerZoneAction,
+	executeDangerAction,
+	getDangerConfirmContent,
+} from '@/helpers/settings-modal.helpers';
 import classes from './settings-modal.module.css';
 
 function isColorSchemeMode(val: string): val is 'dark' | 'light' | 'auto' {
@@ -115,7 +120,8 @@ export function SettingsModal({
 	const { colorScheme, setColorScheme } = useMantineColorScheme({ keepTransitions: true });
 	const computedColorScheme = useComputedColorScheme('dark');
 	const { config, setAccentSkin, setDarkTone, setLightTone, resetAppearance } = useAppearance();
-	const [confirmModal, setConfirmModal] = useState<'settings' | 'all' | null>(null);
+	const [confirmModal, setConfirmModal] = useState<DangerZoneAction | null>(null);
+	const confirmContent = confirmModal ? getDangerConfirmContent(confirmModal) : null;
 
 	return (
 		<>
@@ -484,7 +490,7 @@ export function SettingsModal({
 				onClose={() => setConfirmModal(null)}
 				title={
 					<Text fw={600} size="md">
-						{confirmModal === 'settings' ? 'Скинути налаштування?' : 'Очистити всі дані?'}
+						{confirmContent?.title}
 					</Text>
 				}
 				size="xs"
@@ -492,9 +498,7 @@ export function SettingsModal({
 			>
 				<Stack gap="md">
 					<Text size="sm" c="dimmed">
-						{confirmModal === 'settings'
-							? 'Усі налаштування інструментів та штампів повернуться до початкових. Малюнок на полотні збережеться.'
-							: 'Буде повністю видалено історію проєктів, сесію та налаштування. Додаток повернеться до початкового стану.'}
+						{confirmContent?.description}
 					</Text>
 					<Group justify="flex-end" gap="xs">
 						<Button variant="default" size="xs" onClick={() => setConfirmModal(null)}>
@@ -504,17 +508,15 @@ export function SettingsModal({
 							color="red"
 							size="xs"
 							onClick={() => {
+								if (!confirmModal) return;
 								const action = confirmModal;
 								setConfirmModal(null);
-								if (action === 'settings') {
-									onResetSettings();
-									resetAppearance();
-									setColorScheme('auto');
-								} else {
-									onClearAllData();
-									resetAppearance();
-									setColorScheme('auto');
-								}
+								executeDangerAction(action, {
+									onResetSettings,
+									onClearAllData,
+									resetAppearance,
+									setColorScheme,
+								});
 							}}
 						>
 							Так
