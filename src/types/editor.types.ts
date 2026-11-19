@@ -3,7 +3,18 @@ import { AccentSkin, DarkSurfaceTone, LightSurfaceTone } from './appearance.type
 export * from './appearance.types';
 
 export type ToolMode = 'select' | 'pencil' | 'stamp' | 'eraser' | 'ruler';
-export type StampCategory = 'notes' | 'chords' | 'count' | 'custom' | 'text' | 'draw' | 'shapes';
+export type StampCategory =
+	| 'notes'
+	| 'chords'
+	| 'count'
+	| 'clefs'
+	| 'rests'
+	| 'meter'
+	| 'barmarks'
+	| 'custom'
+	| 'text'
+	| 'draw'
+	| 'shapes';
 export type SelectFilterCategory = 'all' | StampCategory;
 export type ShapeType = 'rect' | 'circle' | 'arrow';
 export type SelectionShape = 'lasso' | 'rect';
@@ -24,6 +35,10 @@ export const STAMP_CATEGORY_IDS: readonly StampCategory[] = [
 	'notes',
 	'chords',
 	'count',
+	'clefs',
+	'rests',
+	'meter',
+	'barmarks',
 	'custom',
 	'text',
 	'draw',
@@ -42,6 +57,10 @@ export function isStampCategory(val: unknown): val is StampCategory {
 		val === 'notes' ||
 		val === 'chords' ||
 		val === 'count' ||
+		val === 'clefs' ||
+		val === 'rests' ||
+		val === 'meter' ||
+		val === 'barmarks' ||
 		val === 'custom' ||
 		val === 'text' ||
 		val === 'draw' ||

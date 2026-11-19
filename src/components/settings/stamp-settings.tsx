@@ -17,11 +17,15 @@ import {
 } from 'lucide-react';
 import {
 	ACCIDENTALS,
+	BARMARK_ITEMS,
 	CHORD_ACCIDENTALS,
 	CHORD_EXTENSIONS,
 	CHORD_QUALITIES,
 	CHORD_ROOTS,
+	CLEF_ITEMS,
 	COUNT_ITEMS,
+	METER_ITEMS,
+	REST_ITEMS,
 	STAMP_CATEGORIES,
 } from '@/constants/stamps.constants';
 import { getNotesForSystem } from '@/helpers/notation.helpers';
@@ -456,7 +460,83 @@ export function StampSettings({
 					</Box>
 				)}
 
-				{/* 4. Custom user stamps */}
+				{/* 4. Clefs */}
+				{category === 'clefs' && (
+					<Box className="stamp-chips-row fit-width">
+						{CLEF_ITEMS.map((item) => {
+							const isActive = activeStampText === item;
+							return (
+								<UnstyledButton
+									key={item}
+									className={clsx('chip', isActive && 'active', classes.musicSymbolChip)}
+									aria-pressed={isActive}
+									onClick={() => onSelectStampText(item)}
+								>
+									{item}
+								</UnstyledButton>
+							);
+						})}
+					</Box>
+				)}
+
+				{/* 5. Rests */}
+				{category === 'rests' && (
+					<Box className="stamp-chips-row fit-width">
+						{REST_ITEMS.map((item) => {
+							const isActive = activeStampText === item;
+							return (
+								<UnstyledButton
+									key={item}
+									className={clsx('chip', isActive && 'active', classes.musicSymbolChip)}
+									aria-pressed={isActive}
+									onClick={() => onSelectStampText(item)}
+								>
+									{item}
+								</UnstyledButton>
+							);
+						})}
+					</Box>
+				)}
+
+				{/* 6. Meter / Time signatures */}
+				{category === 'meter' && (
+					<Box className="stamp-custom-chips-scroll">
+						{METER_ITEMS.map((item) => {
+							const isActive = activeStampText === item;
+							return (
+								<UnstyledButton
+									key={item}
+									className={clsx('chip', isActive && 'active', classes.musicScrollChip)}
+									aria-pressed={isActive}
+									onClick={() => onSelectStampText(item)}
+								>
+									{item}
+								</UnstyledButton>
+							);
+						})}
+					</Box>
+				)}
+
+				{/* 7. Barmarks and dynamics */}
+				{category === 'barmarks' && (
+					<Box className="stamp-custom-chips-scroll">
+						{BARMARK_ITEMS.map((item) => {
+							const isActive = activeStampText === item;
+							return (
+								<UnstyledButton
+									key={item}
+									className={clsx('chip', isActive && 'active', classes.musicScrollChip)}
+									aria-pressed={isActive}
+									onClick={() => onSelectStampText(item)}
+								>
+									{item}
+								</UnstyledButton>
+							);
+						})}
+					</Box>
+				)}
+
+				{/* 8. Custom user stamps */}
 				{category === 'custom' &&
 					(customStamps.length === 0 ? (
 						// Empty state: centered add button

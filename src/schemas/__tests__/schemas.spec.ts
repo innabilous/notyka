@@ -156,6 +156,10 @@ describe('Zod schemas negative cases', () => {
 		expect(StampItemSchema.safeParse(withoutId).success).toBe(false);
 
 		expect(StampItemSchema.safeParse({ ...validStamp, category: 'unknown' }).success).toBe(false);
+		expect(StampItemSchema.safeParse({ ...validStamp, category: 'clefs' }).success).toBe(true);
+		expect(StampItemSchema.safeParse({ ...validStamp, category: 'rests' }).success).toBe(true);
+		expect(StampItemSchema.safeParse({ ...validStamp, category: 'meter' }).success).toBe(true);
+		expect(StampItemSchema.safeParse({ ...validStamp, category: 'barmarks' }).success).toBe(true);
 		expect(StampItemSchema.safeParse({ ...validStamp, shapeType: 'triangle' }).success).toBe(
 			false,
 		);

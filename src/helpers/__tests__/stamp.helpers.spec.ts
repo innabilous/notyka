@@ -42,6 +42,15 @@ describe('getStampCategory', () => {
 		expect(getStampCategory(stamp({ text: 'C#maj7/G' }))).toBe('chords');
 	});
 
+	it('detects clefs, rests, meter, and barmarks', () => {
+		expect(getStampCategory(stamp({ text: '𝄞' }))).toBe('clefs');
+		expect(getStampCategory(stamp({ text: '𝄢' }))).toBe('clefs');
+		expect(getStampCategory(stamp({ text: '𝄽' }))).toBe('rests');
+		expect(getStampCategory(stamp({ text: '4/4' }))).toBe('meter');
+		expect(getStampCategory(stamp({ text: '𝄆' }))).toBe('barmarks');
+		expect(getStampCategory(stamp({ text: 'mf' }))).toBe('barmarks');
+	});
+
 	it('falls back to custom for everything else', () => {
 		expect(getStampCategory(stamp({ text: 'rit.' }))).toBe('custom');
 		expect(getStampCategory(stamp({ text: '' }))).toBe('custom');

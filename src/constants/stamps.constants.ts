@@ -11,6 +11,10 @@ export const STAMP_CATEGORIES: readonly { id: StampCategory; label: string }[] =
 	{ id: 'notes', label: 'Ноти' },
 	{ id: 'chords', label: 'Акорди' },
 	{ id: 'count', label: 'Рахунок' },
+	{ id: 'clefs', label: 'Ключі' },
+	{ id: 'rests', label: 'Паузи' },
+	{ id: 'meter', label: 'Розміри' },
+	{ id: 'barmarks', label: 'Такти' },
 	{ id: 'custom', label: 'Власні' },
 	{ id: 'text', label: 'Текст' },
 	{ id: 'draw', label: 'Малюнок' },
@@ -79,6 +83,31 @@ export const CHORD_ACCIDENTALS = ['#', 'b'] as const;
 export const CHORD_QUALITIES = ['m', '7', 'maj7', 'm7', 'sus4', 'sus2', 'dim', 'aug'] as const;
 
 export const CHORD_EXTENSIONS = ['6', 'm6', '9', 'maj9', 'm9', 'add9', '11', '5'] as const;
+
+export const CLEF_ITEMS: readonly string[] = ['𝄞', '𝄢', '𝄡', '𝄪', '8va', '8vb'];
+
+export const REST_ITEMS: readonly string[] = ['𝄻', '𝄼', '𝄽', '𝄾', '𝄿'];
+
+export const METER_ITEMS: readonly string[] = ['4/4', '3/4', '2/4', '6/8', '3/8', '2/2', 'C', '₵'];
+
+export const BARMARK_ITEMS: readonly string[] = [
+	'|',
+	'||',
+	'𝄂',
+	'𝄆',
+	'𝄇',
+	'𝄐',
+	'>',
+	'p',
+	'pp',
+	'mp',
+	'mf',
+	'f',
+	'ff',
+	'sfz',
+	'cresc.',
+	'dim.',
+];
 
 export const COUNT_ITEMS: readonly string[] = [
 	'1',
