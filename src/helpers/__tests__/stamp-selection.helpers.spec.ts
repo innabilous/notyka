@@ -78,6 +78,10 @@ describe('deriveSelectionFromStamp: notes', () => {
 		expect(
 			deriveSelectionFromStamp(stamp({ category: 'notes', text: 'Мі' }), 'degrees').note,
 		).toEqual({ note: '3', accidental: '' });
+
+		expect(
+			deriveSelectionFromStamp(stamp({ category: 'notes', text: 'Мі' }), 'degrees-roman').note,
+		).toEqual({ note: 'III', accidental: '' });
 	});
 });
 

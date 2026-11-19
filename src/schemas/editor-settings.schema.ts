@@ -21,6 +21,7 @@ export const NoteNamingSystemSchema = z.enum([
 	'english',
 	'german',
 	'degrees',
+	'degrees-roman',
 ]);
 
 export const AutoCountItemSchema = z.object({

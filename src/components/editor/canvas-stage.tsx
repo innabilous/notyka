@@ -15,6 +15,7 @@ import {
 } from '@/constants/editor.constants';
 import {
 	HistoryItem,
+	NoteNamingSystem,
 	isShapeStamp,
 	Point,
 	RulerItem,
@@ -81,6 +82,7 @@ import {
 	isStampAttachedToRuler,
 } from '@/helpers/ruler.helpers';
 import { summarizeAutoCountStamps } from '@/helpers/auto-count.helpers';
+import { convertNoteToSystem } from '@/helpers/notation.helpers';
 import { getStampCategory } from '@/helpers/stamp.helpers';
 import { getNextStrokeSeq, mergeStrokeSequence } from '@/helpers/stroke.helpers';
 import {
@@ -180,6 +182,7 @@ interface CanvasStageProps {
 	selectionShape?: SelectionShape;
 	selectionMode?: SelectionMode;
 	selectFilterCategory?: SelectFilterCategory;
+	noteNamingSystem?: NoteNamingSystem;
 	onSelectedCountChange?: (count: number) => void;
 	onAvailableStampCategoriesChange?: (categories: StampCategory[]) => void;
 	hasCanvas: boolean;
@@ -231,6 +234,7 @@ export interface CanvasStageHandle {
 		strokeColor?: string,
 		badgeMode?: boolean,
 	) => void;
+	convertNoteStampsSystem: (targetSystem: NoteNamingSystem) => void;
 }
 
 export function CanvasStage({
@@ -259,6 +263,7 @@ export function CanvasStage({
 	selectionShape = 'rect',
 	selectionMode = 'inside',
 	selectFilterCategory = 'all',
+	noteNamingSystem,
 	hasCanvas,
 	onSelectStamp,
 	onChangeSize,
@@ -929,6 +934,43 @@ export function CanvasStage({
 			}
 		},
 		[onNotify, render, saveHistory],
+	);
+
+	const convertNoteStampsSystem = useCallback(
+		(targetSystem: NoteNamingSystem) => {
+			let hasChanges = false;
+			layersRef.current.forEach((layer) => {
+				if (layer.type === 'stamp' && getStampCategory(layer.stamp) === 'notes') {
+					const converted = convertNoteToSystem(layer.stamp.text, targetSystem);
+					if (converted !== layer.stamp.text) {
+						layer.stamp.text = converted;
+						hasChanges = true;
+					}
+				}
+			});
+
+			if (activeStampRef.current && getStampCategory(activeStampRef.current) === 'notes') {
+				const converted = convertNoteToSystem(activeStampRef.current.text, targetSystem);
+				if (converted !== activeStampRef.current.text) {
+					activeStampRef.current.text = converted;
+					hasChanges = true;
+				}
+			}
+
+			history.items.forEach((item) => {
+				item.layers.forEach((layer) => {
+					if (layer.type === 'stamp' && getStampCategory(layer.stamp) === 'notes') {
+						layer.stamp.text = convertNoteToSystem(layer.stamp.text, targetSystem);
+					}
+				});
+			});
+
+			if (hasChanges) {
+				scheduleRender();
+				onContentChange?.();
+			}
+		},
+		[history.items, onContentChange, scheduleRender],
 	);
 
 	const initCanvas = useCallback(
@@ -2275,6 +2317,7 @@ export function CanvasStage({
 					}, NUDGE_HISTORY_DELAY_MS);
 				}
 			},
+			convertNoteStampsSystem,
 		}),
 		[
 			buildExportCanvas,
@@ -2283,6 +2326,7 @@ export function CanvasStage({
 			clearRulers,
 			clearSelection,
 			commitActiveStamp,
+			convertNoteStampsSystem,
 			createBlank,
 			deleteSelectedStamps,
 			duplicateActiveStamp,
@@ -2324,6 +2368,18 @@ export function CanvasStage({
 			}
 		}
 	}, [commitActiveStamp, currentMode, stampCategory]);
+
+	const prevNoteNamingSystemRef = useRef<NoteNamingSystem | undefined>(noteNamingSystem);
+	useEffect(() => {
+		if (
+			noteNamingSystem &&
+			prevNoteNamingSystemRef.current &&
+			prevNoteNamingSystemRef.current !== noteNamingSystem
+		) {
+			convertNoteStampsSystem(noteNamingSystem);
+		}
+		prevNoteNamingSystemRef.current = noteNamingSystem;
+	}, [convertNoteStampsSystem, noteNamingSystem]);
 
 	// Filter out non-matching selections when category filter changes in 'select' mode
 	useEffect(() => {

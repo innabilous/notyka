@@ -8,7 +8,8 @@ export type SelectFilterCategory = 'all' | StampCategory;
 export type ShapeType = 'rect' | 'circle' | 'arrow';
 export type SelectionShape = 'lasso' | 'rect';
 export type SelectionMode = 'inside' | 'intersect';
-export type NoteNamingSystem = 'solfege-uk' | 'solfege-it' | 'english' | 'german' | 'degrees';
+export type NoteNamingSystem =
+	'solfege-uk' | 'solfege-it' | 'english' | 'german' | 'degrees' | 'degrees-roman';
 
 export const TOOL_MODES: readonly ToolMode[] = ['select', 'pencil', 'stamp', 'ruler', 'eraser'];
 export const NOTE_NAMING_SYSTEM_IDS: readonly NoteNamingSystem[] = [
@@ -17,6 +18,7 @@ export const NOTE_NAMING_SYSTEM_IDS: readonly NoteNamingSystem[] = [
 	'english',
 	'german',
 	'degrees',
+	'degrees-roman',
 ];
 export const STAMP_CATEGORY_IDS: readonly StampCategory[] = [
 	'notes',
@@ -53,7 +55,8 @@ export function isNoteNamingSystem(val: unknown): val is NoteNamingSystem {
 		val === 'solfege-it' ||
 		val === 'english' ||
 		val === 'german' ||
-		val === 'degrees'
+		val === 'degrees' ||
+		val === 'degrees-roman'
 	);
 }
 

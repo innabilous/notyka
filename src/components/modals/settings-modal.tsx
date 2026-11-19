@@ -285,47 +285,37 @@ export function SettingsModal({
 								Позначення нот
 							</Text>
 							<Paper p="xs" radius="lg" className={classes.rowCard}>
-								<Stack gap={6}>
-									<Text size="xs" c="dimmed">
-										Основна система для панелі штампів, партитури та озвучування
-									</Text>
-									<SegmentedControl
-										fullWidth
-										orientation="vertical"
-										size="xs"
-										value={noteNamingSystem ?? 'solfege-uk'}
-										onChange={(val) => {
-											if (isNoteNamingSystem(val) && onChangeNoteNamingSystem) {
-												onChangeNoteNamingSystem(val);
-											}
-										}}
-										classNames={{
-											root: classes.compactSegmentRoot,
-											label: classes.compactSegmentLabel,
-										}}
-										data={NOTE_NAMING_SYSTEM_IDS.map((sysId) => {
-											const cfg = NOTE_NAMING_SYSTEM_CONFIGS[sysId];
-											return {
-												value: sysId,
-												label: (
-													<Group
-														justify="space-between"
-														align="center"
-														wrap="nowrap"
-														w="100%"
-													>
-														<Text size="xs" fw={600}>
-															{cfg.label}
-														</Text>
-														<Text size="xs" c="dimmed" ff="monospace">
-															{cfg.example}
-														</Text>
-													</Group>
-												),
-											};
-										})}
-									/>
-								</Stack>
+								<SegmentedControl
+									fullWidth
+									orientation="vertical"
+									size="xs"
+									value={noteNamingSystem ?? 'solfege-uk'}
+									onChange={(val) => {
+										if (isNoteNamingSystem(val) && onChangeNoteNamingSystem) {
+											onChangeNoteNamingSystem(val);
+										}
+									}}
+									classNames={{
+										root: classes.compactSegmentRoot,
+										label: classes.notationSegmentLabel,
+									}}
+									data={NOTE_NAMING_SYSTEM_IDS.map((sysId) => {
+										const cfg = NOTE_NAMING_SYSTEM_CONFIGS[sysId];
+										return {
+											value: sysId,
+											label: (
+												<Stack gap={2} align="flex-start" w="100%" py={1}>
+													<Text size="xs" fw={600} lh={1.2}>
+														{cfg.label}
+													</Text>
+													<Text size="xs" c="dimmed" lh={1.2}>
+														{cfg.example}
+													</Text>
+												</Stack>
+											),
+										};
+									})}
+								/>
 							</Paper>
 						</Stack>
 

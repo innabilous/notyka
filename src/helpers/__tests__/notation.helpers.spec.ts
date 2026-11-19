@@ -39,6 +39,15 @@ describe('notation.helpers', () => {
 			expect(getNotesForSystem('english')).toEqual(['C', 'D', 'E', 'F', 'G', 'A', 'B']);
 			expect(getNotesForSystem('german')).toEqual(['C', 'D', 'E', 'F', 'G', 'A', 'H']);
 			expect(getNotesForSystem('degrees')).toEqual(['1', '2', '3', '4', '5', '6', '7']);
+			expect(getNotesForSystem('degrees-roman')).toEqual([
+				'I',
+				'II',
+				'III',
+				'IV',
+				'V',
+				'VI',
+				'VII',
+			]);
 		});
 	});
 
@@ -110,12 +119,14 @@ describe('notation.helpers', () => {
 			expect(convertNoteToSystem('До', 'german')).toBe('C');
 			expect(convertNoteToSystem('До', 'solfege-it')).toBe('Do');
 			expect(convertNoteToSystem('До', 'degrees')).toBe('1');
+			expect(convertNoteToSystem('До', 'degrees-roman')).toBe('I');
 
 			expect(convertNoteToSystem('Сі', 'english')).toBe('B');
 			expect(convertNoteToSystem('Сі', 'german')).toBe('H');
 			expect(convertNoteToSystem('H', 'english')).toBe('B');
 			expect(convertNoteToSystem('B', 'solfege-uk')).toBe('Сі');
 			expect(convertNoteToSystem('7', 'solfege-it')).toBe('Si');
+			expect(convertNoteToSystem('VII', 'solfege-uk')).toBe('Сі');
 		});
 
 		it('preserves accidental characters through conversion', () => {

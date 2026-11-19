@@ -1205,6 +1205,9 @@ export function NoteEditor() {
 				}
 				return updated;
 			});
+
+			// Convert all drawn note stamps on canvas and in history
+			stageRef.current?.convertNoteStampsSystem(newSystem);
 		},
 		[stampCategory, stampPanel],
 	);
@@ -1621,6 +1624,7 @@ export function NoteEditor() {
 				selectionShape={selectionShape}
 				selectionMode={selectionMode}
 				selectFilterCategory={activeSelectFilterCategory}
+				noteNamingSystem={noteNamingSystem}
 				onSelectedCountChange={setSelectedStampsCount}
 				onAvailableStampCategoriesChange={setAvailableStampCategories}
 				hasCanvas={hasCanvas}

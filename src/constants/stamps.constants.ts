@@ -34,13 +34,13 @@ export const DEFAULT_NOTE_NAMING_SYSTEM: NoteNamingSystem = 'solfege-uk';
 export const NOTE_NAMING_SYSTEM_CONFIGS: Record<NoteNamingSystem, NoteNamingSystemConfig> = {
 	'solfege-uk': {
 		id: 'solfege-uk',
-		label: 'Складова (укр: До, Ре, Мі...)',
+		label: 'Складова (укр)',
 		example: 'До, Ре, Мі, Фа, Соль, Ля, Сі',
 		notes: ['До', 'Ре', 'Мі', 'Фа', 'Соль', 'Ля', 'Сі'],
 	},
 	'solfege-it': {
 		id: 'solfege-it',
-		label: 'Складова (італ: Do, Re, Mi...)',
+		label: 'Складова (італ)',
 		example: 'Do, Re, Mi, Fa, Sol, La, Si',
 		notes: ['Do', 'Re', 'Mi', 'Fa', 'Sol', 'La', 'Si'],
 	},
@@ -61,6 +61,12 @@ export const NOTE_NAMING_SYSTEM_CONFIGS: Record<NoteNamingSystem, NoteNamingSyst
 		label: 'Ступенева (1, 2, 3...)',
 		example: '1, 2, 3, 4, 5, 6, 7',
 		notes: ['1', '2', '3', '4', '5', '6', '7'],
+	},
+	'degrees-roman': {
+		id: 'degrees-roman',
+		label: 'Ступенева (I, II, III...)',
+		example: 'I, II, III, IV, V, VI, VII',
+		notes: ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'],
 	},
 } as const;
 
