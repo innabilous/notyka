@@ -44,6 +44,7 @@ import {
 } from 'lucide-react';
 import { useAppearance } from '@/theme/app-theme-provider';
 import { ACCENT_SKIN_METADATA, ACCENT_SKIN_ORDER } from '@/theme/theme';
+import { DEFAULT_VISIBLE_STAMP_CATEGORIES } from '@/constants/editor.constants';
 import { NOTE_NAMING_SYSTEM_CONFIGS } from '@/constants/stamps.constants';
 import {
 	NOTE_NAMING_SYSTEM_IDS,
@@ -376,7 +377,8 @@ export function SettingsModal({
 							</Text>
 							<Stack gap="xs">
 								{CATEGORIES_CONFIG.map(({ id, label, icon: Icon }) => {
-									const isChecked = visibleStampCategories[id] ?? true;
+									const isChecked =
+										visibleStampCategories[id] ?? DEFAULT_VISIBLE_STAMP_CATEGORIES[id];
 									return (
 										<Paper key={id} p="xs" radius="lg" className={classes.rowCard}>
 											<Box component="label" className={classes.rowButton}>
