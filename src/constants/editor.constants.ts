@@ -51,7 +51,7 @@ export const DEFAULT_VISIBLE_TOOLS: Record<ToolMode, boolean> = {
 
 export const DEFAULT_VISIBLE_STAMP_CATEGORIES: Record<StampCategory, boolean> = {
 	notes: true,
-	chords: true,
+	chords: false,
 	count: true,
 	clefs: false,
 	rests: false,
