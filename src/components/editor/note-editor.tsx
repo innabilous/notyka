@@ -243,67 +243,65 @@ export function NoteEditor() {
 			showToast,
 		});
 
-	// Reset selection category filter to 'all' if the filtered category is no longer present on canvas
-	useEffect(() => {
-		if (
-			selectFilterCategory !== 'all' &&
-			!availableStampCategories.includes(selectFilterCategory)
-		) {
-			setSelectFilterCategory('all');
-		}
-	}, [availableStampCategories, selectFilterCategory]);
+	// Derive active selection category filter (falls back to 'all' if category is no longer on canvas)
+	const activeSelectFilterCategory: SelectFilterCategory =
+		selectFilterCategory !== 'all' && !availableStampCategories.includes(selectFilterCategory)
+			? 'all'
+			: selectFilterCategory;
 
 	const { restore: restoreStampPanel } = stampPanel;
 
 	// Initial restore from localStorage & IndexedDB
 	useEffect(() => {
-		const settingsLoad = readSettings();
-		//! Пошкоджені налаштування скидаються до типових — раніше це відбувалось мовчки. Запис прибираємо,
-		//! щоб тост не зʼявлявся при кожному запуску
-		if (settingsLoad.status === 'invalid') {
-			showToast('Збережені налаштування пошкоджено й скинуто до типових');
-			clearSettings();
-		}
-		const savedSettings = settingsLoad.status === 'loaded' ? settingsLoad.settings : null;
-		if (savedSettings) {
-			if (savedSettings.currentMode) setCurrentMode(savedSettings.currentMode);
-			if (savedSettings.toolSizes)
-				setToolSizes((prev) => ({ ...prev, ...savedSettings.toolSizes }));
-			if (savedSettings.toolColors) setToolColors(savedSettings.toolColors);
-			if (savedSettings.categoryColors)
-				setCategoryColors((prev) => ({ ...prev, ...savedSettings.categoryColors }));
-			restoreStampPanel(savedSettings);
-			if (savedSettings.stampBadgeMode !== undefined)
-				setStampBadgeMode(savedSettings.stampBadgeMode);
-			if (savedSettings.activeStampText) setActiveStampText(savedSettings.activeStampText);
-			if (isStampCategory(savedSettings.stampCategory))
-				setStampCategory(savedSettings.stampCategory);
-			if (savedSettings.customStamps) setCustomStamps(savedSettings.customStamps);
-			if (savedSettings.sizeLocked !== undefined) setSizeLocked(savedSettings.sizeLocked);
-			if (savedSettings.noteSizes) setNoteSizes(savedSettings.noteSizes);
-			if (savedSettings.deleteBtnOn !== undefined) setDeleteBtnOn(savedSettings.deleteBtnOn);
-			if (savedSettings.resizeHandlesOn !== undefined)
-				setResizeHandlesOn(savedSettings.resizeHandlesOn);
-			if (savedSettings.visibleTools)
-				setVisibleTools((prev) => ({ ...prev, ...savedSettings.visibleTools }));
-			if (savedSettings.visibleStampCategories)
-				setVisibleStampCategories((prev) => ({
-					...prev,
-					...savedSettings.visibleStampCategories,
-				}));
-			restoreRulerSettings(savedSettings);
-			if (savedSettings.areaSelectEnabled !== undefined)
-				setAreaSelectEnabled(savedSettings.areaSelectEnabled);
-			if (savedSettings.selectionShape) setSelectionShape(savedSettings.selectionShape);
-			if (savedSettings.selectionMode) setSelectionMode(savedSettings.selectionMode);
-			setSelectedShape(savedSettings.selectedShape);
-			setShapeSizes(savedSettings.shapeSizes);
-			setShapeColors(savedSettings.shapeColors);
-			setDrawDuplicateMode(savedSettings.drawDuplicateMode);
-			if (savedSettings.isAutoCountMode !== undefined)
-				setIsAutoCountMode(savedSettings.isAutoCountMode);
-			if (savedSettings.countPattern) restoreCountPattern(savedSettings.countPattern);
-		}
+		queueMicrotask(() => {
+			const settingsLoad = readSettings();
+			//! Пошкоджені налаштування скидаються до типових — раніше це відбувалось мовчки. Запис прибираємо,
+			//! щоб тост не зʼявлявся при кожному запуску
+			if (settingsLoad.status === 'invalid') {
+				showToast('Збережені налаштування пошкоджено й скинуто до типових');
+				clearSettings();
+			}
+			const savedSettings = settingsLoad.status === 'loaded' ? settingsLoad.settings : null;
+			if (savedSettings) {
+				if (savedSettings.currentMode) setCurrentMode(savedSettings.currentMode);
+				if (savedSettings.toolSizes)
+					setToolSizes((prev) => ({ ...prev, ...savedSettings.toolSizes }));
+				if (savedSettings.toolColors) setToolColors(savedSettings.toolColors);
+				if (savedSettings.categoryColors)
+					setCategoryColors((prev) => ({ ...prev, ...savedSettings.categoryColors }));
+				restoreStampPanel(savedSettings);
+				if (savedSettings.stampBadgeMode !== undefined)
+					setStampBadgeMode(savedSettings.stampBadgeMode);
+				if (savedSettings.activeStampText) setActiveStampText(savedSettings.activeStampText);
+				if (isStampCategory(savedSettings.stampCategory))
+					setStampCategory(savedSettings.stampCategory);
+				if (savedSettings.customStamps) setCustomStamps(savedSettings.customStamps);
+				if (savedSettings.sizeLocked !== undefined) setSizeLocked(savedSettings.sizeLocked);
+				if (savedSettings.noteSizes) setNoteSizes(savedSettings.noteSizes);
+				if (savedSettings.deleteBtnOn !== undefined) setDeleteBtnOn(savedSettings.deleteBtnOn);
+				if (savedSettings.resizeHandlesOn !== undefined)
+					setResizeHandlesOn(savedSettings.resizeHandlesOn);
+				if (savedSettings.visibleTools)
+					setVisibleTools((prev) => ({ ...prev, ...savedSettings.visibleTools }));
+				if (savedSettings.visibleStampCategories)
+					setVisibleStampCategories((prev) => ({
+						...prev,
+						...savedSettings.visibleStampCategories,
+					}));
+				restoreRulerSettings(savedSettings);
+				if (savedSettings.areaSelectEnabled !== undefined)
+					setAreaSelectEnabled(savedSettings.areaSelectEnabled);
+				if (savedSettings.selectionShape) setSelectionShape(savedSettings.selectionShape);
+				if (savedSettings.selectionMode) setSelectionMode(savedSettings.selectionMode);
+				setSelectedShape(savedSettings.selectedShape);
+				setShapeSizes(savedSettings.shapeSizes);
+				setShapeColors(savedSettings.shapeColors);
+				setDrawDuplicateMode(savedSettings.drawDuplicateMode);
+				if (savedSettings.isAutoCountMode !== undefined)
+					setIsAutoCountMode(savedSettings.isAutoCountMode);
+				if (savedSettings.countPattern) restoreCountPattern(savedSettings.countPattern);
+			}
+		});
 
 		let cancelled = false;
 		loadCurrentSession()
@@ -1580,7 +1578,7 @@ export function NoteEditor() {
 				areaSelectEnabled={areaSelectEnabled}
 				selectionShape={selectionShape}
 				selectionMode={selectionMode}
-				selectFilterCategory={selectFilterCategory}
+				selectFilterCategory={activeSelectFilterCategory}
 				onSelectedCountChange={setSelectedStampsCount}
 				onAvailableStampCategoriesChange={setAvailableStampCategories}
 				hasCanvas={hasCanvas}
@@ -1748,7 +1746,7 @@ export function NoteEditor() {
 
 					{currentMode === 'select' && (
 						<SelectCategoryBar
-							category={selectFilterCategory}
+							category={activeSelectFilterCategory}
 							availableCategories={availableStampCategories}
 							onChangeCategory={setSelectFilterCategory}
 						/>

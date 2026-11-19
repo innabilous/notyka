@@ -63,11 +63,12 @@ export function ImageCropModal({
 	// Load image when src changes
 	useEffect(() => {
 		if (!imageSrc || !opened) {
-			setImageElement(null);
 			return;
 		}
+		let cancelled = false;
 		const img = new Image();
 		img.onload = () => {
+			if (cancelled) return;
 			setImageElement(img);
 			setRotation(0);
 			setFlipH(false);
@@ -76,6 +77,11 @@ export function ImageCropModal({
 			setCrop({ x: 0, y: 0, w: 1, h: 1 });
 		};
 		img.src = imageSrc;
+
+		return () => {
+			cancelled = true;
+			setImageElement(null);
+		};
 	}, [imageSrc, opened]);
 
 	const isRotated90or270 = rotation % 180 !== 0;

@@ -18,10 +18,8 @@ const eslintConfig = defineConfig([
 				{ assertionStyle: 'never' },
 			],
 			'@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
-			//! Тимчасово warn: ці порушення зникнуть під час рефакторингу note-editor / canvas-stage
-			//! (див. A-1, A-3 у ._TODO_2026-11-16.md), після цього повернути на error
-			'react-hooks/set-state-in-effect': 'warn',
-			'react-hooks/immutability': 'warn',
+			'react-hooks/set-state-in-effect': 'error',
+			'react-hooks/immutability': 'error',
 		},
 	},
 	globalIgnores(['.next/**', 'out/**', 'build/**', 'next-env.d.ts', 'coverage/**']),

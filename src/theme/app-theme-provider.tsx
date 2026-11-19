@@ -42,14 +42,16 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
 
 	// Load stored appearance configuration on mount
 	useEffect(() => {
-		try {
-			const saved = localStorage.getItem(APPEARANCE_STORAGE_KEY);
-			if (saved) {
-				setConfigState(parseAppearanceConfig(saved));
+		queueMicrotask(() => {
+			try {
+				const saved = localStorage.getItem(APPEARANCE_STORAGE_KEY);
+				if (saved) {
+					setConfigState(parseAppearanceConfig(saved));
+				}
+			} catch {
+				// Ignore localStorage parsing errors
 			}
-		} catch {
-			// Ignore localStorage parsing errors
-		}
+		});
 	}, []);
 
 	const setConfig = useCallback((newConfig: AppearanceConfig) => {

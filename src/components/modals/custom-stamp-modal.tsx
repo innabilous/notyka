@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Button, Group, Modal, Stack, Text, TextInput } from '@mantine/core';
 import { Tag } from 'lucide-react';
 import classes from './custom-stamp-modal.module.css';
@@ -14,24 +14,24 @@ interface CustomStampModalProps {
 export function CustomStampModal({ opened, onClose, onAddStamp }: CustomStampModalProps) {
 	const [text, setText] = useState('');
 
-	useEffect(() => {
-		if (opened) {
-			setText('');
-		}
-	}, [opened]);
+	function handleClose() {
+		setText('');
+		onClose();
+	}
 
 	function handleSubmit(e: React.FormEvent) {
 		e.preventDefault();
 		const trimmed = text.trim();
 		if (!trimmed) return;
 		onAddStamp(trimmed);
+		setText('');
 		onClose();
 	}
 
 	return (
 		<Modal
 			opened={opened}
-			onClose={onClose}
+			onClose={handleClose}
 			title={
 				<Group gap="xs">
 					<Tag size={18} className={classes.titleIcon} />
