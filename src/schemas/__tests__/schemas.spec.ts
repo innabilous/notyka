@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { AppearanceConfigSchema } from '@/schemas/appearance.schema';
 import {
 	EditorSettingsSchema,
+	NoteNamingSystemSchema,
 	StampCategorySchema,
 	ToolModeSchema,
 } from '@/schemas/editor-settings.schema';
 import { ProjectItemSchema, StampItemSchema, StrokeItemSchema } from '@/schemas/project.schema';
-import { STAMP_CATEGORY_IDS, TOOL_MODES } from '@/types/editor.types';
+import { NOTE_NAMING_SYSTEM_IDS, STAMP_CATEGORY_IDS, TOOL_MODES } from '@/types/editor.types';
 
 describe('Zod schemas boundary validation', () => {
 	it('validates AppearanceConfigSchema successfully with valid skin and tones', () => {
@@ -45,6 +46,7 @@ describe('Zod schemas boundary validation', () => {
 			},
 			selectedNote: 'До',
 			selectedAccidental: '',
+			noteNamingSystem: 'solfege-uk',
 			sizeLocked: false,
 			noteSizes: { До: 28 },
 			deleteBtnOn: true,
@@ -61,6 +63,13 @@ describe('Zod schemas boundary validation', () => {
 		};
 		const result = EditorSettingsSchema.safeParse(validSettings);
 		expect(result.success).toBe(true);
+	});
+
+	it('validates NoteNamingSystemSchema against all known IDs', () => {
+		for (const systemId of NOTE_NAMING_SYSTEM_IDS) {
+			expect(NoteNamingSystemSchema.safeParse(systemId).success).toBe(true);
+		}
+		expect(NoteNamingSystemSchema.safeParse('latin').success).toBe(false);
 	});
 
 	const validProject = {

@@ -1,6 +1,7 @@
 import {
 	AutoCountItem,
 	CanvasLayerItem,
+	NoteNamingSystem,
 	RulerItem,
 	SelectionMode,
 	SelectionShape,
@@ -19,6 +20,7 @@ export interface EditorSettings {
 	categoryColors?: Partial<Record<StampCategory, { main: string; stroke: string }>>;
 	selectedNote: string;
 	selectedAccidental: string;
+	noteNamingSystem?: NoteNamingSystem;
 	selectedChordRoot?: string;
 	selectedChordAccidental?: string;
 	selectedChordModifier?: string;

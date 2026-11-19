@@ -1,4 +1,4 @@
-import { SelectFilterCategory, StampCategory } from '@/types/editor.types';
+import { NoteNamingSystem, SelectFilterCategory, StampCategory } from '@/types/editor.types';
 
 export const STAMP_CATEGORIES: readonly { id: StampCategory; label: string }[] = [
 	{ id: 'notes', label: 'Ноти' },
@@ -15,7 +15,49 @@ export const SELECT_FILTER_CATEGORIES: readonly { id: SelectFilterCategory; labe
 	...STAMP_CATEGORIES,
 ] as const;
 
-export const NOTES: readonly string[] = ['До', 'Ре', 'Мі', 'Фа', 'Соль', 'Ля', 'Сі'];
+export interface NoteNamingSystemConfig {
+	id: NoteNamingSystem;
+	label: string;
+	example: string;
+	notes: readonly string[];
+}
+
+export const DEFAULT_NOTE_NAMING_SYSTEM: NoteNamingSystem = 'solfege-uk';
+
+export const NOTE_NAMING_SYSTEM_CONFIGS: Record<NoteNamingSystem, NoteNamingSystemConfig> = {
+	'solfege-uk': {
+		id: 'solfege-uk',
+		label: 'Складова (укр: До, Ре, Мі...)',
+		example: 'До, Ре, Мі, Фа, Соль, Ля, Сі',
+		notes: ['До', 'Ре', 'Мі', 'Фа', 'Соль', 'Ля', 'Сі'],
+	},
+	'solfege-it': {
+		id: 'solfege-it',
+		label: 'Складова (італ: Do, Re, Mi...)',
+		example: 'Do, Re, Mi, Fa, Sol, La, Si',
+		notes: ['Do', 'Re', 'Mi', 'Fa', 'Sol', 'La', 'Si'],
+	},
+	english: {
+		id: 'english',
+		label: 'Англійська (C, D, E, B)',
+		example: 'C, D, E, F, G, A, B',
+		notes: ['C', 'D', 'E', 'F', 'G', 'A', 'B'],
+	},
+	german: {
+		id: 'german',
+		label: 'Німецька (C, D, E, H)',
+		example: 'C, D, E, F, G, A, H',
+		notes: ['C', 'D', 'E', 'F', 'G', 'A', 'H'],
+	},
+	degrees: {
+		id: 'degrees',
+		label: 'Ступенева (1, 2, 3...)',
+		example: '1, 2, 3, 4, 5, 6, 7',
+		notes: ['1', '2', '3', '4', '5', '6', '7'],
+	},
+} as const;
+
+export const NOTES: readonly string[] = NOTE_NAMING_SYSTEM_CONFIGS['solfege-uk'].notes;
 export const ACCIDENTALS = ['♯', '♭'] as const;
 
 export const CHORD_ROOTS: readonly string[] = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];

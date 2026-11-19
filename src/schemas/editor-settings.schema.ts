@@ -15,6 +15,13 @@ export const StampCategorySchema = z.enum([
 export const ShapeTypeSchema = z.enum(['rect', 'circle', 'arrow']);
 export const SelectionShapeSchema = z.enum(['lasso', 'rect']);
 export const SelectionModeSchema = z.enum(['inside', 'intersect']);
+export const NoteNamingSystemSchema = z.enum([
+	'solfege-uk',
+	'solfege-it',
+	'english',
+	'german',
+	'degrees',
+]);
 
 export const AutoCountItemSchema = z.object({
 	id: z.string(),
@@ -47,6 +54,7 @@ export const EditorSettingsSchema = z.object({
 	categoryColors: z.record(StampCategorySchema, ColorPairSchema).optional(),
 	selectedNote: z.string(),
 	selectedAccidental: z.string(),
+	noteNamingSystem: NoteNamingSystemSchema.optional(),
 	selectedChordRoot: z.string().optional(),
 	selectedChordAccidental: z.string().optional(),
 	selectedChordModifier: z.string().optional(),
