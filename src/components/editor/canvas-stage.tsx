@@ -235,6 +235,10 @@ export interface CanvasStageHandle {
 		badgeMode?: boolean,
 	) => void;
 	convertNoteStampsSystem: (targetSystem: NoteNamingSystem) => void;
+	getUnitScale: () => number;
+	getBackgroundImageData: () => ImageData | null;
+	addStampsBatch: (stamps: StampItem[], rulers?: RulerItem[]) => void;
+	setPreviewStamps: (stamps: StampItem[] | null, rulers?: RulerItem[] | null) => void;
 }
 
 export function CanvasStage({
@@ -301,6 +305,8 @@ export function CanvasStage({
 	const activeStampRef = useRef<StampItem | null>(null);
 	const activeOrigRef = useRef<string>('');
 	const rulersListRef = useRef<RulerItem[]>([]);
+	const previewStampsRef = useRef<StampItem[] | null>(null);
+	const previewRulersRef = useRef<RulerItem[] | null>(null);
 	const activeRulerIdRef = useRef<string | null>(null);
 	const isDraggingRulerRef = useRef<boolean>(false);
 	const draggedStampIdsRef = useRef<string[]>([]);
@@ -577,6 +583,18 @@ export function CanvasStage({
 				canvas.width,
 				rulersShowDistance,
 			);
+		}
+
+		// Draw preview rulers if in auto-annotate preview mode
+		if (previewRulersRef.current && previewRulersRef.current.length > 0) {
+			drawRulers(previewRulersRef.current, null, false, ctx, uRef.current, canvas.width, false);
+		}
+
+		// Draw preview stamps if in auto-annotate preview mode
+		if (previewStampsRef.current && previewStampsRef.current.length > 0) {
+			previewStampsRef.current.forEach((stamp) => {
+				drawStamp(stamp, false, ctx, uRef.current, false, false);
+			});
 		}
 
 		// Draw bounding box for multi-selected stamps
@@ -971,6 +989,40 @@ export function CanvasStage({
 			}
 		},
 		[history.items, onContentChange, scheduleRender],
+	);
+
+	const addStampsBatch = useCallback(
+		(stamps: StampItem[], rulers?: RulerItem[]) => {
+			if (!stamps.length && !rulers?.length) return;
+			commitActiveStamp(false);
+			previewStampsRef.current = null;
+			previewRulersRef.current = null;
+			// Replace previous OMR auto-annotations to avoid duplicates/layer stacking
+			layersRef.current = layersRef.current.filter(
+				(layer) => !(layer.type === 'stamp' && layer.stamp.id.startsWith('st_omr')),
+			);
+			//! Лінійки попереднього запуску прибираються завжди: інакше повторний запуск «під нотою» лишав старі лінійки
+			const rulersBefore = rulersListRef.current.length;
+			rulersListRef.current = rulersListRef.current.filter((r) => !r.id.startsWith('ruler_omr'));
+			const rulersRemoved = rulersListRef.current.length !== rulersBefore;
+			for (const stamp of stamps) {
+				layersRef.current.push({
+					type: 'stamp',
+					id: stamp.id,
+					stamp,
+				});
+			}
+			for (const ruler of rulers ?? []) {
+				rulersListRef.current.push(ruler);
+			}
+			if (rulersRemoved || (rulers && rulers.length > 0)) {
+				onRulersCountChange?.(rulersListRef.current.length);
+			}
+			saveHistory();
+			render();
+			onContentChange?.();
+		},
+		[commitActiveStamp, onContentChange, onRulersCountChange, render, saveHistory],
 	);
 
 	const initCanvas = useCallback(
@@ -2318,8 +2370,23 @@ export function CanvasStage({
 				}
 			},
 			convertNoteStampsSystem,
+			getUnitScale: () => uRef.current,
+			getBackgroundImageData: () => {
+				const bg = bgCanvasRef.current;
+				if (!bg || bg.width === 0 || bg.height === 0) return null;
+				const ctx = bg.getContext('2d');
+				if (!ctx) return null;
+				return ctx.getImageData(0, 0, bg.width, bg.height);
+			},
+			addStampsBatch,
+			setPreviewStamps: (stamps: StampItem[] | null, rulers?: RulerItem[] | null) => {
+				previewStampsRef.current = stamps;
+				previewRulersRef.current = rulers ?? null;
+				render();
+			},
 		}),
 		[
+			addStampsBatch,
 			buildExportCanvas,
 			clearCanvas,
 			resetCanvas,
