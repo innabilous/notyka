@@ -11,6 +11,7 @@ import {
 	RotateCcw,
 	Settings,
 	Share2,
+	Wand2,
 } from 'lucide-react';
 import classes from './image-menu.module.css';
 
@@ -19,6 +20,7 @@ export interface ImageMenuProps {
 	onClose?: () => void;
 	onUploadClick: () => void;
 	onNewBlank: () => void;
+	onAutoAnnotate?: () => void;
 	onOpenHistory: () => void;
 	onOpenSettings: () => void;
 	onClear: () => void;
@@ -35,6 +37,7 @@ export function ImageMenu({
 	onClose,
 	onUploadClick,
 	onNewBlank,
+	onAutoAnnotate,
 	onOpenHistory,
 	onOpenSettings,
 	onClear,
@@ -74,6 +77,17 @@ export function ImageMenu({
 					<Menu.Item leftSection={<FilePlus size={16} />} onClick={onNewBlank}>
 						Новий білий аркуш
 					</Menu.Item>
+
+					{onAutoAnnotate && (
+						<Menu.Item leftSection={<Wand2 size={16} />} onClick={onAutoAnnotate}>
+							<Box>
+								<Text size="sm">Автопідпис нот</Text>
+								<Text size="xs" c="dimmed">
+									Розпізнати ноти на фото
+								</Text>
+							</Box>
+						</Menu.Item>
+					)}
 
 					<Menu.Item leftSection={<Clock size={16} />} onClick={onOpenHistory}>
 						Історія проєктів

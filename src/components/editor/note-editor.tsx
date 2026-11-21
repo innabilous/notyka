@@ -14,6 +14,7 @@ import { RulerSettings } from '@/components/settings/ruler-settings';
 import { SelectCategoryBar } from '@/components/settings/select-category-bar';
 import { SideSizeSlider } from '@/components/settings/side-size-slider';
 import { StampSettings } from '@/components/settings/stamp-settings';
+import { AutoAnnotateBottomBar } from '@/components/toolbar/auto-annotate-bottom-bar';
 import { BottomToolbar } from '@/components/toolbar/bottom-toolbar';
 import { ToolbarSkeleton } from '@/components/toolbar/toolbar-skeleton';
 import { TopToolbar } from '@/components/toolbar/top-toolbar';
@@ -23,6 +24,9 @@ import {
 	DEFAULT_VISIBLE_TOOLS,
 } from '@/constants/editor.constants';
 import { DEFAULT_NOTE_NAMING_SYSTEM } from '@/constants/stamps.constants';
+import { convertRecognizedNotesToStamps } from '@/helpers/omr-stamps.helpers';
+import { recognizeSheetNotes } from '@/services/omr/notehead-detector.service';
+import { OmrClefMode, RecognizedSheetResult } from '@/services/omr/omr.types';
 import {
 	NoteNamingSystem,
 	STAMP_CATEGORY_IDS,
@@ -236,6 +240,13 @@ export function NoteEditor() {
 	const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
 	const [isPaletteOpen, setIsPaletteOpen] = useState<boolean>(false);
 	const [isHistoryOpen, setIsHistoryOpen] = useState<boolean>(false);
+	// Auto-annotate inline workspace mode state
+	const [isAutoAnnotateMode, setIsAutoAnnotateMode] = useState<boolean>(false);
+	const [omrSensitivity, setOmrSensitivity] = useState<number>(0.5);
+	const [omrClefMode, setOmrClefMode] = useState<OmrClefMode>('treble');
+	const [omrPlacement, setOmrPlacement] = useState<'below-staff' | 'below-note'>('below-staff');
+	const [omrResult, setOmrResult] = useState<RecognizedSheetResult | null>(null);
+	const [isOmrProcessing, setIsOmrProcessing] = useState<boolean>(false);
 	const [isClearConfirmOpen, setIsClearConfirmOpen] = useState<boolean>(false);
 	const [projectToDelete, setProjectToDelete] = useState<ProjectMeta | null>(null);
 	const [projectsList, setProjectsList] = useState<ProjectMeta[]>([]);
@@ -988,18 +999,113 @@ export function NoteEditor() {
 		stageRef.current?.deleteSelectedStamps();
 	}, []);
 
+	const handleCancelAutoAnnotate = useCallback(() => {
+		stageRef.current?.setPreviewStamps(null);
+		setIsAutoAnnotateMode(false);
+		setOmrResult(null);
+	}, []);
+
+	const handleConfirmAutoAnnotate = useCallback(() => {
+		if (!omrResult || omrResult.notes.length === 0) {
+			showToast('Ноти не розпізнано');
+			setIsAutoAnnotateMode(false);
+			stageRef.current?.setPreviewStamps(null);
+			return;
+		}
+
+		const stamps = convertRecognizedNotesToStamps(omrResult.notes, {
+			categoryColors,
+			badgeMode: stampBadgeMode,
+			unitScale: stageRef.current?.getUnitScale(),
+		});
+
+		stageRef.current?.addStampsBatch(stamps, omrResult.rulers);
+		stageRef.current?.setPreviewStamps(null);
+		setIsAutoAnnotateMode(false);
+		showToast(`Підписано ${omrResult.notes.length} нот`);
+	}, [omrResult, categoryColors, stampBadgeMode, showToast]);
+
+	// Live canvas preview when in auto-annotate mode
+	useEffect(() => {
+		if (!isAutoAnnotateMode) {
+			return;
+		}
+
+		let active = true;
+
+		const timer = setTimeout(() => {
+			if (!active) return;
+			setIsOmrProcessing(true);
+			const imgData = stageRef.current?.getBackgroundImageData();
+			if (!imgData || !active) {
+				setIsOmrProcessing(false);
+				return;
+			}
+
+			try {
+				const res = recognizeSheetNotes(imgData, {
+					sensitivity: omrSensitivity,
+					clefMode: omrClefMode,
+					placement: omrPlacement,
+					notationSystem: noteNamingSystem,
+				});
+
+				if (!active) return;
+				setOmrResult(res);
+
+				const previewStamps = convertRecognizedNotesToStamps(res.notes, {
+					categoryColors,
+					badgeMode: stampBadgeMode,
+					unitScale: stageRef.current?.getUnitScale(),
+				});
+				stageRef.current?.setPreviewStamps(previewStamps, res.rulers);
+			} catch (err) {
+				console.error('OMR recognition failed:', err);
+			} finally {
+				if (active) setIsOmrProcessing(false);
+			}
+		}, 120);
+
+		return () => {
+			active = false;
+			clearTimeout(timer);
+		};
+	}, [
+		isAutoAnnotateMode,
+		omrSensitivity,
+		omrClefMode,
+		omrPlacement,
+		noteNamingSystem,
+		categoryColors,
+		stampBadgeMode,
+	]);
+
 	//! Гарячі клавіші: підказки в тулбарі їх уже обіцяли, але обробника не було
 	useEffect(() => {
 		if (!hasCanvas) return;
 
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (event.defaultPrevented) return;
+
+			const target = event.target instanceof HTMLElement ? event.target : null;
+
+			//! Enter на сфокусованій кнопці (✕, перемикач ключа) має натиснути саму кнопку, а не підтвердити автопідпис;
+			//! поки йде пошук або нот немає, Enter нічого не робить (раніше закривав режим з тостом)
+			if (event.key === 'Enter' && isAutoAnnotateMode) {
+				if (isKeyboardOwnedByTarget(target) || target?.closest('button, [role="button"], a'))
+					return;
+				event.preventDefault();
+				if (!isOmrProcessing && (omrResult?.notes.length ?? 0) > 0) handleConfirmAutoAnnotate();
+				return;
+			}
+
 			const action = resolveHotkey(event);
 			if (!action) return;
 
 			// Typing in a field, a slider with its own arrows, or an open dialog keeps the keys
-			const target = event.target instanceof HTMLElement ? event.target : null;
 			if (isKeyboardOwnedByTarget(target)) return;
+			//! Під час перегляду автопідпису кнопки undo/redo/меню вимкнені — гарячі клавіші теж, крім Esc
+			if (isAutoAnnotateMode && action.type !== 'escape') return;
 			if (document.querySelector('[role="dialog"]')) return;
 
 			const stage = stageRef.current;
@@ -1016,7 +1122,11 @@ export function NoteEditor() {
 					stage.deleteSelectedStamps();
 					break;
 				case 'escape':
-					stage.clearSelection();
+					if (isAutoAnnotateMode) {
+						handleCancelAutoAnnotate();
+					} else {
+						stage.clearSelection();
+					}
 					break;
 				case 'duplicate':
 					// A held key would stack copies on top of each other
@@ -1039,7 +1149,16 @@ export function NoteEditor() {
 
 		window.addEventListener('keydown', onKeyDown);
 		return () => window.removeEventListener('keydown', onKeyDown);
-	}, [currentSize, handleChangeSize, hasCanvas]);
+	}, [
+		currentSize,
+		handleCancelAutoAnnotate,
+		handleConfirmAutoAnnotate,
+		handleChangeSize,
+		hasCanvas,
+		isAutoAnnotateMode,
+		isOmrProcessing,
+		omrResult,
+	]);
 
 	// Synchronize sizes of all stamps in the active category
 	const handleSyncCategorySizes = useCallback(() => {
@@ -1583,6 +1702,19 @@ export function NoteEditor() {
 				onSaveJpeg={handleSaveJpeg}
 				onPrint={handlePrint}
 				onShare={handleShare}
+				onAutoAnnotate={() => {
+					setIsMenuOpen(false);
+					if (!hasCanvas) {
+						showToast('Немає аркуша для розпізнавання');
+						return;
+					}
+					setIsAutoAnnotateMode(true);
+				}}
+				isAutoAnnotateMode={isAutoAnnotateMode}
+				omrClefMode={omrClefMode}
+				onOmrClefModeChange={setOmrClefMode}
+				omrPlacement={omrPlacement}
+				onOmrPlacementChange={setOmrPlacement}
 				onToggleAreaSelect={() => setAreaSelectEnabled((prev) => !prev)}
 				onChangeSelectionShape={setSelectionShape}
 				onChangeSelectionMode={setSelectionMode}
@@ -1750,6 +1882,18 @@ export function NoteEditor() {
 
 			{isLoading ? (
 				<ToolbarSkeleton />
+			) : isAutoAnnotateMode ? (
+				<Box component="footer">
+					<AutoAnnotateBottomBar
+						sensitivity={omrSensitivity}
+						onSensitivityChange={setOmrSensitivity}
+						onCancel={handleCancelAutoAnnotate}
+						onConfirm={handleConfirmAutoAnnotate}
+						isProcessing={isOmrProcessing}
+						noteCount={omrResult?.notes.length ?? 0}
+						staffCount={omrResult?.staves.length ?? 0}
+					/>
+				</Box>
 			) : (
 				<Box component="footer">
 					{currentMode === 'stamp' && (

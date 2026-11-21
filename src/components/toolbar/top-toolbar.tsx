@@ -8,6 +8,8 @@ import { ImageMenu } from '@/components/modals/image-menu';
 import { BrushSettings } from '@/components/settings/brush-settings';
 import { RulerSettings } from '@/components/settings/ruler-settings';
 import { SelectSettings } from '@/components/settings/select-settings';
+import { AutoAnnotateTopBar } from '@/components/toolbar/auto-annotate-top-bar';
+import { OmrClefMode } from '@/services/omr/omr.types';
 import {
 	SelectionMode,
 	SelectionShape,
@@ -50,6 +52,7 @@ interface TopToolbarProps {
 	onCloseMenu?: () => void;
 	onUploadClick?: () => void;
 	onNewBlank?: () => void;
+	onAutoAnnotate?: () => void;
 	onOpenHistory?: () => void;
 	onOpenSettings?: () => void;
 	onClear?: () => void;
@@ -76,6 +79,11 @@ interface TopToolbarProps {
 	onToggleRulersLockEqualDistance?: () => void;
 	onClearRulers?: () => void;
 	onSyncCategorySizes?: () => void;
+	isAutoAnnotateMode?: boolean;
+	omrClefMode?: OmrClefMode;
+	onOmrClefModeChange?: (val: OmrClefMode) => void;
+	omrPlacement?: 'below-staff' | 'below-note';
+	onOmrPlacementChange?: (val: 'below-staff' | 'below-note') => void;
 }
 
 export function TopToolbar({
@@ -111,6 +119,7 @@ export function TopToolbar({
 	onCloseMenu,
 	onUploadClick,
 	onNewBlank,
+	onAutoAnnotate,
 	onOpenHistory,
 	onOpenSettings,
 	onClear,
@@ -137,6 +146,11 @@ export function TopToolbar({
 	onToggleRulersShowDistance,
 	onToggleRulersLockEqualDistance,
 	onClearRulers,
+	isAutoAnnotateMode = false,
+	omrClefMode = 'treble',
+	onOmrClefModeChange,
+	omrPlacement = 'below-staff',
+	onOmrPlacementChange,
 }: TopToolbarProps) {
 	return (
 		<Box component="header" id="top-bar" className={classes.root}>
@@ -145,7 +159,7 @@ export function TopToolbar({
 				<UnstyledButton
 					id="btn-undo"
 					className={clsx('top-btn', classes.topBtn)}
-					disabled={!canUndo}
+					disabled={!canUndo || isAutoAnnotateMode}
 					aria-label="Скасувати дію"
 					title="Скасувати (Ctrl+Z)"
 					onClick={onUndo}
@@ -155,7 +169,7 @@ export function TopToolbar({
 				<UnstyledButton
 					id="btn-redo"
 					className={clsx('top-btn', classes.topBtn)}
-					disabled={!canRedo}
+					disabled={!canRedo || isAutoAnnotateMode}
 					aria-label="Повернути дію"
 					title="Повернути (Ctrl+Y)"
 					onClick={onRedo}
@@ -166,7 +180,14 @@ export function TopToolbar({
 
 			{/* Center: Contextual tool settings */}
 			<Box className={clsx('top-center-settings', classes.centerSettings)}>
-				{currentMode === 'ruler' ? (
+				{isAutoAnnotateMode ? (
+					<AutoAnnotateTopBar
+						clefMode={omrClefMode ?? 'treble'}
+						onClefModeChange={onOmrClefModeChange ?? (() => undefined)}
+						placement={omrPlacement ?? 'below-staff'}
+						onPlacementChange={onOmrPlacementChange ?? (() => undefined)}
+					/>
+				) : currentMode === 'ruler' ? (
 					compactRulers ? (
 						<RulerSettings
 							compact
@@ -245,6 +266,7 @@ export function TopToolbar({
 					onClose={onCloseMenu}
 					onUploadClick={onUploadClick ?? (() => undefined)}
 					onNewBlank={onNewBlank ?? (() => undefined)}
+					onAutoAnnotate={onAutoAnnotate}
 					onOpenHistory={onOpenHistory ?? (() => undefined)}
 					onOpenSettings={onOpenSettings ?? (() => undefined)}
 					onClear={onClear ?? (() => undefined)}
@@ -258,6 +280,7 @@ export function TopToolbar({
 						className={clsx('top-btn menu-btn', classes.topBtn)}
 						aria-label="Меню опцій та файлів"
 						title="Меню"
+						disabled={isAutoAnnotateMode}
 						onClick={onToggleMenu}
 					>
 						<Menu className="icon" />

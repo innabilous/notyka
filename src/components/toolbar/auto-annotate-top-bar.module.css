@@ -1,0 +1,19 @@
+.root {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.35rem;
+	max-width: 100%;
+	padding: 0 0.25rem;
+}
+
+.segmented {
+	flex-shrink: 0;
+}
+
+.iconLabel {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 1px 4px;
+}
