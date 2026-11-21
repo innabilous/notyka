@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+	assignAccidentals,
 	detectNoteheadsInStaff,
 	recognizeSheetNotes,
 	removeStaffLines,
 } from '@/services/omr/notehead-detector.service';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { StaffSystem } from '@/services/omr/omr.types';
+import { decodePng } from './png.test-utils';
 
 function createBlankRgba(width: number, height: number): Uint8ClampedArray {
 	const pixels = new Uint8ClampedArray(width * height * 4);
@@ -51,6 +55,26 @@ function drawFilledEllipse(
 				pixels[idx + 2] = 0;
 				pixels[idx + 3] = 255;
 			}
+		}
+	}
+}
+
+/** A stem going up from the right edge of a head (rx = half width) */
+function drawStemUp(
+	pixels: Uint8ClampedArray,
+	width: number,
+	cx: number,
+	cy: number,
+	rx: number,
+	length = 36,
+): void {
+	for (let y = cy - length; y <= cy; y++) {
+		for (const x of [cx + rx - 1, cx + rx]) {
+			const idx = (y * width + x) * 4;
+			pixels[idx] = 0;
+			pixels[idx + 1] = 0;
+			pixels[idx + 2] = 0;
+			pixels[idx + 3] = 255;
 		}
 	}
 }
@@ -247,6 +271,107 @@ describe('notehead-detector.service', () => {
 			// Flat must be rejected!
 			expect(noteheads).toHaveLength(0);
 		});
+
+		function blank(): { width: number; height: number; cleaned: Uint8Array } {
+			const width = 300;
+			const height = 150;
+			return { width, height, cleaned: new Uint8Array(width * height) };
+		}
+
+		function fillRect(
+			m: Uint8Array,
+			w: number,
+			x0: number,
+			y0: number,
+			x1: number,
+			y1: number,
+		): void {
+			for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) m[y * w + x] = 1;
+		}
+
+		it('rejects a solid head-sized block without a stem (rest, digit)', () => {
+			const { width, height, cleaned } = blank();
+			fillRect(cleaned, width, 114, 50, 126, 58);
+			expect(detectNoteheadsInStaff(cleaned, width, height, mockStaff, 0)).toHaveLength(0);
+		});
+
+		it('rejects a head with a stem shorter than a real one (sharp, natural, digit 4)', () => {
+			const { width, height, cleaned } = blank();
+			fillRect(cleaned, width, 114, 50, 126, 58);
+			fillRect(cleaned, width, 125, 40, 126, 58);
+			expect(detectNoteheadsInStaff(cleaned, width, height, mockStaff, 0)).toHaveLength(0);
+		});
+
+		it('accepts a stem going down from the left edge', () => {
+			const { width, height, cleaned } = blank();
+			fillRect(cleaned, width, 114, 49, 126, 59);
+			fillRect(cleaned, width, 114, 54, 115, 95);
+			const heads = detectNoteheadsInStaff(cleaned, width, height, mockStaff, 0);
+			expect(heads).toHaveLength(1);
+			expect(heads[0]?.staffStep).toBe(4);
+		});
+
+		it('accepts a hollow whole note without a stem and marks it hollow', () => {
+			const { width, height, cleaned } = blank();
+			// A ring 21 x 11 around y = 60 (space between lines 54 and 66)
+			for (let y = 55; y <= 65; y++) {
+				for (let x = 110; x <= 130; x++) {
+					const dx = (x - 120) / 10;
+					const dy = (y - 60) / 5;
+					const r = dx * dx + dy * dy;
+					if (r <= 1 && r >= 0.45) cleaned[y * width + x] = 1;
+				}
+			}
+			const heads = detectNoteheadsInStaff(cleaned, width, height, mockStaff, 0);
+			expect(heads).toHaveLength(1);
+			expect(heads[0]?.isFilled).toBe(false);
+			expect(heads[0]?.staffStep).toBe(3);
+		});
+
+		it('rejects a hollow ring that is too narrow for a whole note (flat belly)', () => {
+			const { width, height, cleaned } = blank();
+			for (let y = 55; y <= 65; y++) {
+				for (let x = 114; x <= 126; x++) {
+					if (y === 55 || y === 65 || x === 114 || x === 126) cleaned[y * width + x] = 1;
+				}
+			}
+			expect(detectNoteheadsInStaff(cleaned, width, height, mockStaff, 0)).toHaveLength(0);
+		});
+
+		it('finds a half note whose ring is broken, from its stem', () => {
+			const { width, height, cleaned } = blank();
+			// Ring around (120, 60) with its lower left quarter missing, and a stem up on the right
+			for (let y = 54; y <= 66; y++) {
+				for (let x = 111; x <= 129; x++) {
+					const dx = (x - 120) / 9;
+					const dy = (y - 60) / 6;
+					const r = dx * dx + dy * dy;
+					const brokenQuarter = x < 118 && y > 61;
+					if (r <= 1 && r >= 0.4 && !brokenQuarter) cleaned[y * width + x] = 1;
+				}
+			}
+			fillRect(cleaned, width, 128, 22, 129, 60);
+			const heads = detectNoteheadsInStaff(cleaned, width, height, mockStaff, 0);
+			expect(heads).toHaveLength(1);
+			expect(heads[0]?.staffStep).toBe(3);
+			expect(heads[0]?.isFilled).toBe(false);
+		});
+
+		it('does not take a barline for a stem', () => {
+			const { width, height, cleaned } = blank();
+			fillRect(cleaned, width, 150, 30, 151, 78);
+			expect(detectNoteheadsInStaff(cleaned, width, height, mockStaff, 0)).toHaveLength(0);
+		});
+
+		it('keeps a rhythm dot from widening the head', () => {
+			const { width, height, cleaned } = blank();
+			fillRect(cleaned, width, 114, 73, 126, 83);
+			fillRect(cleaned, width, 125, 40, 126, 78);
+			fillRect(cleaned, width, 130, 70, 132, 72);
+			const heads = detectNoteheadsInStaff(cleaned, width, height, mockStaff, 0);
+			expect(heads).toHaveLength(1);
+			expect(heads[0]?.x).toBe(120);
+		});
 	});
 
 	describe('recognizeSheetNotes end-to-end', () => {
@@ -263,9 +388,11 @@ describe('notehead-detector.service', () => {
 			// 2. Draw 2 notes:
 			// Note 1: E4 at x = 120, y = 78 (bottom line, step 0 -> 'Мі' in treble)
 			drawFilledEllipse(pixels, width, 120, 78, 6, 5);
+			drawStemUp(pixels, width, 120, 78, 6);
 
 			// Note 2: G4 at x = 170, y = 66 (2nd line, step 2 -> 'Соль' in treble)
 			drawFilledEllipse(pixels, width, 170, 66, 6, 5);
+			drawStemUp(pixels, width, 170, 66, 6);
 
 			const result = recognizeSheetNotes(
 				{ data: pixels, width, height },
@@ -298,6 +425,7 @@ describe('notehead-detector.service', () => {
 				drawLine(pixels, width, y, 20, 300, 1);
 			}
 			drawFilledEllipse(pixels, width, 130, 78, 6, 5);
+			drawStemUp(pixels, width, 130, 78, 6);
 
 			const result = recognizeSheetNotes(
 				{ data: pixels, width, height },
@@ -313,5 +441,156 @@ describe('notehead-detector.service', () => {
 			expect(result.rulers?.[0]?.y).toBeGreaterThan(78);
 			expect(result.notes[0]?.stampY).toBe(result.rulers?.[0]?.y);
 		});
+	});
+});
+
+function loadFixture(name: string) {
+	return decodePng(readFileSync(path.join(__dirname, 'fixtures', name)));
+}
+
+function namesByStaff(
+	result: { notes: { staffIndex: number; noteName: string }[] },
+	staff: number,
+): string[] {
+	return result.notes.filter((note) => note.staffIndex === staff).map((note) => note.noteName);
+}
+
+describe('recognizeSheetNotes on Happy Birthday (trumpet in B flat, 3/4)', () => {
+	//! Половинні ноти й розмір 3/4 раніше залежали від чутливості — тест проходить по всьому діапазону слайдера
+	it.each([0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8])(
+		'names every note, with the key flat, and nothing else at sensitivity %s',
+		(sensitivity) => {
+			const result = recognizeSheetNotes(loadFixture('happy-birthday.png'), {
+				clefMode: 'treble',
+				notationSystem: 'solfege-uk',
+				placement: 'below-note',
+				sensitivity,
+			});
+
+			expect(result.staves).toHaveLength(3);
+			expect(namesByStaff(result, 0)).toEqual(['До', 'До', 'Ре', 'До', 'Фа', 'Мі', 'До', 'До']);
+			expect(namesByStaff(result, 1)).toEqual([
+				'Ре',
+				'До',
+				'Соль',
+				'Фа',
+				'До',
+				'До',
+				'До',
+				'Ля',
+				'Фа',
+			]);
+			expect(namesByStaff(result, 2)).toEqual([
+				'Мі',
+				'Ре',
+				'Сі♭',
+				'Сі♭',
+				'Ля',
+				'Фа',
+				'Соль',
+				'Фа',
+			]);
+			expect(
+				result.keySignatures?.every((key) => key.accidental === '♭' && key.count === 1),
+			).toBe(true);
+		},
+	);
+});
+
+describe('recognizeSheetNotes on Nich yaka misiachna (piano, grand staff)', () => {
+	const result = recognizeSheetNotes(loadFixture('nich-yaka-misiachna.png'), {
+		clefMode: 'grand-staff',
+		notationSystem: 'solfege-uk',
+		placement: 'below-note',
+		sensitivity: 0.5,
+	});
+
+	it('finds the eight staves and no key signature (a sharp before a chord is not one)', () => {
+		expect(result.staves).toHaveLength(8);
+		expect(result.keySignatures?.every((key) => key.accidental === null)).toBe(true);
+	});
+
+	it('names the first treble staff, with a sharp written in the bar', () => {
+		expect(namesByStaff(result, 0)).toEqual([
+			'Мі',
+			'Ре',
+			'До',
+			'До',
+			'Сі',
+			'Ля',
+			'Сі',
+			'Сі',
+			'Сі',
+			'Сі',
+			'Соль♯',
+			'Мі',
+		]);
+	});
+
+	it('names the third treble staff and leaves the 3/4 out', () => {
+		expect(namesByStaff(result, 4)).toEqual([
+			'До',
+			'До',
+			'До',
+			'До',
+			'Сі',
+			'Ля',
+			'Ре',
+			'Ре',
+			'Ре',
+			'Ре',
+			'Мі',
+			'Фа',
+		]);
+	});
+});
+
+describe('assignAccidentals', () => {
+	const head = (x: number, staffStep: number) => ({
+		x,
+		y: 0,
+		width: 12,
+		height: 10,
+		staffStep,
+		staffIndex: 0,
+		isFilled: true,
+	});
+
+	it('gives a sign to the nearest head right after it on the same step', () => {
+		const near = head(130, 3);
+		const far = head(150, 3);
+		const result = assignAccidentals(
+			[far, near],
+			[{ x: 118, staffStep: 3, accidental: '♯' }],
+			12,
+		);
+		expect(result.get(near)).toBe('♯');
+		expect(result.has(far)).toBe(false);
+	});
+
+	it('accepts a neighbouring step (the sign centre is measured roughly)', () => {
+		const note = head(130, 4);
+		expect(
+			assignAccidentals([note], [{ x: 118, staffStep: 3, accidental: '♭' }], 12).get(note),
+		).toBe('♭');
+	});
+
+	it('ignores heads to the left, far away or on another step (key signature signs)', () => {
+		const left = head(100, 3);
+		const farAway = head(160, 3);
+		const otherStep = head(125, 7);
+		const result = assignAccidentals(
+			[left, farAway, otherStep],
+			[{ x: 118, staffStep: 3, accidental: '♯' }],
+			12,
+		);
+		expect(result.size).toBe(0);
+	});
+
+	it('keeps a natural sign as an empty accidental', () => {
+		const note = head(130, 3);
+		expect(
+			assignAccidentals([note], [{ x: 118, staffStep: 3, accidental: '' }], 12).get(note),
+		).toBe('');
 	});
 });

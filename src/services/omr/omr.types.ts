@@ -17,6 +17,12 @@ export interface StaffSystem {
 }
 
 export type OmrClefType = 'treble' | 'bass';
+
+/** Key signature of a staff: the accidental and how many of them follow the clef */
+export interface KeySignature {
+	accidental: '♭' | '♯' | null;
+	count: number;
+}
 export type OmrClefMode = 'treble' | 'bass' | 'grand-staff';
 
 export interface DetectedNotehead {
@@ -52,6 +58,8 @@ export interface RecognizedSheetResult {
 	staves: StaffSystem[];
 	notes: RecognizedNote[];
 	rulers?: RulerItem[];
+	/** Key signature found on each staff, in staff order */
+	keySignatures?: KeySignature[];
 }
 
 export interface OmrRecognizeOptions {

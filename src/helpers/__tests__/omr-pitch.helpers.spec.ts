@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { resolveStaffStepFromY, staffStepToNoteName } from '@/helpers/omr-pitch.helpers';
+import {
+	unifyKeySignatures,
+	keyAccidentalFor,
+	keySignatureStep,
+	resolveStaffStepFromY,
+	staffStepToDiatonicIndex,
+	staffStepToNoteName,
+} from '@/helpers/omr-pitch.helpers';
 import { StaffSystem } from '@/services/omr/omr.types';
 
 describe('omr-pitch.helpers', () => {
@@ -87,5 +94,78 @@ describe('omr-pitch.helpers', () => {
 			expect(staffStepToNoteName(-1, 'treble', 'degrees-roman')).toBe('II');
 			expect(staffStepToNoteName(0, 'treble', 'degrees-roman')).toBe('III');
 		});
+	});
+});
+
+describe('key signatures', () => {
+	const flats = (count: number) => ({ accidental: '♭' as const, count });
+	const sharps = (count: number) => ({ accidental: '♯' as const, count });
+
+	it('finds the diatonic index of a staff step in both clefs', () => {
+		expect(staffStepToDiatonicIndex(0, 'treble')).toBe(2); // E
+		expect(staffStepToDiatonicIndex(-2, 'treble')).toBe(0); // C
+		expect(staffStepToDiatonicIndex(0, 'bass')).toBe(4); // G
+		expect(staffStepToDiatonicIndex(-9, 'treble')).toBe(0); // C two octaves below the staff
+	});
+
+	it('applies flats in the order B E A D G C F', () => {
+		expect(keyAccidentalFor(6, flats(1))).toBe('♭'); // B
+		expect(keyAccidentalFor(2, flats(1))).toBe(''); // E is natural with one flat
+		expect(keyAccidentalFor(2, flats(2))).toBe('♭');
+		expect(keyAccidentalFor(3, flats(7))).toBe('♭');
+	});
+
+	it('applies sharps in the order F C G D A E B', () => {
+		expect(keyAccidentalFor(3, sharps(1))).toBe('♯'); // F
+		expect(keyAccidentalFor(0, sharps(1))).toBe('');
+		expect(keyAccidentalFor(0, sharps(2))).toBe('♯');
+	});
+
+	it('leaves notes natural without a key signature', () => {
+		expect(keyAccidentalFor(6, undefined)).toBe('');
+		expect(keyAccidentalFor(6, { accidental: null, count: 0 })).toBe('');
+	});
+
+	it('adds the key accidental to the note name the way note stamps write it', () => {
+		// B4 is step 4 in the treble clef
+		expect(staffStepToNoteName(4, 'treble', 'solfege-uk', flats(1))).toBe('Сі♭');
+		expect(staffStepToNoteName(1, 'treble', 'solfege-uk', sharps(1))).toBe('Фа♯');
+		expect(staffStepToNoteName(1, 'treble', 'solfege-uk', flats(1))).toBe('Фа');
+	});
+
+	it('places key accidentals at their standard steps in both clefs', () => {
+		expect(keySignatureStep('♭', 0, 'treble')).toBe(4); // B4 on the middle line
+		expect(keySignatureStep('♭', 1, 'treble')).toBe(7); // E5
+		expect(keySignatureStep('♯', 0, 'treble')).toBe(8); // F5 on the top line
+		expect(keySignatureStep('♭', 0, 'bass')).toBe(2); // B2
+		expect(keySignatureStep('♯', 0, 'bass')).toBe(6); // F3
+		expect(keySignatureStep('♯', 7, 'treble')).toBeNull();
+	});
+
+	const none = { accidental: null, count: 0 };
+
+	it('gives every staff the key found on most staves', () => {
+		expect(unifyKeySignatures([flats(1), none, flats(1)])).toEqual([
+			flats(1),
+			flats(1),
+			flats(1),
+		]);
+	});
+
+	it('takes the largest count that two staves agree on (a thin second flat is often missed)', () => {
+		expect(unifyKeySignatures([flats(2), flats(1), flats(2), flats(1), none])).toEqual(
+			Array.from({ length: 5 }, () => flats(2)),
+		);
+		expect(unifyKeySignatures([flats(3), flats(1), flats(1)])[0]).toEqual(flats(1));
+	});
+
+	it('ignores a single accidental found on one staff of many (a note sign, not a key)', () => {
+		const keys = [sharps(1), none, none, none, none, none, none, none];
+		expect(unifyKeySignatures(keys).every((key) => key.accidental === null)).toBe(true);
+	});
+
+	it('leaves a sheet without keys alone', () => {
+		expect(unifyKeySignatures([none, none])).toEqual([none, none]);
+		expect(unifyKeySignatures([])).toEqual([]);
 	});
 });
