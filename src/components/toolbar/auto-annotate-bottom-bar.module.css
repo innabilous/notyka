@@ -1,12 +1,12 @@
+/* Same shape and buttons as the bottom toolbar (`bottom-toolbar.module.css`) */
 .root {
 	pointer-events: auto;
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	gap: 0.75rem;
+	gap: 0.5rem;
 	width: 100%;
 	margin: 0;
-	padding: 0.45rem 0.85rem;
+	padding: 0.5rem 0.75rem;
 	padding-bottom: max(0.55rem, env(safe-area-inset-bottom, 0px));
 	background: var(--panel);
 	border: none;
@@ -14,67 +14,74 @@
 	border-top-right-radius: var(--radius-toolbar);
 	border-bottom-left-radius: 0;
 	border-bottom-right-radius: 0;
-	box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.08);
+	box-shadow: none;
 	position: relative;
 	z-index: 5;
 }
 
-.actionBtnCancel,
-.actionBtnConfirm {
+.tool,
+.confirm {
+	width: var(--control-height-xl);
+	height: var(--control-height-xl);
+	flex: none;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: var(--control-height-xl, 40px);
-	height: var(--control-height-xl, 40px);
-	border-radius: var(--radius-xl, 12px);
 	border: none;
-	background: var(--btn-subtle, transparent);
-	color: var(--text-secondary);
+	border-radius: var(--radius-xl);
 	cursor: pointer;
-	flex-shrink: 0;
+	box-shadow: none;
 	transition:
-		background 0.15s ease,
 		transform 0.15s cubic-bezier(0.16, 1, 0.3, 1),
+		background 0.15s ease,
 		color 0.15s ease;
 }
 
-.actionBtnCancel:hover {
-	background: rgba(239, 68, 68, 0.15);
-	color: #ef4444;
+.tool {
+	background: transparent;
+	color: var(--text-secondary);
+}
+
+.tool:hover {
+	background: var(--btn-subtle-hover);
+	color: var(--text);
 	transform: translateY(-1px);
 }
 
-.actionBtnCancel:active {
-	transform: scale(0.92);
-}
-
-.actionBtnConfirm {
+.confirm {
 	background: var(--accent);
-	color: var(--accent-contrast, #ffffff);
+	color: var(--accent-contrast);
 }
 
-.actionBtnConfirm:hover:not(:disabled) {
+.confirm:hover:not(:disabled) {
 	background: var(--accent-hover);
 	transform: translateY(-1px);
 }
 
-.actionBtnConfirm:active:not(:disabled) {
+.tool:active,
+.confirm:active:not(:disabled) {
 	transform: scale(0.92);
 }
 
-.actionBtnConfirm:disabled {
-	opacity: 0.3;
+.confirm:disabled {
+	opacity: 0.35;
 	cursor: not-allowed;
-	transform: none;
 }
 
-.sliderContainer {
+.center {
 	flex: 1;
 	min-width: 0;
 	display: flex;
 	flex-direction: column;
-	justify-content: center;
-	gap: 0.2rem;
+	gap: 0.15rem;
+}
+
+.info {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.5rem;
+	padding: 0 0.35rem;
 }
 
 .label {
@@ -82,6 +89,7 @@
 	font-size: 0.75rem;
 	font-weight: 600;
 	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
 }
 
 .stats {
@@ -89,31 +97,5 @@
 	font-size: 0.72rem;
 	font-weight: 500;
 	white-space: nowrap;
-}
-
-.sliderTrack {
-	background-color: var(--line-strong) !important;
-	height: 6px !important;
-	border-radius: 3px !important;
-}
-
-.sliderBar {
-	background-color: var(--accent) !important;
-	height: 6px !important;
-	border-radius: 3px !important;
-}
-
-.sliderThumb {
-	width: 16px !important;
-	height: 16px !important;
-	background-color: var(--fg) !important;
-	border: 2px solid var(--accent) !important;
-	border-radius: 50% !important;
-	box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35) !important;
-	cursor: grab !important;
-}
-
-.sliderThumb:active {
-	cursor: grabbing !important;
-	transform: scale(1.15) !important;
+	font-variant-numeric: tabular-nums;
 }

@@ -90,6 +90,7 @@ export function AutoAnnotateTopBar({
 					{ value: 'grand-staff', label: '𝄞+𝄢' },
 				]}
 				className={classes.segmented}
+				classNames={{ label: classes.label }}
 			/>
 
 			{/* Placement selector (icons) */}
@@ -118,6 +119,7 @@ export function AutoAnnotateTopBar({
 					},
 				]}
 				className={classes.segmented}
+				classNames={{ label: classes.label }}
 			/>
 		</Group>
 	);

@@ -17,3 +17,9 @@
 	justify-content: center;
 	padding: 1px 4px;
 }
+
+/* The active option is shown by the indicator only: bold makes the clef glyphs jump in size */
+.label,
+.label[data-active] {
+	font-weight: 500 !important;
+}
