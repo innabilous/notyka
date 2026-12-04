@@ -6,7 +6,7 @@ import {
 	onSelectMove,
 	onSelectUp,
 	SelectToolContext,
-	tryStartMultiDrag,
+	startGroupHandle,
 } from '@/services/editor-tools/select-tool.service';
 import { StampItem, StampMeasureContext } from '@/types/editor.types';
 
@@ -57,6 +57,9 @@ function createTestContext(overrides: Partial<SelectToolContext> = {}): SelectTo
 		multiDragOffsets: [],
 		activeStamp: null,
 		activeOrig: '',
+		groupOp: null,
+		canvasWidth: 2000,
+		canvasHeight: 2000,
 		onSelectedCountChange: vi.fn(),
 		onSelectStamp: vi.fn(),
 		commitActiveStamp: vi.fn(),
@@ -67,45 +70,69 @@ function createTestContext(overrides: Partial<SelectToolContext> = {}): SelectTo
 }
 
 describe('select-tool.service', () => {
-	describe('tryStartMultiDrag', () => {
-		it('returns false if selectedStampIds has fewer than 2 stamps', () => {
-			const s1 = createStamp('s1', 100, 100);
-			const ctx = createTestContext({
-				stamps: [s1],
-				selectedStampIds: new Set(['s1']),
-			});
+	describe('group handles (184)', () => {
+		const groupCtx = (items: StampItem[]) =>
+			createTestContext({ stamps: items, selectedStampIds: new Set(items.map((i) => i.id)) });
 
-			const started = tryStartMultiDrag({ x: 100, y: 100 }, ctx);
-			expect(started).toBe(false);
+		it('does nothing for fewer than 2 selected items', () => {
+			const s1 = createStamp('s1', 100, 100);
+			const ctx = groupCtx([s1]);
+			expect(startGroupHandle('move', { x: 100, y: 150 }, ctx)).toBe(false);
 			expect(ctx.isDraggingMulti).toBe(false);
 		});
 
-		it('starts multi-drag when clicking inside the bounding box of multiple selected stamps', () => {
+		it('moves the group from its move handle', () => {
 			const s1 = createStamp('s1', 100, 100);
 			const s2 = createStamp('s2', 200, 200);
-			const ctx = createTestContext({
-				stamps: [s1, s2],
-				selectedStampIds: new Set(['s1', 's2']),
-			});
-
-			const started = tryStartMultiDrag({ x: 150, y: 150 }, ctx);
-			expect(started).toBe(true);
+			const ctx = groupCtx([s1, s2]);
+			expect(startGroupHandle('move', { x: 150, y: 260 }, ctx)).toBe(true);
 			expect(ctx.isDraggingMulti).toBe(true);
-			expect(ctx.multiDragStartPt).toEqual({ x: 150, y: 150 });
 			expect(ctx.multiDragOffsets).toHaveLength(2);
 		});
 
-		it('returns false when clicking outside the multi-selection bounding box', () => {
+		it('scales the group from its top-left corner, sizes included', () => {
 			const s1 = createStamp('s1', 100, 100);
-			const s2 = createStamp('s2', 120, 120);
-			const ctx = createTestContext({
-				stamps: [s1, s2],
-				selectedStampIds: new Set(['s1', 's2']),
-			});
+			const s2 = createStamp('s2', 200, 200);
+			const ctx = groupCtx([s1, s2]);
+			startGroupHandle('resize', { x: 220, y: 220 }, ctx);
+			const op = ctx.groupOp;
+			if (!op) throw new Error('no group op');
+			const { pivot } = op;
+			// Twice as far from the pivot: twice as big
+			onSelectMove({ x: pivot.x + (220 - pivot.x) * 2, y: pivot.y + (220 - pivot.y) * 2 }, ctx);
+			expect(s1.size).toBeCloseTo(40);
+			expect(s2.x).toBeCloseTo(pivot.x + (200 - pivot.x) * 2);
+			onSelectUp(ctx);
+			expect(ctx.groupOp).toBeNull();
+			expect(ctx.saveHistory).toHaveBeenCalled();
+		});
 
-			const started = tryStartMultiDrag({ x: 9999, y: 9999 }, ctx);
-			expect(started).toBe(false);
-			expect(ctx.isDraggingMulti).toBe(false);
+		it('turns the group around its centre and snaps to a right angle', () => {
+			const s1: StampItem = { ...createStamp('s1', 100, 100), category: 'text' };
+			const s2: StampItem = { ...createStamp('s2', 200, 100), category: 'text' };
+			const ctx = groupCtx([s1, s2]);
+			startGroupHandle('rotate', { x: 150, y: 200 }, ctx);
+			const op = ctx.groupOp;
+			if (!op) throw new Error('no group op');
+			// A quarter turn minus 3°: lands exactly on 90°
+			const r = Math.hypot(150 - op.pivot.x, 200 - op.pivot.y);
+			const a = Math.atan2(200 - op.pivot.y, 150 - op.pivot.x) + (87 * Math.PI) / 180;
+			onSelectMove({ x: op.pivot.x + Math.cos(a) * r, y: op.pivot.y + Math.sin(a) * r }, ctx);
+			expect(s1.rotation).toBeCloseTo(Math.PI / 2);
+			// A point (x, y) turns to (px - (y - py), py + (x - px)) around the pivot
+			expect(s1.x).toBeCloseTo(op.pivot.x - (100 - op.pivot.y));
+			expect(s1.y).toBeCloseTo(op.pivot.y + (100 - op.pivot.x));
+			expect(s2.y).toBeCloseTo(op.pivot.y + (200 - op.pivot.x));
+		});
+
+		it('puts the group back when the gesture is cancelled', () => {
+			const s1 = createStamp('s1', 100, 100);
+			const s2 = createStamp('s2', 200, 200);
+			const ctx = groupCtx([s1, s2]);
+			startGroupHandle('resize', { x: 220, y: 220 }, ctx);
+			onSelectMove({ x: 400, y: 400 }, ctx);
+			onSelectCancel(ctx);
+			expect({ x: s2.x, y: s2.y, size: s2.size }).toEqual({ x: 200, y: 200, size: 20 });
 		});
 	});
 

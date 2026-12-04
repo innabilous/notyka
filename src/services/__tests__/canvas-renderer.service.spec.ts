@@ -4,7 +4,6 @@ import {
 	clampStampPosition,
 	getDeleteCoords,
 	getHandleCoords,
-	getMultiSelectionBounds,
 	getResizeHandleCoords,
 	getStampBoundingPoints,
 	getStampBoxOffsets,
@@ -24,7 +23,6 @@ import {
 	drawSmartGuide,
 	drawRulers,
 	drawAreaSelectionOverlay,
-	drawMultiSelectionBox,
 	drawStamp,
 	CanvasDrawingContext,
 	TrashButtonContext,
@@ -508,27 +506,6 @@ describe('isStampInSelection', () => {
 	});
 });
 
-describe('getMultiSelectionBounds', () => {
-	const ctx = createCtx();
-
-	it('requires at least two stamps', () => {
-		expect(getMultiSelectionBounds([textStamp()], U, ctx)).toBeNull();
-		expect(getMultiSelectionBounds([], U, ctx)).toBeNull();
-	});
-
-	it('wraps all stamps with padding', () => {
-		const bounds = getMultiSelectionBounds(
-			[textStamp({ id: 'a', x: 100, y: 100 }), textStamp({ id: 'b', x: 300, y: 300 })],
-			U,
-			ctx,
-		);
-		expect(bounds?.minX).toBeCloseTo(79.6);
-		expect(bounds?.minY).toBeCloseTo(79.6);
-		expect(bounds?.maxX).toBeCloseTo(320.4);
-		expect(bounds?.maxY).toBeCloseTo(320.4);
-	});
-});
-
 describe('getStampItemHorizontalSnap', () => {
 	const ctx = createCtx();
 	const rulers: RulerItem[] = [
@@ -743,32 +720,6 @@ describe('drawAreaSelectionOverlay', () => {
 		expect(ctx.fill).toHaveBeenCalled();
 		expect(ctx.stroke).toHaveBeenCalled();
 		expect(ctx.restore).toHaveBeenCalled();
-	});
-});
-
-describe('drawMultiSelectionBox', () => {
-	it('returns null when less than 2 stamps provided', () => {
-		const ctx = createMockDrawingCtx();
-		const stamp = textStamp({ id: 's1' });
-
-		const result = drawMultiSelectionBox(ctx, [stamp], 1);
-		expect(result).toBeNull();
-		expect(ctx.save).not.toHaveBeenCalled();
-	});
-
-	it('draws individual stamp bounding boxes and outer multi-selection frame', () => {
-		const ctx = createMockDrawingCtx();
-		const s1 = textStamp({ id: 's1', x: 100, y: 100, text: 'A' });
-		const s2 = textStamp({ id: 's2', x: 300, y: 200, text: 'B' });
-
-		const result = drawMultiSelectionBox(ctx, [s1, s2], 1);
-
-		expect(result).not.toBeNull();
-		expect(result?.minX).toBeLessThan(result?.maxX ?? 0);
-		expect(ctx.save).toHaveBeenCalled();
-		expect(ctx.stroke).toHaveBeenCalled();
-		expect(ctx.strokeRect).toHaveBeenCalled();
-		expect(ctx.arc).toHaveBeenCalled();
 	});
 });
 

@@ -59,12 +59,13 @@ import {
 	onShapeUp,
 } from '@/services/editor-tools/shape-tool.service';
 import {
+	GroupOp,
 	SelectToolContext,
 	onSelectCancel,
 	onSelectEmptyDown,
 	onSelectMove,
 	onSelectUp,
-	tryStartMultiDrag,
+	startGroupHandle,
 } from '@/services/editor-tools/select-tool.service';
 import {
 	StampToolContext,
@@ -118,15 +119,16 @@ import { createId } from '@/helpers/id.helpers';
 import {
 	clampStampPosition,
 	drawAreaSelectionOverlay,
-	drawMultiSelectionBox,
 	drawRulers,
 	drawSmartGuide,
 	drawStamp,
 	invalidateCanvasThemeCache,
 } from '@/services/canvas-renderer.service';
 import {
+	drawGroupFrame,
 	drawItemFrame,
 	drawItemHandles,
+	getGroupHandles,
 	getRotateOrbitPoint,
 	getItemHandles,
 	hitItemHandle,
@@ -379,6 +381,8 @@ export function CanvasStage({
 	const isAreaSelectingRef = useRef<boolean>(false);
 	const areaSelectPointsRef = useRef<Point[]>([]);
 	const isDraggingMultiRef = useRef<boolean>(false);
+	//! Масштаб або поворот виділеної групи її ручкою
+	const groupOpRef = useRef<GroupOp | null>(null);
 	const multiDragStartPtRef = useRef<Point | null>(null);
 	const multiDragOffsetsRef = useRef<
 		{
@@ -611,10 +615,34 @@ export function CanvasStage({
 			});
 		}
 
-		// Draw bounding box for multi-selected stamps
+		// Frame and handles of a selected group: the same as for one item (184)
 		if (selectedStampIdsRef.current.size > 1) {
-			const multiStamps = getStamps().filter((s) => selectedStampIdsRef.current.has(s.id));
-			drawMultiSelectionBox(ctx, multiStamps, uRef.current);
+			const group = getStamps().filter((s) => selectedStampIdsRef.current.has(s.id));
+			const view: HandleView = {
+				canvasPxPerScreenPx: getPixelsPerCssPixel() / (scaleRef.current || 1),
+				canvasWidth: canvas.width,
+				canvasHeight: canvas.height,
+			};
+			const op = groupOpRef.current;
+			const grabbedGroup: ItemHandleKind | null = isDraggingMultiRef.current
+				? 'move'
+				: op
+					? op.kind
+					: null;
+			//! Поки групу тягнуть, рамка й інші ручки ховаються, як для одного елемента
+			if (!grabbedGroup) drawGroupFrame(ctx, group, uRef.current, view);
+			drawItemHandles(
+				ctx,
+				getGroupHandles(group, uRef.current, ctx, view, {
+					resize: resizeHandlesOn,
+					delete: deleteBtnOn,
+				}),
+				view,
+				grabbedGroup,
+				grabbedGroup === 'rotate' && op && grabPointRef.current
+					? getRotateOrbitPoint(op.pivot, grabPointRef.current, rotateOrbitRef.current)
+					: null,
+			);
 		}
 
 		// Draw marquee rectangle or lasso selection path during drag
@@ -922,6 +950,9 @@ export function CanvasStage({
 			multiDragOffsets: multiDragOffsetsRef.current,
 			activeStamp: activeStampRef.current,
 			activeOrig: activeOrigRef.current,
+			groupOp: groupOpRef.current,
+			canvasWidth: canvasRef.current?.width ?? 10000,
+			canvasHeight: canvasRef.current?.height ?? 10000,
 			onSelectedCountChange,
 			onSelectStamp,
 			commitActiveStamp,
@@ -1415,6 +1446,7 @@ export function CanvasStage({
 		isDraggingRotateRef.current = false;
 		isDraggingCornerRef.current = null;
 		isDraggingMultiRef.current = false;
+		groupOpRef.current = null;
 		onSelectedCountChange?.(0);
 		render();
 		saveHistory();
@@ -1621,14 +1653,51 @@ export function CanvasStage({
 			dragStartPtRef.current = pt;
 			dragMovedRef.current = false;
 
-			// 1. Multi-selection group drag
+			// 1. Handles of a selected group; the group is not dragged by its body (184)
 			if (selectedStampIdsRef.current.size > 1) {
 				const sCtx = getSelectToolContext();
-				if (tryStartMultiDrag(pt, sCtx)) {
+				const measure = sCtx.measureCtx;
+				const group = sCtx.stamps.filter((s) => sCtx.selectedStampIds.has(s.id));
+				const handle = measure
+					? hitItemHandle(
+							pt,
+							getGroupHandles(
+								group,
+								uRef.current,
+								measure,
+								getHandleView(getStampToolContext()),
+								{
+									resize: resizeHandlesOn,
+									delete: deleteBtnOn,
+								},
+							),
+						)
+					: null;
+				if (handle?.kind === 'delete') {
+					deleteSelectedStamps();
+					return;
+				}
+				if (
+					(handle?.kind === 'move' ||
+						handle?.kind === 'resize' ||
+						handle?.kind === 'rotate') &&
+					startGroupHandle(handle.kind, pt, sCtx)
+				) {
 					isDraggingMultiRef.current = sCtx.isDraggingMulti;
 					multiDragStartPtRef.current = sCtx.multiDragStartPt;
 					multiDragOffsetsRef.current = sCtx.multiDragOffsets;
+					groupOpRef.current = sCtx.groupOp;
 					dragMovedRef.current = sCtx.dragMoved;
+					const op = sCtx.groupOp;
+					grabPointRef.current = op?.kind === 'rotate' ? pt : null;
+					if (op?.kind === 'rotate') {
+						rotateOrbitRef.current = {
+							radius: Math.hypot(handle.x - op.pivot.x, handle.y - op.pivot.y),
+							angleOffset:
+								Math.atan2(handle.y - op.pivot.y, handle.x - op.pivot.x) -
+								Math.atan2(pt.y - op.pivot.y, pt.x - op.pivot.x),
+						};
+					}
 					return;
 				}
 			}
@@ -1716,6 +1785,7 @@ export function CanvasStage({
 			commitActiveStamp,
 			currentMode,
 			deleteBtnOn,
+			deleteSelectedStamps,
 			getSelectToolContext,
 			getShapeToolContext,
 			getStampToolContext,
@@ -1907,6 +1977,7 @@ export function CanvasStage({
 				const sCtx = getSelectToolContext();
 				if (onSelectMove(pt, sCtx)) {
 					dragMovedRef.current = sCtx.dragMoved;
+					if (grabPointRef.current) grabPointRef.current = pt;
 					//! Рамка щоразу створює новий масив [початок, палець]: без копіювання назад на
 					//! відпусканні лишалася одна точка і рамка нічого не виділяла (ласо дописує в той
 					//! самий масив, тому працювало)
@@ -1965,6 +2036,7 @@ export function CanvasStage({
 		isDraggingMultiRef.current = sCtx.isDraggingMulti;
 		multiDragStartPtRef.current = sCtx.multiDragStartPt;
 		multiDragOffsetsRef.current = sCtx.multiDragOffsets;
+		groupOpRef.current = sCtx.groupOp;
 		if (isDraggingRulerRef.current) {
 			isDraggingRulerRef.current = false;
 			draggedStampIdsRef.current = [];
@@ -2008,6 +2080,7 @@ export function CanvasStage({
 			isDraggingMultiRef.current = sCtx.isDraggingMulti;
 			multiDragStartPtRef.current = sCtx.multiDragStartPt;
 			multiDragOffsetsRef.current = sCtx.multiDragOffsets;
+			groupOpRef.current = sCtx.groupOp;
 			dragMovedRef.current = sCtx.dragMoved;
 			selectedStampIdsRef.current = sCtx.selectedStampIds;
 			activeStampRef.current = sCtx.activeStamp;
@@ -2726,6 +2799,7 @@ export function CanvasStage({
 					isCreatingShapeRef.current ||
 					isAreaSelectingRef.current ||
 					isDraggingMultiRef.current ||
+					groupOpRef.current !== null ||
 					isDraggingRulerRef.current
 				) {
 					pointerMove(pt);

@@ -304,24 +304,29 @@ export function getItemBounds(
 	};
 }
 
-/** Handles of the active item, in canvas pixels */
-export function getItemHandles(
-	stamp: StampItem,
-	U: number,
-	measureCtx: StampMeasureContext,
+interface HandleLayout {
+	resize: boolean;
+	delete: boolean;
+	rotate: boolean;
+}
+
+/**
+ * The common layout around a screen-aligned box: move below (above near the bottom edge), delete
+ * top-left, resize bottom-right, rotate bottom-left. `corners` are where the dashed lines end
+ */
+function layoutHandles(
+	b: Bounds,
+	corners: Point[],
 	view: HandleView,
-	options: HandleOptions,
+	layout: HandleLayout,
 ): ItemHandle[] {
 	const k = view.canvasPxPerScreenPx > 0 ? view.canvasPxPerScreenPx : 1;
 	const hit = HANDLE_HIT_RADIUS_CSS * k;
 	const r = HANDLE_RADIUS_CSS * k;
 	const gap = CORNER_GAP_CSS * k;
 	const drop = MOVE_DROP_CSS * k;
-	const b = getItemBounds(stamp, U, measureCtx, k);
 	const cx = (b.minX + b.maxX) / 2;
 	//! Кожна ручка з'єднана смужкою з найближчим кутом рамки (рамка повертається з елементом)
-	const frame = getLocalFrame(stamp, U, measureCtx, FRAME_PAD_CSS * k);
-	const corners = frame ? frameCorners(frame) : [];
 	const nearestCorner = (x: number, y: number): Point | undefined =>
 		corners.reduce<Point | undefined>(
 			(best, c) =>
@@ -336,6 +341,11 @@ export function getItemHandles(
 	const dir = below ? 1 : -1;
 	const clampX = (x: number) => Math.max(r, Math.min(view.canvasWidth - r, x));
 	const clampY = (y: number) => Math.max(r, Math.min(view.canvasHeight - r, y));
+	const corner = (kind: ItemHandleKind, x: number, y: number, radius: number): ItemHandle => {
+		const cxx = clampX(x);
+		const cyy = clampY(y);
+		return { kind, x: cxx, y: cyy, radius, hitRadius: hit, stemFrom: nearestCorner(cxx, cyy) };
+	};
 
 	const handles: ItemHandle[] = [
 		{
@@ -347,74 +357,120 @@ export function getItemHandles(
 			stemFrom: { x: clampX(cx), y: nearY },
 		},
 	];
-	if (options.delete ?? true) {
-		const x = clampX(b.minX - gap);
-		const y = clampY(farY - dir * gap);
-		handles.push({
-			kind: 'delete',
-			x,
-			y,
-			radius: DELETE_RADIUS_CSS * k,
-			hitRadius: hit,
-			stemFrom: nearestCorner(x, y),
-		});
+	if (layout.delete) {
+		handles.push(corner('delete', b.minX - gap, farY - dir * gap, DELETE_RADIUS_CSS * k));
 	}
+	if (layout.resize) handles.push(corner('resize', b.maxX + gap, nearY + dir * gap, r));
+	if (layout.rotate) handles.push(corner('rotate', b.minX - gap, nearY + dir * gap, r));
+	return handles;
+}
 
-	if (isShapeStamp(stamp) && stamp.shapeType === 'arrow') {
-		if (options.resize) {
-			const endR = ARROW_END_RADIUS_CSS * k;
-			const endX = stamp.endX ?? stamp.x + stamp.size * 3 * U;
-			const endY = stamp.endY ?? stamp.y;
-			const len = Math.hypot(endX - stamp.x, endY - stamp.y);
-			const ux = len > 0 ? (endX - stamp.x) / len : 1;
-			const uy = len > 0 ? (endY - stamp.y) / len : 0;
-			//! Ручки стоять за кінцями стрілки: торкаються її, але не закривають
-			const reach = endR + Math.max(1 * U, (stamp.strokeWidth || stamp.size || 2) * U) / 2;
-			handles.push(
-				{
-					kind: 'arrow-start',
-					x: clampX(stamp.x - ux * reach),
-					y: clampY(stamp.y - uy * reach),
-					radius: endR,
-					hitRadius: hit,
-				},
-				{
-					kind: 'arrow-end',
-					x: clampX(endX + ux * reach),
-					y: clampY(endY + uy * reach),
-					radius: endR,
-					hitRadius: hit,
-				},
-			);
-		}
-		return handles;
-	}
+/** Handles of the active item, in canvas pixels */
+export function getItemHandles(
+	stamp: StampItem,
+	U: number,
+	measureCtx: StampMeasureContext,
+	view: HandleView,
+	options: HandleOptions,
+): ItemHandle[] {
+	const k = view.canvasPxPerScreenPx > 0 ? view.canvasPxPerScreenPx : 1;
+	const b = getItemBounds(stamp, U, measureCtx, k);
+	const frame = getLocalFrame(stamp, U, measureCtx, FRAME_PAD_CSS * k);
+	const corners = frame ? frameCorners(frame) : [];
+	const isArrow = isShapeStamp(stamp) && stamp.shapeType === 'arrow';
+	const handles = layoutHandles(b, corners, view, {
+		delete: options.delete ?? true,
+		resize: options.resize && !isArrow,
+		rotate: canRotateItem(stamp),
+	});
 
-	if (options.resize) {
-		const x = clampX(b.maxX + gap);
-		const y = clampY(nearY + dir * gap);
-		handles.push({
-			kind: 'resize',
-			x,
-			y,
-			radius: r,
-			hitRadius: hit,
-			stemFrom: nearestCorner(x, y),
-		});
-	}
-	if (canRotateItem(stamp)) {
-		const x = clampX(b.minX - gap);
-		const y = clampY(nearY + dir * gap);
-		handles.push({
-			kind: 'rotate',
-			x,
-			y,
-			radius: r,
-			hitRadius: hit,
-			stemFrom: nearestCorner(x, y),
-		});
+	if (isArrow && options.resize) {
+		const hit = HANDLE_HIT_RADIUS_CSS * k;
+		const r = HANDLE_RADIUS_CSS * k;
+		const clampX = (x: number) => Math.max(r, Math.min(view.canvasWidth - r, x));
+		const clampY = (y: number) => Math.max(r, Math.min(view.canvasHeight - r, y));
+		const endR = ARROW_END_RADIUS_CSS * k;
+		const endX = stamp.endX ?? stamp.x + stamp.size * 3 * U;
+		const endY = stamp.endY ?? stamp.y;
+		const len = Math.hypot(endX - stamp.x, endY - stamp.y);
+		const ux = len > 0 ? (endX - stamp.x) / len : 1;
+		const uy = len > 0 ? (endY - stamp.y) / len : 0;
+		//! Ручки стоять за кінцями стрілки: торкаються її, але не закривають
+		const reach = endR + Math.max(1 * U, (stamp.strokeWidth || stamp.size || 2) * U) / 2;
+		handles.push(
+			{
+				kind: 'arrow-start',
+				x: clampX(stamp.x - ux * reach),
+				y: clampY(stamp.y - uy * reach),
+				radius: endR,
+				hitRadius: hit,
+			},
+			{
+				kind: 'arrow-end',
+				x: clampX(endX + ux * reach),
+				y: clampY(endY + uy * reach),
+				radius: endR,
+				hitRadius: hit,
+			},
+		);
 	}
 	return handles;
+}
+
+/** Screen-aligned box around every item of a group: the union of their frames */
+export function getGroupBounds(
+	stamps: StampItem[],
+	U: number,
+	measureCtx: StampMeasureContext,
+	canvasPxPerScreenPx = 1,
+): Bounds | null {
+	if (stamps.length === 0) return null;
+	const all = stamps.map((s) => getItemBounds(s, U, measureCtx, canvasPxPerScreenPx));
+	return {
+		minX: Math.min(...all.map((b) => b.minX)),
+		minY: Math.min(...all.map((b) => b.minY)),
+		maxX: Math.max(...all.map((b) => b.maxX)),
+		maxY: Math.max(...all.map((b) => b.maxY)),
+	};
+}
+
+/** A group can turn only when every item in it can (notes stay upright, arrows have ends) */
+export function canRotateGroup(stamps: StampItem[]): boolean {
+	return stamps.length > 0 && stamps.every(canRotateItem);
+}
+
+/**
+ * Handles of a selected group: the same layout as for one item, around the group's box.
+ * One logic for one item and for many
+ */
+export function getGroupHandles(
+	stamps: StampItem[],
+	U: number,
+	measureCtx: StampMeasureContext,
+	view: HandleView,
+	options: HandleOptions,
+): ItemHandle[] {
+	const k = view.canvasPxPerScreenPx > 0 ? view.canvasPxPerScreenPx : 1;
+	const inner = getGroupBounds(stamps, U, measureCtx, k);
+	if (!inner) return [];
+	const pad = FRAME_PAD_CSS * k;
+	const b = {
+		minX: inner.minX - pad,
+		minY: inner.minY - pad,
+		maxX: inner.maxX + pad,
+		maxY: inner.maxY + pad,
+	};
+	const corners = [
+		{ x: b.minX, y: b.minY },
+		{ x: b.maxX, y: b.minY },
+		{ x: b.maxX, y: b.maxY },
+		{ x: b.minX, y: b.maxY },
+	];
+	return layoutHandles(b, corners, view, {
+		delete: options.delete ?? true,
+		resize: options.resize,
+		rotate: canRotateGroup(stamps),
+	});
 }
 
 export interface RotateOrbit {
@@ -532,6 +588,51 @@ export function drawItemFrame(
 	}
 	ctx.setLineDash([5 * k, 4 * k]);
 	ctx.strokeStyle = getCanvasThemeColors().border;
+	ctx.lineWidth = 1.5 * k;
+	ctx.stroke();
+	ctx.restore();
+}
+
+/** Frame of a selected group: thin frames of its items and one dashed box around them all */
+export function drawGroupFrame(
+	ctx: CanvasDrawingContext,
+	stamps: StampItem[],
+	U: number,
+	view: HandleView,
+): void {
+	const k = view.canvasPxPerScreenPx > 0 ? view.canvasPxPerScreenPx : 1;
+	const theme = getCanvasThemeColors();
+	ctx.save();
+	ctx.setLineDash([3 * k, 3 * k]);
+	ctx.strokeStyle = theme.subtleRuler;
+	ctx.lineWidth = 1 * k;
+	for (const s of stamps) {
+		const pts = getItemOutline(s, U, ctx);
+		if (pts.length < 4) continue;
+		ctx.beginPath();
+		ctx.moveTo(pts[0].x, pts[0].y);
+		for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
+		ctx.closePath();
+		ctx.stroke();
+	}
+	ctx.restore();
+
+	const inner = getGroupBounds(stamps, U, ctx, k);
+	if (!inner) return;
+	const pad = FRAME_PAD_CSS * k;
+	const x = inner.minX - pad;
+	const y = inner.minY - pad;
+	const w = inner.maxX - inner.minX + pad * 2;
+	const h = inner.maxY - inner.minY + pad * 2;
+	ctx.save();
+	ctx.beginPath();
+	if (typeof ctx.roundRect === 'function') {
+		ctx.roundRect(x, y, w, h, Math.min(FRAME_RADIUS_CSS * k, w / 2, h / 2));
+	} else {
+		ctx.rect(x, y, w, h);
+	}
+	ctx.setLineDash([5 * k, 4 * k]);
+	ctx.strokeStyle = theme.border;
 	ctx.lineWidth = 1.5 * k;
 	ctx.stroke();
 	ctx.restore();

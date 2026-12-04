@@ -2,16 +2,17 @@ import {
 	clampGroupDelta,
 	MultiDragBoundsItem,
 	shouldAddLassoPoint,
+	snapRightAngle,
 } from '@/helpers/geometry.helpers';
 import { getStampCategory } from '@/helpers/stamp.helpers';
 import {
 	clampStampPosition,
-	getMultiSelectionBounds,
 	isOutlineInSelection,
 	isPointInStamp,
 } from '@/services/canvas-renderer.service';
-import { getItemOutline } from '@/services/item-handles.service';
+import { getGroupBounds, getItemOutline } from '@/services/item-handles.service';
 import {
+	isShapeStamp,
 	Point,
 	SelectFilterCategory,
 	SelectionMode,
@@ -26,6 +27,17 @@ export interface MultiDragOffsetItem extends MultiDragBoundsItem {
 	y: number;
 	endX?: number;
 	endY?: number;
+}
+
+/** A resize or turn of a selected group, started from its handle */
+export interface GroupOp {
+	kind: 'resize' | 'rotate';
+	/** Where the finger grabbed the handle */
+	start: Point;
+	/** Fixed point: the group's top-left corner for resize, its centre for a turn */
+	pivot: Point;
+	/** The items as they were at the grab; every move is computed from these */
+	originals: StampItem[];
 }
 
 export interface SelectToolContext {
@@ -46,6 +58,9 @@ export interface SelectToolContext {
 	multiDragOffsets: MultiDragOffsetItem[];
 	activeStamp: StampItem | null;
 	activeOrig: string;
+	groupOp: GroupOp | null;
+	canvasWidth: number;
+	canvasHeight: number;
 	onSelectedCountChange?: (count: number) => void;
 	onSelectStamp: (stamp: StampItem) => void;
 	commitActiveStamp: (save?: boolean) => void;
@@ -53,48 +68,139 @@ export interface SelectToolContext {
 	scheduleRender: () => void;
 }
 
+function selectedStamps(ctx: SelectToolContext): StampItem[] {
+	return ctx.stamps.filter((s) => ctx.selectedStampIds.has(s.id));
+}
+
 /**
- * Attempts to start dragging an already multi-selected group of stamps.
- * Returns true if pointer down occurred inside the group's bounding box.
+ * Starts an operation from a handle of the selected group: move, resize or turn.
+ * The group is never dragged by its body, the same as one item (181)
  */
-export function tryStartMultiDrag(pt: Point, ctx: SelectToolContext): boolean {
-	if (ctx.selectedStampIds.size <= 1 || !ctx.measureCtx) {
-		return false;
-	}
-
+export function startGroupHandle(
+	kind: 'move' | 'resize' | 'rotate',
+	pt: Point,
+	ctx: SelectToolContext,
+): boolean {
 	const measureCtx = ctx.measureCtx;
-	const selectedStamps = ctx.stamps.filter((s) => ctx.selectedStampIds.has(s.id));
-	const bounds = getMultiSelectionBounds(selectedStamps, ctx.u, measureCtx);
-	if (!bounds) {
-		return false;
-	}
-
-	const isInMultiBox =
-		pt.x >= bounds.minX && pt.x <= bounds.maxX && pt.y >= bounds.minY && pt.y <= bounds.maxY;
-
-	if (!isInMultiBox) {
-		return false;
-	}
-
-	ctx.isDraggingMulti = true;
-	ctx.multiDragStartPt = pt;
-	ctx.multiDragOffsets = selectedStamps.map((s) => {
-		const posMin = clampStampPosition(-1e9, -1e9, s, ctx.u, measureCtx);
-		const posMax = clampStampPosition(1e9, 1e9, s, ctx.u, measureCtx);
-		return {
-			id: s.id,
-			x: s.x,
-			y: s.y,
-			endX: s.endX,
-			endY: s.endY,
-			minDx: posMin.x - s.x,
-			maxDx: posMax.x - s.x,
-			minDy: posMin.y - s.y,
-			maxDy: posMax.y - s.y,
-		};
-	});
+	const group = selectedStamps(ctx);
+	if (group.length < 2 || !measureCtx) return false;
 	ctx.dragMoved = false;
+
+	if (kind === 'move') {
+		ctx.isDraggingMulti = true;
+		ctx.multiDragStartPt = pt;
+		ctx.multiDragOffsets = group.map((s) => {
+			const posMin = clampStampPosition(-1e9, -1e9, s, ctx.u, measureCtx);
+			const posMax = clampStampPosition(1e9, 1e9, s, ctx.u, measureCtx);
+			return {
+				id: s.id,
+				x: s.x,
+				y: s.y,
+				endX: s.endX,
+				endY: s.endY,
+				minDx: posMin.x - s.x,
+				maxDx: posMax.x - s.x,
+				minDy: posMin.y - s.y,
+				maxDy: posMax.y - s.y,
+			};
+		});
+		return true;
+	}
+
+	const b = getGroupBounds(group, ctx.u, measureCtx);
+	if (!b) return false;
+	const pivot =
+		kind === 'resize'
+			? { x: b.minX, y: b.minY }
+			: { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
+	ctx.groupOp = { kind, start: pt, pivot, originals: group.map((s) => ({ ...s })) };
 	return true;
+}
+
+function forEachOriginal(
+	ctx: SelectToolContext,
+	op: GroupOp,
+	fn: (item: StampItem, orig: StampItem) => void,
+): void {
+	for (const orig of op.originals) {
+		const item = ctx.stamps.find((s) => s.id === orig.id);
+		if (item) fn(item, orig);
+	}
+}
+
+/** Scales the group from its top-left corner: positions and sizes, line widths stay */
+function scaleGroup(ctx: SelectToolContext, op: GroupOp, r: number): void {
+	const { pivot } = op;
+	forEachOriginal(ctx, op, (item, o) => {
+		item.x = pivot.x + (o.x - pivot.x) * r;
+		item.y = pivot.y + (o.y - pivot.y) * r;
+		if (o.endX !== undefined) item.endX = pivot.x + (o.endX - pivot.x) * r;
+		if (o.endY !== undefined) item.endY = pivot.y + (o.endY - pivot.y) * r;
+		if (isShapeStamp(o)) {
+			if (o.width !== undefined) item.width = o.width * r;
+			if (o.height !== undefined) item.height = o.height * r;
+			if (o.width === undefined && o.shapeType !== 'arrow') item.size = o.size * r;
+		} else {
+			item.size = o.size * r;
+		}
+	});
+}
+
+/** Turns the group around its centre; every item turns with it */
+function rotateGroup(ctx: SelectToolContext, op: GroupOp, delta: number): void {
+	const { pivot } = op;
+	const cos = Math.cos(delta);
+	const sin = Math.sin(delta);
+	const turn = (x: number, y: number) => ({
+		x: pivot.x + (x - pivot.x) * cos - (y - pivot.y) * sin,
+		y: pivot.y + (x - pivot.x) * sin + (y - pivot.y) * cos,
+	});
+	forEachOriginal(ctx, op, (item, o) => {
+		const p = turn(o.x, o.y);
+		item.x = p.x;
+		item.y = p.y;
+		if (o.endX !== undefined && o.endY !== undefined) {
+			const e = turn(o.endX, o.endY);
+			item.endX = e.x;
+			item.endY = e.y;
+		}
+		const angle = (o.rotation || 0) + delta;
+		item.rotation = Math.atan2(Math.sin(angle), Math.cos(angle));
+	});
+}
+
+function applyGroupOp(pt: Point, ctx: SelectToolContext, op: GroupOp): void {
+	if (op.kind === 'rotate') {
+		const a0 = Math.atan2(op.start.y - op.pivot.y, op.start.x - op.pivot.x);
+		const a1 = Math.atan2(pt.y - op.pivot.y, pt.x - op.pivot.x);
+		//! Як і для одного елемента: прилипання до 0/90/180/270°
+		rotateGroup(ctx, op, snapRightAngle(a1 - a0));
+		return;
+	}
+
+	const startDist = Math.max(1, Math.hypot(op.start.x - op.pivot.x, op.start.y - op.pivot.y));
+	const wanted = Math.max(0.2, Math.hypot(pt.x - op.pivot.x, pt.y - op.pivot.y) / startDist);
+	const measureCtx = ctx.measureCtx;
+	const fits = () => {
+		if (!measureCtx) return true;
+		const b = getGroupBounds(selectedStamps(ctx), ctx.u, measureCtx);
+		return (
+			!b ||
+			(b.minX >= 0 && b.minY >= 0 && b.maxX <= ctx.canvasWidth && b.maxY <= ctx.canvasHeight)
+		);
+	};
+	scaleGroup(ctx, op, wanted);
+	if (fits()) return;
+	// The largest scale towards the finger that still fits the canvas
+	let low = Math.min(1, wanted);
+	let high = wanted;
+	for (let i = 0; i < 14; i++) {
+		const mid = (low + high) / 2;
+		scaleGroup(ctx, op, mid);
+		if (fits()) low = mid;
+		else high = mid;
+	}
+	scaleGroup(ctx, op, low);
 }
 
 /**
@@ -166,6 +272,14 @@ export function onSelectMove(pt: Point, ctx: SelectToolContext): boolean {
 			const start = ctx.areaSelectPoints[0] || pt;
 			ctx.areaSelectPoints = [start, pt];
 		}
+		ctx.scheduleRender();
+		return true;
+	}
+
+	// Resize or turn the selected group from its handle
+	if (ctx.groupOp) {
+		ctx.dragMoved = true;
+		applyGroupOp(pt, ctx, ctx.groupOp);
 		ctx.scheduleRender();
 		return true;
 	}
@@ -276,6 +390,17 @@ export function onSelectUp(ctx: SelectToolContext): boolean {
 		return true;
 	}
 
+	// Finish a group resize or turn
+	if (ctx.groupOp) {
+		ctx.groupOp = null;
+		if (ctx.dragMoved) {
+			ctx.dragMoved = false;
+			ctx.saveHistory();
+		}
+		ctx.scheduleRender();
+		return true;
+	}
+
 	// Finish multi-selection group drag
 	if (ctx.isDraggingMulti) {
 		ctx.isDraggingMulti = false;
@@ -296,6 +421,12 @@ export function onSelectUp(ctx: SelectToolContext): boolean {
  * Resets any active select tool interaction (called during gesture interruptions or cancel).
  */
 export function onSelectCancel(ctx: SelectToolContext): void {
+	if (ctx.groupOp) {
+		const op = ctx.groupOp;
+		ctx.groupOp = null;
+		// Put the group back as it was at the grab
+		forEachOriginal(ctx, op, (item, o) => Object.assign(item, o));
+	}
 	if (ctx.isAreaSelecting) {
 		ctx.isAreaSelecting = false;
 		ctx.areaSelectPoints = [];
