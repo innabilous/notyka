@@ -1008,10 +1008,6 @@ export function NoteEditor() {
 		}
 	}, [rulersCount, showToast]);
 
-	const handleDeleteSelected = useCallback(() => {
-		stageRef.current?.deleteSelectedStamps();
-	}, []);
-
 	const handleCancelAutoAnnotate = useCallback(() => {
 		stageRef.current?.setPreviewStamps(null);
 		setIsAutoAnnotateMode(false);
@@ -1268,6 +1264,15 @@ export function NoteEditor() {
 		[handleChangeStampCategory, showToast, stampCategory, visibleStampCategories],
 	);
 	const interfaceMode = detectInterfaceMode({ visibleTools, visibleStampCategories });
+
+	//! «Вибір» з одним елементом: нижня панель редагує саме його, як у штампі, але лише
+	//! в його розділі (перемкнути розділ тут не можна — це змінило б інший елемент)
+	const isEditingSelectedItem = currentMode === 'select' && selectedStampsCount === 1;
+	const selectedItemCategories = useMemo(() => {
+		const only = { ...visibleStampCategories };
+		for (const id of STAMP_CATEGORY_IDS) only[id] = id === stampCategory;
+		return only;
+	}, [stampCategory, visibleStampCategories]);
 
 	const handleChangeInterfaceMode = useCallback(
 		(mode: InterfaceMode) => {
@@ -1768,7 +1773,6 @@ export function NoteEditor() {
 				onToggleAreaSelect={() => setAreaSelectEnabled((prev) => !prev)}
 				onChangeSelectionShape={setSelectionShape}
 				onChangeSelectionMode={setSelectionMode}
-				onDeleteSelected={handleDeleteSelected}
 				onUndo={() => stageRef.current?.undo()}
 				onRedo={() => stageRef.current?.redo()}
 				onToggleMenu={handleToggleMenu}
@@ -1952,7 +1956,7 @@ export function NoteEditor() {
 				</Box>
 			) : (
 				<Box component="footer">
-					{currentMode === 'stamp' && (
+					{(currentMode === 'stamp' || isEditingSelectedItem) && (
 						<StampSettings
 							selectedNote={selectedNote}
 							selectedAccidental={selectedAccidental}
@@ -1965,7 +1969,9 @@ export function NoteEditor() {
 							selectedChordBassAccidental={selectedChordBassAccidental}
 							activeStampText={activeStampText}
 							category={stampCategory}
-							visibleCategories={visibleStampCategories}
+							visibleCategories={
+								isEditingSelectedItem ? selectedItemCategories : visibleStampCategories
+							}
 							customStamps={customStamps}
 							customText={customText}
 							onChangeCategory={handleChangeStampCategory}
@@ -2001,7 +2007,7 @@ export function NoteEditor() {
 						/>
 					)}
 
-					{currentMode === 'select' && (
+					{currentMode === 'select' && !isEditingSelectedItem && (
 						<SelectCategoryBar
 							category={activeSelectFilterCategory}
 							availableCategories={availableStampCategories}

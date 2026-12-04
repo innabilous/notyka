@@ -1,8 +1,8 @@
 'use client';
 
-import { Box, Indicator, UnstyledButton } from '@mantine/core';
+import { Box, UnstyledButton } from '@mantine/core';
 import clsx from 'clsx';
-import { BoxSelect, LassoSelect, MousePointerSquareDashed, Trash2 } from 'lucide-react';
+import { BoxSelect, LassoSelect, MousePointerSquareDashed } from 'lucide-react';
 import { SelectionMode, SelectionShape } from '@/types/editor.types';
 import classes from './select-settings.module.css';
 
@@ -10,22 +10,18 @@ interface SelectSettingsProps {
 	areaSelectEnabled: boolean;
 	selectionShape: SelectionShape;
 	selectionMode: SelectionMode;
-	selectedCount: number;
 	onToggleAreaSelect: () => void;
 	onChangeShape: (shape: SelectionShape) => void;
 	onChangeMode: (mode: SelectionMode) => void;
-	onDeleteSelected: () => void;
 }
 
 export function SelectSettings({
 	areaSelectEnabled,
 	selectionShape,
 	selectionMode,
-	selectedCount,
 	onToggleAreaSelect,
 	onChangeShape,
 	onChangeMode,
-	onDeleteSelected,
 }: SelectSettingsProps) {
 	return (
 		<Box id="select-settings" className={classes.root} aria-label="Панель налаштувань виділення">
@@ -146,21 +142,6 @@ export function SelectSettings({
 						</UnstyledButton>
 					</Box>
 				</>
-			)}
-
-			{/* Delete selected items button with indicator badge */}
-			{selectedCount > 0 && (
-				<UnstyledButton
-					className="select-setting-btn danger"
-					onClick={onDeleteSelected}
-					title={`Видалити виділені елементи (${selectedCount})`}
-					aria-label={`Видалити виділені елементи (${selectedCount})`}
-				>
-					<Indicator inline label={selectedCount} size={16} color="#ef4444" offset={-2}>
-						<Trash2 className="icon" />
-					</Indicator>
-					<span className="btn-label">Видалити</span>
-				</UnstyledButton>
 			)}
 		</Box>
 	);

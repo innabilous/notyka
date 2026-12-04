@@ -33,6 +33,7 @@ interface TopToolbarProps {
 	areaSelectEnabled?: boolean;
 	selectionShape?: SelectionShape;
 	selectionMode?: SelectionMode;
+	/** Selected items in select mode; exactly one shows its colors and size here */
 	selectedCount?: number;
 	rulersVisible?: boolean;
 	rulersSnap?: boolean;
@@ -70,7 +71,6 @@ interface TopToolbarProps {
 	onToggleAreaSelect?: () => void;
 	onChangeSelectionShape?: (shape: SelectionShape) => void;
 	onChangeSelectionMode?: (mode: SelectionMode) => void;
-	onDeleteSelected?: () => void;
 	onToggleRulersVisible?: () => void;
 	onToggleRulersSnap?: () => void;
 	onToggleRulersSnapItems?: () => void;
@@ -137,7 +137,6 @@ export function TopToolbar({
 	onToggleAreaSelect,
 	onChangeSelectionShape,
 	onChangeSelectionMode,
-	onDeleteSelected,
 	onSyncCategorySizes,
 	onToggleRulersVisible,
 	onToggleRulersSnap,
@@ -223,16 +222,15 @@ export function TopToolbar({
 							</UnstyledButton>
 						</Box>
 					)
-				) : currentMode === 'select' ? (
+				) : currentMode === 'select' && selectedCount !== 1 ? (
+					//! Видалення — лише кошиком на рамці; тут тільки інструменти виділення
 					<SelectSettings
 						areaSelectEnabled={areaSelectEnabled}
 						selectionShape={selectionShape}
 						selectionMode={selectionMode}
-						selectedCount={selectedCount}
 						onToggleAreaSelect={() => onToggleAreaSelect?.()}
 						onChangeShape={(s) => onChangeSelectionShape?.(s)}
 						onChangeMode={(m) => onChangeSelectionMode?.(m)}
-						onDeleteSelected={() => onDeleteSelected?.()}
 					/>
 				) : (
 					<BrushSettings
@@ -254,7 +252,7 @@ export function TopToolbar({
 						onToggleLock={onToggleLock}
 						onTogglePalette={onTogglePalette}
 						onToggleSideSlider={onToggleSideSlider}
-						onSyncCategorySizes={onSyncCategorySizes}
+						onSyncCategorySizes={currentMode === 'stamp' ? onSyncCategorySizes : undefined}
 					/>
 				)}
 			</Box>
