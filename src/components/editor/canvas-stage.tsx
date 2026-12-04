@@ -67,8 +67,12 @@ import {
 	startGroupHandle,
 } from '@/services/editor-tools/select-tool.service';
 import {
+	LONG_PRESS_MS,
+	PendingPress,
 	StampToolContext,
+	activatePressedStamp,
 	getHandleView,
+	shouldShowItemHandles,
 	onStampCancel,
 	onStampDown,
 	onStampMove,
@@ -328,6 +332,10 @@ export function CanvasStage({
 	const getStamps = () => extractStampsFromLayers(layersRef.current);
 	const activeStampRef = useRef<StampItem | null>(null);
 	const activeOrigRef = useRef<string>('');
+	//! Ручки штампа — лише на запит: дотик по ньому або довге натискання (189)
+	const handlesShownRef = useRef<boolean>(false);
+	const pendingPressRef = useRef<PendingPress | null>(null);
+	const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const rulersListRef = useRef<RulerItem[]>([]);
 	const previewStampsRef = useRef<StampItem[] | null>(null);
 	const previewRulersRef = useRef<RulerItem[] | null>(null);
@@ -673,7 +681,11 @@ export function CanvasStage({
 			if (!grabbed && !isDraggingBody) {
 				drawItemFrame(ctx, activeItem, uRef.current, view);
 			}
-			if (!isDraggingBody) {
+			const showHandles = shouldShowItemHandles(activeItem, {
+				currentMode,
+				handlesShown: handlesShownRef.current,
+			});
+			if (!isDraggingBody && (showHandles || grabbed)) {
 				drawItemHandles(
 					ctx,
 					getItemHandles(activeItem, uRef.current, ctx, view),
@@ -1536,6 +1548,8 @@ export function CanvasStage({
 			rulers: rulersListRef.current,
 			activeStamp: activeStampRef.current,
 			activeOrig: activeOrigRef.current,
+			handlesShown: handlesShownRef.current,
+			pendingPress: pendingPressRef.current,
 			dragStartPt: dragStartPtRef.current,
 			dragOffset: dragOffsetRef.current,
 			dragMoved: dragMovedRef.current,
@@ -1597,6 +1611,31 @@ export function CanvasStage({
 		],
 	);
 
+	const cancelLongPress = useCallback(() => {
+		if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+		longPressTimerRef.current = null;
+	}, []);
+
+	// Long press on a placed stamp picks it for editing, with handles, without leaving the stamp tool
+	const startLongPress = useCallback(() => {
+		cancelLongPress();
+		longPressTimerRef.current = setTimeout(() => {
+			longPressTimerRef.current = null;
+			if (!pendingPressRef.current) return;
+			const ctx = getStampToolContext();
+			if (activatePressedStamp(ctx)) {
+				activeStampRef.current = ctx.activeStamp;
+				activeOrigRef.current = ctx.activeOrig;
+				handlesShownRef.current = ctx.handlesShown;
+				if ('vibrate' in navigator) navigator.vibrate(15);
+			}
+			pendingPressRef.current = ctx.pendingPress;
+			scheduleRender();
+		}, LONG_PRESS_MS);
+	}, [cancelLongPress, getStampToolContext, scheduleRender]);
+
+	useEffect(() => cancelLongPress, [cancelLongPress]);
+
 	const placeStamp = useCallback(
 		(pt: Point) => {
 			dragStartPtRef.current = pt;
@@ -1652,7 +1691,9 @@ export function CanvasStage({
 			const stCtxForHandles = getStampToolContext();
 			const activeItem = activeStampRef.current;
 			const hitHandle =
-				activeItem !== null && stCtxForHandles.measureCtx !== null
+				activeItem !== null &&
+				stCtxForHandles.measureCtx !== null &&
+				shouldShowItemHandles(activeItem, stCtxForHandles)
 					? hitItemHandle(
 							pt,
 							getItemHandles(
@@ -1708,6 +1749,9 @@ export function CanvasStage({
 				isDrawingStampRef.current = stCtx.isDrawingStamp;
 				currentDrawingPathRef.current = stCtx.currentDrawingPath;
 				selectedStampIdsRef.current = stCtx.selectedStampIds;
+				handlesShownRef.current = stCtx.handlesShown;
+				pendingPressRef.current = stCtx.pendingPress;
+				if (stCtx.pendingPress) startLongPress();
 				//! onStampDown малює ще зі старими refs: без цього щойно поставлений штамп
 				//! лишався без рамки й ручок до наступного перемальовування
 				scheduleRender();
@@ -1727,6 +1771,7 @@ export function CanvasStage({
 		},
 		[
 			commitActiveStamp,
+			startLongPress,
 			currentMode,
 			deleteSelectedStamps,
 			getSelectToolContext,
@@ -1741,7 +1786,17 @@ export function CanvasStage({
 		(pt: Point) => {
 			if (grabPointRef.current) grabPointRef.current = pt;
 			const ctx = getStampToolContext();
+			const wasPending = pendingPressRef.current !== null;
 			if (onStampMove(pt, ctx)) {
+				if (wasPending) {
+					// Finger slid off a placed stamp: a new stamp was placed and is dragged now
+					pendingPressRef.current = ctx.pendingPress;
+					activeStampRef.current = ctx.activeStamp;
+					activeOrigRef.current = ctx.activeOrig;
+					handlesShownRef.current = ctx.handlesShown;
+					dragStartPtRef.current = ctx.dragStartPt;
+					isDraggingStampRef.current = ctx.isDraggingStamp;
+				}
 				dragMovedRef.current = ctx.dragMoved;
 				dragOffsetRef.current = ctx.dragOffset;
 				activeSnapGuideRef.current = ctx.activeSnapGuide;
@@ -1986,8 +2041,10 @@ export function CanvasStage({
 				saveHistory();
 			}
 		}
+		cancelLongPress();
 		const stCtx = getStampToolContext();
 		onStampCancel(stCtx);
+		pendingPressRef.current = stCtx.pendingPress;
 		isDrawingStampRef.current = stCtx.isDrawingStamp;
 		currentDrawingPathRef.current = stCtx.currentDrawingPath;
 		isDraggingStampRef.current = stCtx.isDraggingStamp;
@@ -1999,6 +2056,7 @@ export function CanvasStage({
 		dragMovedRef.current = false;
 		scheduleRender();
 	}, [
+		cancelLongPress,
 		getSelectToolContext,
 		getShapeToolContext,
 		getStampToolContext,
@@ -2080,8 +2138,13 @@ export function CanvasStage({
 			return;
 		}
 
+		cancelLongPress();
 		const stCtx = getStampToolContext();
 		onStampUp(stCtx);
+		pendingPressRef.current = stCtx.pendingPress;
+		activeStampRef.current = stCtx.activeStamp;
+		activeOrigRef.current = stCtx.activeOrig;
+		handlesShownRef.current = stCtx.handlesShown;
 		isDraggingStampRef.current = stCtx.isDraggingStamp;
 		isDraggingHandleRef.current = stCtx.isDraggingHandle;
 		isDraggingResizeRef.current = stCtx.isDraggingResize;
@@ -2092,6 +2155,7 @@ export function CanvasStage({
 		// Frame and handles hide while dragging; bring them back once the finger is up
 		scheduleRender();
 	}, [
+		cancelLongPress,
 		currentMode,
 		finalizeDrawingStamp,
 		getEraserToolContext,

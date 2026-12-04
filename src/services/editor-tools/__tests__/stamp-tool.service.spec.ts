@@ -3,9 +3,11 @@ import { getFrameAnchor, getItemHandles } from '@/services/item-handles.service'
 import {
 	getHandleView,
 	onStampCancel,
+	activatePressedStamp,
 	onStampDown,
 	onStampMove,
 	onStampUp,
+	shouldShowItemHandles,
 	StampToolContext,
 } from '@/services/editor-tools/stamp-tool.service';
 import { LayerState } from '@/helpers/stroke-layers.helpers';
@@ -64,6 +66,8 @@ function createTestContext(overrides: Partial<StampToolContext> = {}): StampTool
 		rulers: [],
 		activeStamp: null,
 		activeOrig: '',
+		handlesShown: true,
+		pendingPress: null,
 		dragStartPt: null,
 		dragOffset: { x: 0, y: 0 },
 		dragMoved: false,
@@ -115,33 +119,83 @@ describe('stamp-tool.service', () => {
 			expect(ctx.render).toHaveBeenCalled();
 		});
 
-		it('places a new stamp over an existing one in stamp mode', () => {
+		it('places a new stamp over an existing one on a short tap', () => {
 			const s1 = createStamp('s1', 100, 100);
 			const ctx = createTestContext({
 				layers: [{ type: 'stamp', id: 's1', stamp: s1 }],
 				activeStampText: 'B',
 			});
 
-			const handled = onStampDown({ x: 100, y: 100 }, ctx);
-			expect(handled).toBe(true);
+			expect(onStampDown({ x: 100, y: 100 }, ctx)).toBe(true);
+			// Waits for the finger: a long press would edit this stamp instead
+			expect(ctx.pendingPress?.stampId).toBe('s1');
+			expect(ctx.layers).toHaveLength(1);
+
+			onStampUp(ctx);
 			expect(ctx.layers).toHaveLength(2);
 			expect(ctx.activeStamp?.text).toBe('B');
-			expect(ctx.selectedStampIds.size).toBe(0);
+			expect(ctx.handlesShown).toBe(false);
 			expect(ctx.onSelectStamp).not.toHaveBeenCalled();
 			expect({ x: s1.x, y: s1.y }).toEqual({ x: 100, y: 100 });
 		});
 
-		it('places a new stamp instead of dragging the active one by its body in stamp mode', () => {
+		it('places and drags a new stamp when the finger slides off a placed one', () => {
+			const s1 = createStamp('s1', 100, 100);
+			const ctx = createTestContext({ layers: [{ type: 'stamp', id: 's1', stamp: s1 }] });
+
+			onStampDown({ x: 100, y: 100 }, ctx);
+			onStampMove({ x: 160, y: 140 }, ctx);
+			expect(ctx.pendingPress).toBeNull();
+			expect(ctx.layers).toHaveLength(2);
+			expect(ctx.activeStamp).not.toBe(s1);
+			expect({ x: s1.x, y: s1.y }).toEqual({ x: 100, y: 100 });
+		});
+
+		it('picks a placed stamp for editing on a long press', () => {
+			const s1 = createStamp('s1', 100, 100);
+			const ctx = createTestContext({
+				layers: [{ type: 'stamp', id: 's1', stamp: s1 }],
+				handlesShown: false,
+			});
+
+			onStampDown({ x: 100, y: 100 }, ctx);
+			expect(activatePressedStamp(ctx)).toBe(true);
+			expect(ctx.activeStamp).toBe(s1);
+			expect(ctx.handlesShown).toBe(true);
+			expect(ctx.onSelectStamp).toHaveBeenCalledWith(s1);
+			onStampUp(ctx);
+			expect(ctx.layers).toHaveLength(1);
+		});
+
+		it('toggles the handles of the active stamp on a tap instead of placing over it', () => {
 			const s1 = createStamp('s1', 100, 100);
 			const ctx = createTestContext({
 				layers: [{ type: 'stamp', id: 's1', stamp: s1 }],
 				activeStamp: s1,
+				handlesShown: false,
 			});
 
 			onStampDown({ x: 100, y: 100 }, ctx);
-			expect(ctx.commitActiveStamp).toHaveBeenCalledWith(false);
-			expect(ctx.layers).toHaveLength(2);
-			expect(ctx.activeStamp).not.toBe(s1);
+			expect(ctx.handlesShown).toBe(true);
+			onStampUp(ctx);
+			onStampDown({ x: 100, y: 100 }, ctx);
+			expect(ctx.handlesShown).toBe(false);
+			expect(ctx.layers).toHaveLength(1);
+			expect(ctx.activeStamp).toBe(s1);
+		});
+
+		it('hides the handles of a placed note but keeps them for shapes', () => {
+			const note = createStamp('n', 0, 0);
+			const shape: StampItem = { ...note, id: 'r', shapeType: 'rect', width: 10, height: 10 };
+			const stampMode: Pick<StampToolContext, 'currentMode' | 'handlesShown'> = {
+				currentMode: 'stamp',
+				handlesShown: false,
+			};
+			expect(shouldShowItemHandles(note, stampMode)).toBe(false);
+			expect(shouldShowItemHandles(shape, stampMode)).toBe(true);
+			expect(shouldShowItemHandles(note, { currentMode: 'select', handlesShown: false })).toBe(
+				true,
+			);
 		});
 
 		it('leaves a touch on an item body in select mode to the select tool', () => {

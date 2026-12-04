@@ -13,6 +13,7 @@ import {
 	calculateStampBox,
 	clampStampPosition,
 	getStampItemHorizontalSnap,
+	isPointInStamp,
 } from '@/services/canvas-renderer.service';
 import {
 	FrameCorner,
@@ -41,6 +42,15 @@ import {
 } from '@/types/editor.types';
 
 export type CornerResizePosition = FrameCorner;
+
+/** A touch on a placed stamp in the stamp tool: a tap places a stamp, a long press edits it */
+export interface PendingPress {
+	pt: Point;
+	stampId: string;
+}
+
+/** How long a finger must rest on a stamp to pick it for editing */
+export const LONG_PRESS_MS = 450;
 export type ResizeSide = 'left' | 'right';
 
 export interface StampToolContext<TCanvas = HTMLCanvasElement> {
@@ -70,6 +80,9 @@ export interface StampToolContext<TCanvas = HTMLCanvasElement> {
 	// State
 	activeStamp: StampItem | null;
 	activeOrig: string;
+	/** Stamp tool: handles of the active stamp are shown only on request (189) */
+	handlesShown: boolean;
+	pendingPress: PendingPress | null;
 	dragStartPt: Point | null;
 	dragOffset: Point;
 	dragMoved: boolean;
@@ -101,6 +114,38 @@ export interface StampToolContext<TCanvas = HTMLCanvasElement> {
 	saveHistory: () => void;
 	render: () => void;
 	scheduleRender: () => void;
+}
+
+/**
+ * Whether the active item shows its handles. In the stamp tool a placed note shows only its frame,
+ * so the handles do not cover the place for the next one; shapes and drawings keep them
+ */
+export function shouldShowItemHandles(
+	item: StampItem,
+	ctx: Pick<StampToolContext, 'currentMode' | 'handlesShown'>,
+): boolean {
+	return (
+		ctx.currentMode !== 'stamp' ||
+		ctx.handlesShown ||
+		isShapeStamp(item) ||
+		Boolean(item.isDrawing)
+	);
+}
+
+/** Long press finished on a placed stamp: it becomes the active one, with handles */
+export function activatePressedStamp(ctx: StampToolContext): boolean {
+	const press = ctx.pendingPress;
+	ctx.pendingPress = null;
+	if (!press) return false;
+	const layer = ctx.layers.find((l) => l.type === 'stamp' && l.id === press.stampId);
+	if (!layer || layer.type !== 'stamp') return false;
+	ctx.commitActiveStamp(false);
+	ctx.activeStamp = layer.stamp;
+	ctx.activeOrig = JSON.stringify(layer.stamp);
+	ctx.handlesShown = true;
+	ctx.onSelectStamp(layer.stamp);
+	ctx.render();
+	return true;
 }
 
 export function getHandleView(ctx: StampToolContext): HandleView {
@@ -201,7 +246,7 @@ export function onStampDown(pt: Point, ctx: StampToolContext): boolean {
 	// 1. Handles of the active item (move, resize, rotate, arrow ends)
 	//! Усі ручки тепер з одного джерела (item-handles.service): однакові для всіх типів,
 	//! розміри в CSS px
-	if (active) {
+	if (active && shouldShowItemHandles(active, ctx)) {
 		const handle = hitItemHandle(
 			pt,
 			getItemHandles(active, ctx.u, measureCtx, getHandleView(ctx)),
@@ -227,6 +272,24 @@ export function onStampDown(pt: Point, ctx: StampToolContext): boolean {
 	// In select mode, clicking empty space was handled prior to onStampDown or returns false
 	if (ctx.currentMode === 'select') {
 		return false;
+	}
+
+	//! Дотик по штампу в рамці показує або ховає його ручки, а не ставить новий поверх (189).
+	//! Дотик по іншому штампу чекає: коротко — новий штамп, довго — редагувати цей
+	if (ctx.stampCategory !== 'draw' && ctx.stampCategory !== 'shapes') {
+		if (active && !isShapeStamp(active) && isPointInStamp(pt, active, ctx.u, measureCtx)) {
+			ctx.handlesShown = !ctx.handlesShown;
+			ctx.render();
+			return true;
+		}
+		const stamps = extractStampsFromLayers(ctx.layers);
+		for (let i = stamps.length - 1; i >= 0; i--) {
+			const st = stamps[i];
+			if (st !== active && !st.isDrawing && isPointInStamp(pt, st, ctx.u, measureCtx)) {
+				ctx.pendingPress = { pt, stampId: st.id };
+				return true;
+			}
+		}
 	}
 
 	// 4. Freehand drawing stamp category
@@ -307,6 +370,11 @@ export function onStampDown(pt: Point, ctx: StampToolContext): boolean {
 	}
 
 	// 5. Create new stamp at clicked position
+	return placeNewStamp(pt, ctx, measureCtx);
+}
+
+/** Places a new stamp of the current kind at `pt`; it stays in its frame, handles hidden */
+function placeNewStamp(pt: Point, ctx: StampToolContext, measureCtx: StampMeasureContext): boolean {
 	ctx.commitActiveStamp(false);
 	const stampText = ctx.activeStampText ?? '';
 	if (!stampText.trim()) {
@@ -366,6 +434,7 @@ export function onStampDown(pt: Point, ctx: StampToolContext): boolean {
 	newStamp.y = clamped.y;
 	ctx.activeStamp = newStamp;
 	ctx.activeOrig = JSON.stringify(newStamp);
+	ctx.handlesShown = false;
 	ctx.layers.push({
 		type: 'stamp',
 		id: newStamp.id,
@@ -386,6 +455,17 @@ export function onStampDown(pt: Point, ctx: StampToolContext): boolean {
  * Handles pointer move for active stamp dragging, rotating, and resizing.
  */
 export function onStampMove(pt: Point, ctx: StampToolContext): boolean {
+	// A finger that slides off a placed stamp places a new one there and drags it, as on empty space
+	const press = ctx.pendingPress;
+	if (press && ctx.measureCtx) {
+		const moved =
+			(Math.hypot(pt.x - press.pt.x, pt.y - press.pt.y) * ctx.scale) / ctx.pixelsPerCssPixel;
+		if (moved < DRAG_SLOP) return true;
+		ctx.pendingPress = null;
+		ctx.dragStartPt = press.pt;
+		placeNewStamp(press.pt, ctx, ctx.measureCtx);
+	}
+
 	const active = ctx.activeStamp;
 	if (!active || !ctx.measureCtx) return false;
 
@@ -656,6 +736,13 @@ export function onStampMove(pt: Point, ctx: StampToolContext): boolean {
  * Handles pointer up for stamp dragging and drawing stamps.
  */
 export function onStampUp(ctx: StampToolContext): void {
+	// A short tap on a placed stamp still places a new stamp there
+	const press = ctx.pendingPress;
+	if (press && ctx.measureCtx) {
+		ctx.pendingPress = null;
+		placeNewStamp(press.pt, ctx, ctx.measureCtx);
+	}
+
 	if (ctx.isDrawingStamp) {
 		ctx.isDrawingStamp = false;
 		if (ctx.currentDrawingPath.length > 0) {
@@ -685,6 +772,7 @@ export function onStampUp(ctx: StampToolContext): void {
  * Cancels active stamp interactions (called on interruption or gesture).
  */
 export function onStampCancel(ctx: StampToolContext): void {
+	ctx.pendingPress = null;
 	if (ctx.isDrawingStamp) {
 		ctx.isDrawingStamp = false;
 		ctx.currentDrawingPath = [];
