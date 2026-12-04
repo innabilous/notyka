@@ -34,8 +34,6 @@ export interface EditorSettings {
 	customStamps?: string[];
 	sizeLocked: boolean;
 	noteSizes: Record<string, number>;
-	deleteBtnOn: boolean;
-	resizeHandlesOn?: boolean;
 	visibleTools?: Record<ToolMode, boolean>;
 	visibleStampCategories?: Record<StampCategory, boolean>;
 	/** Remembered «custom» interface set, restored when the user returns from a preset */

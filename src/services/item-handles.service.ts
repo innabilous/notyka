@@ -44,12 +44,6 @@ export interface HandleView {
 	canvasHeight: number;
 }
 
-export interface HandleOptions {
-	resize: boolean;
-	/** «Кошик на штампі» setting; on by default */
-	delete?: boolean;
-}
-
 // Sizes in on-screen CSS pixels, so handles look and feel the same at any zoom and photo size
 export const HANDLE_HIT_RADIUS_CSS = 22;
 const HANDLE_RADIUS_CSS = 12;
@@ -371,7 +365,6 @@ export function getItemHandles(
 	U: number,
 	measureCtx: StampMeasureContext,
 	view: HandleView,
-	options: HandleOptions,
 ): ItemHandle[] {
 	const k = view.canvasPxPerScreenPx > 0 ? view.canvasPxPerScreenPx : 1;
 	const b = getItemBounds(stamp, U, measureCtx, k);
@@ -379,12 +372,12 @@ export function getItemHandles(
 	const corners = frame ? frameCorners(frame) : [];
 	const isArrow = isShapeStamp(stamp) && stamp.shapeType === 'arrow';
 	const handles = layoutHandles(b, corners, view, {
-		delete: options.delete ?? true,
-		resize: options.resize && !isArrow,
+		delete: true,
+		resize: !isArrow,
 		rotate: canRotateItem(stamp),
 	});
 
-	if (isArrow && options.resize) {
+	if (isArrow) {
 		const hit = HANDLE_HIT_RADIUS_CSS * k;
 		const r = HANDLE_RADIUS_CSS * k;
 		const clampX = (x: number) => Math.max(r, Math.min(view.canvasWidth - r, x));
@@ -448,7 +441,6 @@ export function getGroupHandles(
 	U: number,
 	measureCtx: StampMeasureContext,
 	view: HandleView,
-	options: HandleOptions,
 ): ItemHandle[] {
 	const k = view.canvasPxPerScreenPx > 0 ? view.canvasPxPerScreenPx : 1;
 	const inner = getGroupBounds(stamps, U, measureCtx, k);
@@ -467,8 +459,8 @@ export function getGroupHandles(
 		{ x: b.minX, y: b.maxY },
 	];
 	return layoutHandles(b, corners, view, {
-		delete: options.delete ?? true,
-		resize: options.resize,
+		delete: true,
+		resize: true,
 		rotate: canRotateGroup(stamps),
 	});
 }

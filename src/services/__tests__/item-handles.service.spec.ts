@@ -61,7 +61,7 @@ const byKind = (handles: ItemHandle[], kind: ItemHandle['kind']) =>
 
 describe('item-handles.service', () => {
 	it.each([0.5, 1, 3])('keeps the touch zone at 44 CSS px at canvas/screen ratio %s', (k) => {
-		const handles = getItemHandles(rect(), 1, createMeasureCtx(), view(k), { resize: true });
+		const handles = getItemHandles(rect(), 1, createMeasureCtx(), view(k));
 		for (const h of handles) {
 			expect(h.hitRadius / k).toBe(HANDLE_HIT_RADIUS_CSS);
 		}
@@ -71,7 +71,7 @@ describe('item-handles.service', () => {
 		const ctx = createMeasureCtx();
 		const item = rect();
 		const bounds = getItemBounds(item, 1, ctx);
-		const handles = getItemHandles(item, 1, ctx, view(), { resize: true });
+		const handles = getItemHandles(item, 1, ctx, view());
 		expect(handles.map((h) => h.kind).sort()).toEqual(['delete', 'move', 'resize', 'rotate']);
 		for (const h of handles.filter((x) => x.kind !== 'delete')) {
 			expect(h.y).toBeGreaterThan(bounds.maxY);
@@ -87,7 +87,7 @@ describe('item-handles.service', () => {
 		const ctx = createMeasureCtx();
 		const item = rect({ y: 960 });
 		const bounds = getItemBounds(item, 1, ctx);
-		const handles = getItemHandles(item, 1, ctx, view(), { resize: true });
+		const handles = getItemHandles(item, 1, ctx, view());
 		for (const h of handles.filter((x) => x.kind !== 'delete')) {
 			expect(h.y).toBeLessThan(bounds.minY);
 		}
@@ -106,13 +106,8 @@ describe('item-handles.service', () => {
 
 	it('gives notes no rotate handle', () => {
 		expect(canRotateItem(note())).toBe(false);
-		const handles = getItemHandles(note(), 1, createMeasureCtx(), view(), { resize: true });
+		const handles = getItemHandles(note(), 1, createMeasureCtx(), view());
 		expect(byKind(handles, 'rotate')).toBeUndefined();
-	});
-
-	it('hides the resize handle when resize handles are off', () => {
-		const handles = getItemHandles(note(), 1, createMeasureCtx(), view(), { resize: false });
-		expect(handles.map((h) => h.kind)).toEqual(['move', 'delete']);
 	});
 
 	it('puts arrow resize handles on its ends', () => {
@@ -123,7 +118,7 @@ describe('item-handles.service', () => {
 			endX: 700,
 			endY: 520,
 		});
-		const handles = getItemHandles(arrow, 1, createMeasureCtx(), view(), { resize: true });
+		const handles = getItemHandles(arrow, 1, createMeasureCtx(), view());
 		const start = byKind(handles, 'arrow-start');
 		const end = byKind(handles, 'arrow-end');
 		if (!start || !end) throw new Error('no arrow handles');
@@ -136,7 +131,7 @@ describe('item-handles.service', () => {
 	});
 
 	it('hits each handle at its own centre even on a tiny note', () => {
-		const handles = getItemHandles(note(), 1, createMeasureCtx(), view(), { resize: true });
+		const handles = getItemHandles(note(), 1, createMeasureCtx(), view());
 		for (const h of handles) {
 			expect(hitItemHandle({ x: h.x, y: h.y }, handles)?.kind).toBe(h.kind);
 		}
@@ -156,7 +151,7 @@ describe('item-handles.service', () => {
 	});
 
 	it('misses when the pointer is outside every touch zone', () => {
-		const handles = getItemHandles(note(), 1, createMeasureCtx(), view(), { resize: true });
+		const handles = getItemHandles(note(), 1, createMeasureCtx(), view());
 		expect(hitItemHandle({ x: 0, y: 0 }, handles)).toBeNull();
 	});
 });

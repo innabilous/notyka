@@ -48,8 +48,6 @@ export interface StampToolContext<TCanvas = HTMLCanvasElement> {
 	stampCategory?: StampCategory;
 	selectedShape?: ShapeType;
 	selectFilterCategory?: SelectFilterCategory;
-	deleteBtnOn?: boolean;
-	resizeHandlesOn?: boolean;
 	rulersSnap?: boolean;
 	rulersSnapItems?: boolean;
 	drawDuplicateMode?: boolean;
@@ -206,10 +204,7 @@ export function onStampDown(pt: Point, ctx: StampToolContext): boolean {
 	if (active) {
 		const handle = hitItemHandle(
 			pt,
-			getItemHandles(active, ctx.u, measureCtx, getHandleView(ctx), {
-				resize: ctx.resizeHandlesOn ?? true,
-				delete: ctx.deleteBtnOn ?? true,
-			}),
+			getItemHandles(active, ctx.u, measureCtx, getHandleView(ctx)),
 		);
 		if (handle) {
 			if (handle.kind === 'delete') {

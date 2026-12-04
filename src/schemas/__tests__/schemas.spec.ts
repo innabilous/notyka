@@ -49,7 +49,6 @@ describe('Zod schemas boundary validation', () => {
 			noteNamingSystem: 'solfege-uk',
 			sizeLocked: false,
 			noteSizes: { До: 28 },
-			deleteBtnOn: true,
 			selectedShape: 'rect',
 			shapeSizes: { rect: 2, circle: 2, arrow: 2 },
 			shapeColors: {
@@ -144,7 +143,6 @@ describe('Zod schemas negative cases', () => {
 		selectedAccidental: '',
 		sizeLocked: true,
 		noteSizes: {},
-		deleteBtnOn: true,
 		selectedShape: 'rect',
 		shapeSizes: { rect: 2, circle: 2, arrow: 2 },
 		shapeColors: {

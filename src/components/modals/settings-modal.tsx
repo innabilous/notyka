@@ -23,7 +23,6 @@ import {
 	Gauge,
 	Layers,
 	ListOrdered,
-	Maximize2,
 	Monitor,
 	Moon,
 	MousePointer,
@@ -72,14 +71,10 @@ interface SettingsModalProps {
 	opened: boolean;
 	visibleTools: Record<ToolMode, boolean>;
 	visibleStampCategories: Record<StampCategory, boolean>;
-	deleteBtnOn: boolean;
-	resizeHandlesOn: boolean;
 	compactRulers?: boolean;
 	noteNamingSystem?: NoteNamingSystem;
 	onToggleTool: (tool: ToolMode) => void;
 	onToggleStampCategory: (category: StampCategory) => void;
-	onToggleDeleteBtn: () => void;
-	onToggleResizeHandles: () => void;
 	onToggleCompactRulers?: () => void;
 	onChangeNoteNamingSystem?: (system: NoteNamingSystem) => void;
 	interfaceMode: InterfaceMode;
@@ -138,14 +133,10 @@ export function SettingsModal({
 	opened,
 	visibleTools,
 	visibleStampCategories,
-	deleteBtnOn,
-	resizeHandlesOn,
 	compactRulers = false,
 	noteNamingSystem,
 	onToggleTool,
 	onToggleStampCategory,
-	onToggleDeleteBtn,
-	onToggleResizeHandles,
 	onToggleCompactRulers,
 	onChangeNoteNamingSystem,
 	interfaceMode,
@@ -456,66 +447,6 @@ export function SettingsModal({
 										</Paper>
 									);
 								})}
-							</Stack>
-						</Stack>
-
-						<Divider />
-
-						{/* Group 3: Canvas stamp controls */}
-						<Stack gap="xs">
-							<Text size="xs" fw={700} c="dimmed" tt="uppercase" lts="0.05em">
-								Штамп на полотні
-							</Text>
-							<Stack gap="xs">
-								<Paper p="xs" radius="lg" className={classes.rowCard}>
-									<Box component="label" className={classes.rowButton}>
-										<Group
-											justify="space-between"
-											align="center"
-											wrap="nowrap"
-											className={classes.rowGroup}
-										>
-											<Group gap="sm" align="center" wrap="nowrap">
-												<Trash2 size={18} className={classes.rowIcon} />
-												<Text size="sm" fw={500}>
-													Кошик на штампі
-												</Text>
-											</Group>
-											<Switch
-												checked={deleteBtnOn}
-												onChange={onToggleDeleteBtn}
-												size="sm"
-												className={classes.rowSwitch}
-												aria-label="Кошик на штампі"
-											/>
-										</Group>
-									</Box>
-								</Paper>
-
-								<Paper p="xs" radius="lg" className={classes.rowCard}>
-									<Box component="label" className={classes.rowButton}>
-										<Group
-											justify="space-between"
-											align="center"
-											wrap="nowrap"
-											className={classes.rowGroup}
-										>
-											<Group gap="sm" align="center" wrap="nowrap">
-												<Maximize2 size={18} className={classes.rowIcon} />
-												<Text size="sm" fw={500}>
-													Маркери розміру на рамці
-												</Text>
-											</Group>
-											<Switch
-												checked={resizeHandlesOn}
-												onChange={onToggleResizeHandles}
-												size="sm"
-												className={classes.rowSwitch}
-												aria-label="Маркери розміру на рамці"
-											/>
-										</Group>
-									</Box>
-								</Paper>
 							</Stack>
 						</Stack>
 

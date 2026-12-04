@@ -80,7 +80,6 @@ const settings: EditorSettings = {
 	selectedAccidental: '♯',
 	sizeLocked: false,
 	noteSizes: { Ре: 14 },
-	deleteBtnOn: true,
 	selectedShape: 'arrow',
 	shapeSizes: { rect: 2, circle: 3, arrow: 4 },
 	shapeColors: {

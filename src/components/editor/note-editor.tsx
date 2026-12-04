@@ -205,8 +205,6 @@ export function NoteEditor() {
 		DEFAULT_NOTE_NAMING_SYSTEM,
 	);
 
-	const [deleteBtnOn, setDeleteBtnOn] = useState<boolean>(true);
-	const [resizeHandlesOn, setResizeHandlesOn] = useState<boolean>(true);
 	const [isSideSliderOpen, setIsSideSliderOpen] = useState<boolean>(false);
 	const [canvasScale, setCanvasScale] = useState<number>(1);
 	const [zoomRatio, setZoomRatio] = useState<number>(1);
@@ -312,9 +310,6 @@ export function NoteEditor() {
 				if (savedSettings.noteSizes) setNoteSizes(savedSettings.noteSizes);
 				if (isNoteNamingSystem(savedSettings.noteNamingSystem))
 					setNoteNamingSystem(savedSettings.noteNamingSystem);
-				if (savedSettings.deleteBtnOn !== undefined) setDeleteBtnOn(savedSettings.deleteBtnOn);
-				if (savedSettings.resizeHandlesOn !== undefined)
-					setResizeHandlesOn(savedSettings.resizeHandlesOn);
 				if (savedSettings.visibleTools)
 					setVisibleTools((prev) => ({ ...prev, ...savedSettings.visibleTools }));
 				if (savedSettings.visibleStampCategories)
@@ -387,8 +382,6 @@ export function NoteEditor() {
 			sizeLocked,
 			noteSizes,
 			noteNamingSystem,
-			deleteBtnOn,
-			resizeHandlesOn,
 			visibleTools,
 			visibleStampCategories,
 			customInterface,
@@ -410,12 +403,10 @@ export function NoteEditor() {
 		currentMode,
 		customInterface,
 		customStamps,
-		deleteBtnOn,
 		drawDuplicateMode,
 		isAutoCountMode,
 		noteNamingSystem,
 		noteSizes,
-		resizeHandlesOn,
 		selectedShape,
 		selectionMode,
 		selectionShape,
@@ -1224,14 +1215,6 @@ export function NoteEditor() {
 		[noteNamingSystem, setIsAutoCountMode, stampPanel, syncAutoCountToStamp],
 	);
 
-	const handleToggleDeleteBtn = useCallback(() => {
-		setDeleteBtnOn((prev) => !prev);
-	}, []);
-
-	const handleToggleResizeHandles = useCallback(() => {
-		setResizeHandlesOn((prev) => !prev);
-	}, []);
-
 	const handleToggleTool = useCallback(
 		(tool: ToolMode) => {
 			const result = toggleVisibility(visibleTools, tool);
@@ -1305,8 +1288,6 @@ export function NoteEditor() {
 		setVisibleTools({ ...DEFAULT_VISIBLE_TOOLS });
 		setVisibleStampCategories({ ...DEFAULT_VISIBLE_STAMP_CATEGORIES });
 		setCustomInterface(null);
-		setDeleteBtnOn(true);
-		setResizeHandlesOn(true);
 		setIsSideSliderOpen(false);
 		setCurrentMode('pencil');
 		setToolSizes({
@@ -1798,8 +1779,6 @@ export function NoteEditor() {
 				currentAutoCountSeqId={`step_${autoCountIndex}`}
 				onAdvanceAutoCount={handleAdvanceAutoCount}
 				onAutoCountStampsRestored={handleAutoCountStampsRestored}
-				deleteBtnOn={deleteBtnOn}
-				resizeHandlesOn={resizeHandlesOn}
 				rulersVisible={rulersVisible}
 				onEnableRulers={handleToggleRulersVisible}
 				rulersSnap={rulersSnap}
@@ -1855,8 +1834,6 @@ export function NoteEditor() {
 				opened={isSettingsOpen}
 				visibleTools={visibleTools}
 				visibleStampCategories={visibleStampCategories}
-				deleteBtnOn={deleteBtnOn}
-				resizeHandlesOn={resizeHandlesOn}
 				compactRulers={compactRulers}
 				noteNamingSystem={noteNamingSystem}
 				onToggleTool={handleToggleTool}
@@ -1864,8 +1841,6 @@ export function NoteEditor() {
 				interfaceMode={interfaceMode}
 				hasCustomInterface={interfaceMode === 'custom' || customInterface !== null}
 				onChangeInterfaceMode={handleChangeInterfaceMode}
-				onToggleDeleteBtn={handleToggleDeleteBtn}
-				onToggleResizeHandles={handleToggleResizeHandles}
 				onToggleCompactRulers={handleToggleCompactRulers}
 				onChangeNoteNamingSystem={handleChangeNoteNamingSystem}
 				onResetSettings={handleResetSettingsOnly}

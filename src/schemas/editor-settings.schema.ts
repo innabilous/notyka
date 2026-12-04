@@ -94,8 +94,6 @@ export const EditorSettingsSchema = z.object({
 	customStamps: z.array(z.string()).optional(),
 	sizeLocked: z.boolean(),
 	noteSizes: z.record(z.string(), z.number()),
-	deleteBtnOn: z.boolean(),
-	resizeHandlesOn: z.boolean().optional(),
 	visibleTools: VisibleToolsSchema.optional(),
 	visibleStampCategories: VisibleStampCategoriesSchema.optional(),
 	//! Запамʼятований «власний» набір інтерфейсу, до якого можна повернутися з пресету

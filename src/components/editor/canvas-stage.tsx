@@ -181,8 +181,6 @@ interface CanvasStageProps {
 	isAutoCountMode?: boolean;
 	currentAutoCountIndex?: number;
 	currentAutoCountSeqId?: string;
-	deleteBtnOn: boolean;
-	resizeHandlesOn?: boolean;
 	rulersVisible?: boolean;
 	onEnableRulers?: () => void;
 	rulersSnap?: boolean;
@@ -267,8 +265,6 @@ export function CanvasStage({
 	isAutoCountMode = false,
 	currentAutoCountIndex = 0,
 	currentAutoCountSeqId,
-	deleteBtnOn,
-	resizeHandlesOn = true,
 	rulersVisible = true,
 	onEnableRulers,
 	rulersSnap = true,
@@ -631,10 +627,7 @@ export function CanvasStage({
 			if (!grabbedGroup) drawGroupFrame(ctx, group, uRef.current, view);
 			drawItemHandles(
 				ctx,
-				getGroupHandles(group, uRef.current, ctx, view, {
-					resize: resizeHandlesOn,
-					delete: deleteBtnOn,
-				}),
+				getGroupHandles(group, uRef.current, ctx, view),
 				view,
 				grabbedGroup,
 				grabbedGroup === 'rotate' && op && grabPointRef.current
@@ -677,10 +670,7 @@ export function CanvasStage({
 			if (!isDraggingBody) {
 				drawItemHandles(
 					ctx,
-					getItemHandles(activeItem, uRef.current, ctx, view, {
-						resize: resizeHandlesOn,
-						delete: deleteBtnOn,
-					}),
+					getItemHandles(activeItem, uRef.current, ctx, view),
 					view,
 					grabbed,
 					grabbed === 'rotate' && grabPointRef.current
@@ -712,10 +702,8 @@ export function CanvasStage({
 	}, [
 		currentMode,
 		currentSize,
-		deleteBtnOn,
 		getPixelsPerCssPixel,
 		mainColor,
-		resizeHandlesOn,
 		rulersShowDistance,
 		rulersVisible,
 		selectionShape,
@@ -1556,8 +1544,6 @@ export function CanvasStage({
 			stampCategory,
 			selectedShape,
 			selectFilterCategory,
-			deleteBtnOn,
-			resizeHandlesOn,
 			rulersSnap,
 			rulersSnapItems,
 			drawDuplicateMode,
@@ -1618,7 +1604,6 @@ export function CanvasStage({
 			currentMode,
 			currentSize,
 			deleteActiveStamp,
-			deleteBtnOn,
 			drawDuplicateMode,
 			getPixelsPerCssPixel,
 			isAutoCountMode,
@@ -1629,7 +1614,6 @@ export function CanvasStage({
 			onSelectStamp,
 			onSelectedCountChange,
 			render,
-			resizeHandlesOn,
 			rulersSnap,
 			rulersSnapItems,
 			saveHistory,
@@ -1660,10 +1644,6 @@ export function CanvasStage({
 								uRef.current,
 								measure,
 								getHandleView(getStampToolContext()),
-								{
-									resize: resizeHandlesOn,
-									delete: deleteBtnOn,
-								},
 							),
 						)
 					: null;
@@ -1709,7 +1689,6 @@ export function CanvasStage({
 								uRef.current,
 								stCtxForHandles.measureCtx,
 								getHandleView(stCtxForHandles),
-								{ resize: resizeHandlesOn, delete: deleteBtnOn },
 							),
 						)
 					: null;
@@ -1778,12 +1757,10 @@ export function CanvasStage({
 		[
 			commitActiveStamp,
 			currentMode,
-			deleteBtnOn,
 			deleteSelectedStamps,
 			getSelectToolContext,
 			getShapeToolContext,
 			getStampToolContext,
-			resizeHandlesOn,
 			scheduleRender,
 			stampCategory,
 		],

@@ -45,8 +45,6 @@ function createTestContext(overrides: Partial<StampToolContext> = {}): StampTool
 		stampCategory: 'custom',
 		selectedShape: 'rect',
 		selectFilterCategory: 'all',
-		deleteBtnOn: true,
-		resizeHandlesOn: true,
 		rulersSnap: false,
 		rulersSnapItems: false,
 		drawDuplicateMode: false,
@@ -190,9 +188,9 @@ describe('stamp-tool.service', () => {
 		const handleAt = (ctx: StampToolContext, kind: string) => {
 			const { measureCtx, activeStamp } = ctx;
 			if (!measureCtx || !activeStamp) throw new Error('no active item');
-			const h = getItemHandles(activeStamp, ctx.u, measureCtx, getHandleView(ctx), {
-				resize: true,
-			}).find((x) => x.kind === kind);
+			const h = getItemHandles(activeStamp, ctx.u, measureCtx, getHandleView(ctx)).find(
+				(x) => x.kind === kind,
+			);
 			if (!h) throw new Error(`no ${kind} handle`);
 			return { x: h.x, y: h.y };
 		};
