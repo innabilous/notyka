@@ -40,7 +40,6 @@ function createStamp(id: string, x: number, y: number, text = 'A'): StampItem {
 
 function createTestContext(overrides: Partial<SelectToolContext> = {}): SelectToolContext {
 	return {
-		areaSelectEnabled: true,
 		selectionShape: 'rect',
 		selectionMode: 'inside',
 		selectFilterCategory: 'all',
@@ -137,8 +136,8 @@ describe('select-tool.service', () => {
 	});
 
 	describe('onSelectEmptyDown', () => {
-		it('initiates area selection when areaSelectEnabled is true', () => {
-			const ctx = createTestContext({ areaSelectEnabled: true });
+		it('always starts an area selection, a tap is resolved on release', () => {
+			const ctx = createTestContext();
 			onSelectEmptyDown({ x: 50, y: 50 }, ctx);
 
 			expect(ctx.isAreaSelecting).toBe(true);
@@ -147,14 +146,11 @@ describe('select-tool.service', () => {
 			expect(ctx.dragMoved).toBe(false);
 		});
 
-		it('clears selection when areaSelectEnabled is false', () => {
-			const ctx = createTestContext({
-				areaSelectEnabled: false,
-				selectedStampIds: new Set(['s1']),
-			});
+		it('clears the selection with a tap on empty space', () => {
+			const ctx = createTestContext({ selectedStampIds: new Set(['s1']) });
 			onSelectEmptyDown({ x: 50, y: 50 }, ctx);
+			onSelectUp(ctx);
 
-			expect(ctx.isAreaSelecting).toBe(false);
 			expect(ctx.selectedStampIds.size).toBe(0);
 			expect(ctx.onSelectedCountChange).toHaveBeenCalledWith(0);
 			expect(ctx.commitActiveStamp).toHaveBeenCalledWith(false);
@@ -359,7 +355,7 @@ describe('select-tool.service', () => {
 			expect(ctx.activeStamp).toBeNull();
 		});
 
-		it('selects the item under a tap when area selection is on', () => {
+		it('selects the item under a tap', () => {
 			const s1 = createStamp('s1', 100, 100);
 			const ctx = createTestContext({ stamps: [s1] });
 			onSelectEmptyDown({ x: 100, y: 98 }, ctx);

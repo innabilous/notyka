@@ -41,7 +41,6 @@ export interface GroupOp {
 }
 
 export interface SelectToolContext {
-	areaSelectEnabled?: boolean;
 	selectionShape?: SelectionShape;
 	selectionMode?: SelectionMode;
 	selectFilterCategory?: SelectFilterCategory;
@@ -207,18 +206,12 @@ function applyGroupOp(pt: Point, ctx: SelectToolContext, op: GroupOp): void {
  * Handles pointer down on empty canvas in select mode.
  */
 export function onSelectEmptyDown(pt: Point, ctx: SelectToolContext): void {
-	if (ctx.areaSelectEnabled) {
-		ctx.isAreaSelecting = true;
-		ctx.areaSelectPoints = [pt];
-		ctx.dragStartPt = pt;
-		ctx.dragMoved = false;
-		return;
-	}
-
-	//! Очищення вибору при кліку у вільне місце без увімкненого виділення області
-	ctx.selectedStampIds.clear();
-	ctx.onSelectedCountChange?.(0);
-	dropActive(ctx);
+	//! Перемикач «Обведення» прибрано: дотик завжди може стати ласо чи рамкою. Простий дотик
+	//! виділяє елемент під пальцем або знімає виділення — це вирішує onSelectUp
+	ctx.isAreaSelecting = true;
+	ctx.areaSelectPoints = [pt];
+	ctx.dragStartPt = pt;
+	ctx.dragMoved = false;
 }
 
 /**
@@ -345,7 +338,7 @@ export function onSelectUp(ctx: SelectToolContext): boolean {
 			ctx.selectFilterCategory === 'all' ||
 			ctx.selectFilterCategory === undefined ||
 			getStampCategory(st) === ctx.selectFilterCategory;
-		//! Дотик без перетягування з увімкненим обведенням: виділяє елемент під пальцем
+		//! Дотик без перетягування виділяє елемент під пальцем
 		const tapped =
 			!isDrag && ctx.measureCtx && pts.length > 0
 				? findStampAt(pts[0], ctx.stamps, ctx.u, ctx.measureCtx, passesFilter)

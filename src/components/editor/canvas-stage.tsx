@@ -190,7 +190,6 @@ interface CanvasStageProps {
 	rulersAttachContent?: boolean;
 	rulersShowDistance?: boolean;
 	rulersLockEqualDistance?: boolean;
-	areaSelectEnabled?: boolean;
 	selectionShape?: SelectionShape;
 	selectionMode?: SelectionMode;
 	selectFilterCategory?: SelectFilterCategory;
@@ -277,7 +276,6 @@ export function CanvasStage({
 	rulersAttachContent = true,
 	rulersShowDistance = false,
 	rulersLockEqualDistance = false,
-	areaSelectEnabled = false,
 	selectionShape = 'lasso',
 	selectionMode = 'inside',
 	selectFilterCategory = 'all',
@@ -933,7 +931,6 @@ export function CanvasStage({
 
 	const getSelectToolContext = useCallback(
 		(): SelectToolContext => ({
-			areaSelectEnabled,
 			selectionShape,
 			selectionMode,
 			selectFilterCategory,
@@ -960,7 +957,6 @@ export function CanvasStage({
 			scheduleRender,
 		}),
 		[
-			areaSelectEnabled,
 			commitActiveStamp,
 			onSelectStamp,
 			onSelectedCountChange,
@@ -1561,7 +1557,6 @@ export function CanvasStage({
 			selectedShape,
 			selectFilterCategory,
 			deleteBtnOn,
-			areaSelectEnabled,
 			resizeHandlesOn,
 			rulersSnap,
 			rulersSnapItems,
@@ -1617,7 +1612,6 @@ export function CanvasStage({
 		}),
 		[
 			activeStampText,
-			areaSelectEnabled,
 			commitActiveStamp,
 			currentAutoCountIndex,
 			currentAutoCountSeqId,

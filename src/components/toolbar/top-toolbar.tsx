@@ -30,7 +30,6 @@ interface TopToolbarProps {
 	strokeColor: string;
 	isSideSliderOpen?: boolean;
 	compactRulers?: boolean;
-	areaSelectEnabled?: boolean;
 	selectionShape?: SelectionShape;
 	selectionMode?: SelectionMode;
 	/** Selected items in select mode; exactly one shows its colors and size here */
@@ -68,7 +67,6 @@ interface TopToolbarProps {
 	onToggleLock: (e: React.MouseEvent) => void;
 	onTogglePalette: (e: React.MouseEvent) => void;
 	onToggleSideSlider?: () => void;
-	onToggleAreaSelect?: () => void;
 	onChangeSelectionShape?: (shape: SelectionShape) => void;
 	onChangeSelectionMode?: (mode: SelectionMode) => void;
 	onToggleRulersVisible?: () => void;
@@ -97,7 +95,6 @@ export function TopToolbar({
 	strokeColor,
 	isSideSliderOpen,
 	compactRulers = false,
-	areaSelectEnabled = false,
 	selectionShape = 'rect',
 	selectionMode = 'inside',
 	selectedCount = 0,
@@ -134,7 +131,6 @@ export function TopToolbar({
 	onToggleLock,
 	onTogglePalette,
 	onToggleSideSlider,
-	onToggleAreaSelect,
 	onChangeSelectionShape,
 	onChangeSelectionMode,
 	onSyncCategorySizes,
@@ -225,10 +221,8 @@ export function TopToolbar({
 				) : currentMode === 'select' && selectedCount !== 1 ? (
 					//! Видалення — лише кошиком на рамці; тут тільки інструменти виділення
 					<SelectSettings
-						areaSelectEnabled={areaSelectEnabled}
 						selectionShape={selectionShape}
 						selectionMode={selectionMode}
-						onToggleAreaSelect={() => onToggleAreaSelect?.()}
 						onChangeShape={(s) => onChangeSelectionShape?.(s)}
 						onChangeMode={(m) => onChangeSelectionMode?.(m)}
 					/>

@@ -146,7 +146,7 @@ describe('stamp-tool.service', () => {
 			expect(ctx.activeStamp).not.toBe(s1);
 		});
 
-		it('selects existing stamp from layer stack when clicked in select mode', () => {
+		it('leaves a touch on an item body in select mode to the select tool', () => {
 			const s1 = createStamp('s1', 100, 100);
 			const layer: LayerState<unknown> = { type: 'stamp', id: 's1', stamp: s1 };
 			const ctx = createTestContext({
@@ -155,11 +155,9 @@ describe('stamp-tool.service', () => {
 				activeStamp: null,
 			});
 
-			const handled = onStampDown({ x: 100, y: 100 }, ctx);
-			expect(handled).toBe(true);
-			expect(ctx.activeStamp).toBe(s1);
-			expect(ctx.selectedStampIds.has('s1')).toBe(true);
-			expect(ctx.onSelectStamp).toHaveBeenCalledWith(s1);
+			// The select tool starts a lasso and selects the item on release if it was a tap
+			expect(onStampDown({ x: 100, y: 100 }, ctx)).toBe(false);
+			expect(ctx.activeStamp).toBeNull();
 			expect(ctx.isDraggingStamp).toBe(false);
 		});
 

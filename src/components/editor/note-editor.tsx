@@ -231,7 +231,6 @@ export function NoteEditor() {
 		compact: handleToggleCompactRulers,
 	} = rulerSettings.toggles;
 	const { restore: restoreRulerSettings, reset: resetRulerSettings } = rulerSettings;
-	const [areaSelectEnabled, setAreaSelectEnabled] = useState<boolean>(false);
 	//! Ласо — типова форма обведення: пальцем природніше обвести, ніж тягнути рамку
 	const [selectionShape, setSelectionShape] = useState<SelectionShape>('lasso');
 	const [selectionMode, setSelectionMode] = useState<SelectionMode>('inside');
@@ -325,8 +324,6 @@ export function NoteEditor() {
 					}));
 				setCustomInterface(savedSettings.customInterface);
 				restoreRulerSettings(savedSettings);
-				if (savedSettings.areaSelectEnabled !== undefined)
-					setAreaSelectEnabled(savedSettings.areaSelectEnabled);
 				if (savedSettings.selectionShape) setSelectionShape(savedSettings.selectionShape);
 				if (savedSettings.selectionMode) setSelectionMode(savedSettings.selectionMode);
 				setSelectedShape(savedSettings.selectedShape);
@@ -396,7 +393,6 @@ export function NoteEditor() {
 			visibleStampCategories,
 			customInterface,
 			...toSavedRulerSettings(rulerSettings.values),
-			areaSelectEnabled,
 			selectionShape,
 			selectionMode,
 			selectedShape,
@@ -409,7 +405,6 @@ export function NoteEditor() {
 	}, [
 		activeStampText,
 		rulerSettings.values,
-		areaSelectEnabled,
 		categoryColors,
 		countPattern,
 		currentMode,
@@ -1353,7 +1348,6 @@ export function NoteEditor() {
 		setNoteSizes({});
 		setNoteNamingSystem(DEFAULT_NOTE_NAMING_SYSTEM);
 		resetRulerSettings();
-		setAreaSelectEnabled(false);
 		setSelectionShape('rect');
 		setSelectionMode('inside');
 		setSelectedStampsCount(0);
@@ -1719,7 +1713,6 @@ export function NoteEditor() {
 				rulersShowDistance={rulersShowDistance}
 				rulersLockEqualDistance={rulersLockEqualDistance}
 				rulersCount={rulersCount}
-				areaSelectEnabled={areaSelectEnabled}
 				selectionShape={selectionShape}
 				selectionMode={selectionMode}
 				selectedCount={selectedStampsCount}
@@ -1771,7 +1764,6 @@ export function NoteEditor() {
 				onOmrClefModeChange={setOmrClefMode}
 				omrPlacement={omrPlacement}
 				onOmrPlacementChange={setOmrPlacement}
-				onToggleAreaSelect={() => setAreaSelectEnabled((prev) => !prev)}
 				onChangeSelectionShape={setSelectionShape}
 				onChangeSelectionMode={setSelectionMode}
 				onUndo={() => stageRef.current?.undo()}
@@ -1815,7 +1807,6 @@ export function NoteEditor() {
 				rulersAttachContent={rulersAttachContent}
 				rulersShowDistance={rulersShowDistance}
 				rulersLockEqualDistance={rulersLockEqualDistance}
-				areaSelectEnabled={areaSelectEnabled}
 				selectionShape={selectionShape}
 				selectionMode={selectionMode}
 				selectFilterCategory={activeSelectFilterCategory}

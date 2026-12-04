@@ -1,6 +1,5 @@
 import { DRAG_SLOP } from '@/constants/editor.constants';
 import {
-	buildShapePreset,
 	clampArrowHead,
 	ShapePreset,
 	snapRightAngle,
@@ -14,7 +13,6 @@ import {
 	calculateStampBox,
 	clampStampPosition,
 	getStampItemHorizontalSnap,
-	isPointInStamp,
 } from '@/services/canvas-renderer.service';
 import {
 	FrameCorner,
@@ -51,8 +49,6 @@ export interface StampToolContext<TCanvas = HTMLCanvasElement> {
 	selectedShape?: ShapeType;
 	selectFilterCategory?: SelectFilterCategory;
 	deleteBtnOn?: boolean;
-	/** «Обведення» in select mode: a touch on an item starts a marquee, a tap selects on release */
-	areaSelectEnabled?: boolean;
 	resizeHandlesOn?: boolean;
 	rulersSnap?: boolean;
 	rulersSnapItems?: boolean;
@@ -230,49 +226,8 @@ export function onStampDown(pt: Point, ctx: StampToolContext): boolean {
 		}
 	}
 
-	//! Режим штампа лише ставить: дотик по тілу будь-якого штампа ставить новий, а не виділяє
-	//! чи тягне. Щойно поставлений штамп тягнеться, поки палець не відпущено (isDraggingStamp
-	//! вмикає крок 5), після цього — лише ручкою переміщення
-	//! З обведенням дотик по елементу у «Вибір» починає рамку: на щільному аркуші палець
-	//! майже завжди стартує на якійсь ноті. Простий дотик виділяє її після відпускання (select-tool)
-	const canPickExisting =
-		ctx.currentMode !== 'stamp' && !(ctx.currentMode === 'select' && ctx.areaSelectEnabled);
-
-	//! Тягнути елемент за тіло більше не можна ні в штампі, ні у «Вибір»: лише ручкою
-	//! переміщення. Палець не закриває елемент і не зсуває його випадково
-
-	// 2. Selection of existing stamps from top to bottom (select only, no drag)
-	for (let i = ctx.layers.length - 1; canPickExisting && i >= 0; i--) {
-		const l = ctx.layers[i];
-		if (l.type === 'stamp') {
-			if (isPointInStamp(pt, l.stamp, ctx.u, measureCtx)) {
-				if (
-					ctx.currentMode === 'select' &&
-					ctx.selectFilterCategory !== 'all' &&
-					ctx.selectFilterCategory !== undefined &&
-					getStampCategory(l.stamp) !== ctx.selectFilterCategory
-				) {
-					continue;
-				}
-
-				ctx.commitActiveStamp(false);
-				const selected = l.stamp;
-				ctx.selectedStampIds = new Set([selected.id]);
-				ctx.onSelectedCountChange?.(1);
-
-				if (isShapeStamp(selected)) {
-					const shapeT = selected.shapeType || 'rect';
-					ctx.lastShapePresets[shapeT] = buildShapePreset(selected, ctx.currentSize);
-				}
-				ctx.activeStamp = selected;
-				ctx.activeOrig = JSON.stringify(selected);
-
-				ctx.onSelectStamp(selected);
-				ctx.render();
-				return true;
-			}
-		}
-	}
+	//! Дотик по тілу елемента ніколи не виділяє й не тягне його тут: у штампі він ставить новий
+	//! штамп, у «Вибір» дотик виділяє після відпускання (select-tool), а тягнуть лише ручкою
 
 	// In select mode, clicking empty space was handled prior to onStampDown or returns false
 	if (ctx.currentMode === 'select') {

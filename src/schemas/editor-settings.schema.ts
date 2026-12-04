@@ -112,7 +112,6 @@ export const EditorSettingsSchema = z.object({
 	rulersShowDistance: z.boolean().optional(),
 	rulersLockEqualDistance: z.boolean().optional(),
 	compactRulers: z.boolean().optional(),
-	areaSelectEnabled: z.boolean().optional(),
 	selectionShape: SelectionShapeSchema.optional(),
 	selectionMode: SelectionModeSchema.optional(),
 	customText: z.string().optional(),
