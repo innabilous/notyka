@@ -59,6 +59,7 @@ export function ImageMenu({
 			width={250}
 			withinPortal
 			closeOnItemClick
+			classNames={{ item: classes.menuItem, divider: classes.menuDivider }}
 		>
 			{children ? <Menu.Target>{children}</Menu.Target> : null}
 
