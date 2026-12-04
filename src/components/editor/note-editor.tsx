@@ -232,7 +232,8 @@ export function NoteEditor() {
 	} = rulerSettings.toggles;
 	const { restore: restoreRulerSettings, reset: resetRulerSettings } = rulerSettings;
 	const [areaSelectEnabled, setAreaSelectEnabled] = useState<boolean>(false);
-	const [selectionShape, setSelectionShape] = useState<SelectionShape>('rect');
+	//! Ласо — типова форма обведення: пальцем природніше обвести, ніж тягнути рамку
+	const [selectionShape, setSelectionShape] = useState<SelectionShape>('lasso');
 	const [selectionMode, setSelectionMode] = useState<SelectionMode>('inside');
 	const [selectFilterCategory, setSelectFilterCategory] = useState<SelectFilterCategory>('all');
 	const [availableStampCategories, setAvailableStampCategories] = useState<StampCategory[]>([]);

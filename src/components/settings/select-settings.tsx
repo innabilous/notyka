@@ -46,18 +46,8 @@ export function SelectSettings({
 			{/* Selection shape and inclusion mode controls when area selection is enabled */}
 			{areaSelectEnabled && (
 				<>
-					{/* Selection shape: Rectangle (default) or Lasso */}
+					{/* Selection shape: Lasso (default, the natural move for a finger) or Rectangle */}
 					<Box className={clsx('select-setting-group', classes.group)}>
-						<UnstyledButton
-							className={clsx('select-setting-btn', selectionShape === 'rect' && 'active')}
-							onClick={() => onChangeShape('rect')}
-							title="Рамка (прямокутне виділення)"
-							aria-label="Прямокутна рамка"
-							aria-pressed={selectionShape === 'rect'}
-						>
-							<BoxSelect className="icon" />
-							<span className="btn-label">Рамка</span>
-						</UnstyledButton>
 						<UnstyledButton
 							className={clsx('select-setting-btn', selectionShape === 'lasso' && 'active')}
 							onClick={() => onChangeShape('lasso')}
@@ -67,6 +57,16 @@ export function SelectSettings({
 						>
 							<LassoSelect className="icon" />
 							<span className="btn-label">Ласо</span>
+						</UnstyledButton>
+						<UnstyledButton
+							className={clsx('select-setting-btn', selectionShape === 'rect' && 'active')}
+							onClick={() => onChangeShape('rect')}
+							title="Рамка (прямокутне виділення)"
+							aria-label="Прямокутна рамка"
+							aria-pressed={selectionShape === 'rect'}
+						>
+							<BoxSelect className="icon" />
+							<span className="btn-label">Рамка</span>
 						</UnstyledButton>
 					</Box>
 

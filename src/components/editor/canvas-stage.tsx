@@ -276,7 +276,7 @@ export function CanvasStage({
 	rulersShowDistance = false,
 	rulersLockEqualDistance = false,
 	areaSelectEnabled = false,
-	selectionShape = 'rect',
+	selectionShape = 'lasso',
 	selectionMode = 'inside',
 	selectFilterCategory = 'all',
 	noteNamingSystem,

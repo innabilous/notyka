@@ -155,7 +155,7 @@ export function onSelectMove(pt: Point, ctx: SelectToolContext): boolean {
 	// Area selection (marquee rectangle or lasso)
 	if (ctx.isAreaSelecting) {
 		ctx.dragMoved = true;
-		const shape = ctx.selectionShape || 'rect';
+		const shape = ctx.selectionShape || 'lasso';
 		if (shape === 'lasso') {
 			const last = ctx.areaSelectPoints[ctx.areaSelectPoints.length - 1];
 			//! Проріджуємо накопичення точок ласо за мінімальною евклідовою відстанню
@@ -213,7 +213,7 @@ export function onSelectUp(ctx: SelectToolContext): boolean {
 		const pts = [...ctx.areaSelectPoints];
 		ctx.areaSelectPoints = [];
 
-		const shape = ctx.selectionShape || 'rect';
+		const shape = ctx.selectionShape || 'lasso';
 		const mode = ctx.selectionMode || 'inside';
 		let isDrag = false;
 		if (pts.length >= 2) {
