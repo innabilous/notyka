@@ -258,6 +258,8 @@ export interface StampMeasureContext {
 		width: number;
 		actualBoundingBoxLeft?: number;
 		actualBoundingBoxRight?: number;
+		actualBoundingBoxAscent?: number;
+		actualBoundingBoxDescent?: number;
 	};
 }
 

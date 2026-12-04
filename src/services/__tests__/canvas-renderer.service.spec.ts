@@ -777,22 +777,11 @@ describe('drawStamp', () => {
 		const ctx = createMockDrawingCtx();
 		const stamp = textStamp({ text: 'Hello', mainColor: '#123456', strokeColor: 'transparent' });
 
-		drawStamp(stamp, false, ctx, 1);
+		drawStamp(stamp, ctx, 1);
 
 		expect(ctx.save).toHaveBeenCalled();
 		expect(ctx.fillStyle).toBe('#123456');
 		expect(ctx.fillText).toHaveBeenCalledWith('Hello', 500, 500);
-		expect(ctx.restore).toHaveBeenCalled();
-	});
-
-	it('draws active selection box, rotate handle, resize handles and delete button', () => {
-		const ctx = createMockDrawingCtx();
-		const stamp = textStamp({ text: 'Active' });
-
-		drawStamp(stamp, true, ctx, 1, true, true);
-
-		expect(ctx.strokeRect).toHaveBeenCalled();
-		expect(ctx.arc).toHaveBeenCalled();
 		expect(ctx.restore).toHaveBeenCalled();
 	});
 
@@ -812,7 +801,7 @@ describe('drawStamp', () => {
 			strokeColor: '#00ff00',
 		};
 
-		drawStamp(shapeStamp, false, ctx, 1);
+		drawStamp(shapeStamp, ctx, 1);
 
 		expect(ctx.save).toHaveBeenCalled();
 		expect(ctx.translate).toHaveBeenCalledWith(200, 200);
@@ -837,7 +826,7 @@ describe('drawStamp', () => {
 			strokeColor: 'transparent',
 		};
 
-		drawStamp(arrowStamp, false, ctx, 1);
+		drawStamp(arrowStamp, ctx, 1);
 
 		expect(ctx.save).toHaveBeenCalled();
 		expect(ctx.beginPath).toHaveBeenCalled();
@@ -869,7 +858,7 @@ describe('drawStamp', () => {
 			],
 		};
 
-		drawStamp(drawStampItem, false, ctx, 1);
+		drawStamp(drawStampItem, ctx, 1);
 
 		expect(ctx.save).toHaveBeenCalled();
 		expect(ctx.translate).toHaveBeenCalledWith(150, 150);

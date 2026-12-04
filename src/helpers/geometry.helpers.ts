@@ -279,3 +279,27 @@ export function buildShapePreset(stamp: StampItem, fallbackSize: number): ShapeP
 		strokeColor: stamp.strokeColor || '#ef4444',
 	};
 }
+
+/** Sides closer than this share of the longer side snap to a square (or a circle) */
+const SQUARE_SNAP_SHARE = 0.08;
+/** Angles closer than this to a right angle snap to it */
+const RIGHT_ANGLE_SNAP = (7 * Math.PI) / 180;
+
+/**
+ * Snaps a nearly square size to a square: a hand-drawn shape that is almost a square or a circle
+ * becomes exact, while a clearly oblong one keeps its form
+ */
+export function snapToSquare(width: number, height: number): { width: number; height: number } {
+	const longer = Math.max(width, height);
+	if (longer > 0 && Math.abs(width - height) <= longer * SQUARE_SNAP_SHARE) {
+		return { width: longer, height: longer };
+	}
+	return { width, height };
+}
+
+/** Snaps an angle (radians, any number of turns) to the nearest multiple of 90° when close */
+export function snapRightAngle(angle: number): number {
+	const step = Math.PI / 2;
+	const nearest = Math.round(angle / step) * step;
+	return Math.abs(angle - nearest) <= RIGHT_ANGLE_SNAP ? nearest : angle;
+}

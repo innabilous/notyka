@@ -12,7 +12,12 @@ import {
 	StampMeasureContext,
 	isShapeStamp,
 } from '@/types/editor.types';
-import { buildShapePreset, clampArrowHead, ShapePreset } from '@/helpers/geometry.helpers';
+import {
+	buildShapePreset,
+	clampArrowHead,
+	ShapePreset,
+	snapToSquare,
+} from '@/helpers/geometry.helpers';
 import { getClosestRulerY } from '@/helpers/ruler.helpers';
 import { createId } from '@/helpers/id.helpers';
 import { clampStampPosition } from '@/services/canvas-renderer.service';
@@ -118,10 +123,14 @@ export function onShapeMove<TCanvas extends PencilCanvasElement>(
 	} else if (shape === 'rect' || shape === 'circle') {
 		const clampedPtX = Math.max(halfLw, Math.min(canvasW - halfLw, pt.x));
 		const clampedPtY = Math.max(halfLw, Math.min(canvasH - halfLw, pt.y));
-		active.x = (p1.x + clampedPtX) / 2;
-		active.y = (p1.y + clampedPtY) / 2;
-		active.width = Math.max(4, Math.abs(clampedPtX - p1.x) / U);
-		active.height = Math.max(4, Math.abs(clampedPtY - p1.y) / U);
+		const dx = clampedPtX - p1.x;
+		const dy = clampedPtY - p1.y;
+		//! Майже квадрат / майже коло прилипає до точного; кут, з якого почали, на місці
+		const size = snapToSquare(Math.max(4, Math.abs(dx) / U), Math.max(4, Math.abs(dy) / U));
+		active.width = size.width;
+		active.height = size.height;
+		active.x = p1.x + ((dx < 0 ? -1 : 1) * size.width * U) / 2;
+		active.y = p1.y + ((dy < 0 ? -1 : 1) * size.height * U) / 2;
 	}
 	ctx.scheduleRender();
 }

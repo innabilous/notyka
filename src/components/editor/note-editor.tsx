@@ -237,7 +237,6 @@ export function NoteEditor() {
 	const [selectFilterCategory, setSelectFilterCategory] = useState<SelectFilterCategory>('all');
 	const [availableStampCategories, setAvailableStampCategories] = useState<StampCategory[]>([]);
 	const [selectedStampsCount, setSelectedStampsCount] = useState<number>(0);
-	const [hasActiveItem, setHasActiveItem] = useState<boolean>(false);
 	const [rulersCount, setRulersCount] = useState<number>(0);
 	const [visibleTools, setVisibleTools] =
 		useState<Record<ToolMode, boolean>>(DEFAULT_VISIBLE_TOOLS);
@@ -1817,7 +1816,6 @@ export function NoteEditor() {
 				selectFilterCategory={activeSelectFilterCategory}
 				noteNamingSystem={noteNamingSystem}
 				onSelectedCountChange={setSelectedStampsCount}
-				onActiveItemChange={setHasActiveItem}
 				onAvailableStampCategoriesChange={setAvailableStampCategories}
 				hasCanvas={hasCanvas}
 				onSelectStamp={handleSelectStampFromCanvas}
@@ -2000,8 +1998,6 @@ export function NoteEditor() {
 							onAddSteps={handleAddSteps}
 							onRemoveSteps={handleRemoveSteps}
 							onToggleAutoCount={handleToggleAutoCount}
-							hasActiveItem={hasActiveItem}
-							onDeleteActiveItem={() => stageRef.current?.deleteSelectedStamps()}
 						/>
 					)}
 

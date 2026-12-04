@@ -11,6 +11,8 @@ import {
 	isPointInCornerResizeHandle,
 	isPointInPolygon,
 	shouldAddLassoPoint,
+	snapRightAngle,
+	snapToSquare,
 } from '@/helpers/geometry.helpers';
 import { StampItem } from '@/types/editor.types';
 
@@ -319,5 +321,28 @@ describe('shouldAddLassoPoint', () => {
 		const last = { x: 10, y: 10 };
 		expect(shouldAddLassoPoint(last, { x: 14, y: 10 }, 4)).toBe(true);
 		expect(shouldAddLassoPoint(last, { x: 13, y: 13 }, 4)).toBe(true);
+	});
+});
+
+describe('snapToSquare', () => {
+	it('makes a nearly square size exact', () => {
+		expect(snapToSquare(100, 95)).toEqual({ width: 100, height: 100 });
+		expect(snapToSquare(96, 100)).toEqual({ width: 100, height: 100 });
+	});
+
+	it('keeps a clearly oblong size', () => {
+		expect(snapToSquare(100, 60)).toEqual({ width: 100, height: 60 });
+	});
+});
+
+describe('snapRightAngle', () => {
+	it('snaps near right angles on any turn', () => {
+		expect(snapRightAngle(Math.PI / 2 + 0.05)).toBeCloseTo(Math.PI / 2);
+		expect(snapRightAngle(2 * Math.PI + Math.PI - 0.08)).toBeCloseTo(3 * Math.PI);
+		expect(snapRightAngle(-0.1)).toBeCloseTo(0);
+	});
+
+	it('keeps an angle far from a right angle', () => {
+		expect(snapRightAngle(Math.PI / 4)).toBeCloseTo(Math.PI / 4);
 	});
 });

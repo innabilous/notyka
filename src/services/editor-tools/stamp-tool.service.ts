@@ -2,8 +2,9 @@ import { DRAG_SLOP } from '@/constants/editor.constants';
 import {
 	buildShapePreset,
 	clampArrowHead,
-	isPointInCornerResizeHandle,
 	ShapePreset,
+	snapRightAngle,
+	snapToSquare,
 } from '@/helpers/geometry.helpers';
 import { createId } from '@/helpers/id.helpers';
 import { getClosestRulerY } from '@/helpers/ruler.helpers';
@@ -12,15 +13,22 @@ import { getStampCategory } from '@/helpers/stamp.helpers';
 import {
 	calculateStampBox,
 	clampStampPosition,
-	getHandleCoords,
 	getStampItemHorizontalSnap,
-	isPointInDelete,
-	isPointInHandle,
-	isPointInResizeHandle,
-	isPointInRotateHandle,
 	isPointInStamp,
-	isPointInStampBounds,
 } from '@/services/canvas-renderer.service';
+import {
+	FrameCorner,
+	getFrameAnchor,
+	getFrameCorner,
+	getScreenTopLeftCorner,
+	oppositeCorner,
+	getItemBounds,
+	getItemHandles,
+	HandleView,
+	hitItemHandle,
+	ItemHandleKind,
+	resizesFromCorner,
+} from '@/services/item-handles.service';
 import {
 	Point,
 	RulerItem,
@@ -34,7 +42,7 @@ import {
 	isShapeStamp,
 } from '@/types/editor.types';
 
-export type CornerResizePosition = 'tl' | 'tr' | 'br' | 'bl';
+export type CornerResizePosition = FrameCorner;
 export type ResizeSide = 'left' | 'right';
 
 export interface StampToolContext<TCanvas = HTMLCanvasElement> {
@@ -99,6 +107,66 @@ export interface StampToolContext<TCanvas = HTMLCanvasElement> {
 	scheduleRender: () => void;
 }
 
+export function getHandleView(ctx: StampToolContext): HandleView {
+	return {
+		canvasPxPerScreenPx: ctx.scale > 0 ? ctx.pixelsPerCssPixel / ctx.scale : 1,
+		canvasWidth: ctx.canvasWidth,
+		canvasHeight: ctx.canvasHeight,
+	};
+}
+
+function startHandleDrag(
+	kind: ItemHandleKind,
+	pt: Point,
+	active: StampItem,
+	ctx: StampToolContext,
+): void {
+	if (kind === 'move') {
+		ctx.isDraggingHandle = true;
+		ctx.dragOffset = { x: pt.x - active.x, y: pt.y - active.y };
+		return;
+	}
+	if (kind === 'rotate') {
+		ctx.isDraggingRotate = true;
+		ctx.rotateStartAngle = Math.atan2(pt.y - active.y, pt.x - active.x);
+		ctx.rotateInitialAngle = active.rotation || 0;
+		return;
+	}
+	if (kind === 'arrow-start' || kind === 'arrow-end') {
+		ctx.isDraggingResize = kind === 'arrow-start' ? 'left' : 'right';
+		// The handle sits beyond the tip; keep that gap while dragging so the end does not jump
+		const end =
+			kind === 'arrow-start'
+				? { x: active.x, y: active.y }
+				: { x: active.endX ?? active.x, y: active.endY ?? active.y };
+		ctx.dragOffset = { x: pt.x - end.x, y: pt.y - end.y };
+		return;
+	}
+	// Items scale evenly, keeping their form. Music symbols scale around the centre (a note stays
+	// on its staff line); text, drawings and shapes keep their top-left corner in place. The ratio
+	// is measured from the grab point, so nothing jumps
+	const measureCtx = ctx.measureCtx;
+	const origin =
+		resizesFromCorner(active) && measureCtx
+			? getFrameAnchor(active, ctx.u, measureCtx)
+			: { x: active.x, y: active.y };
+	ctx.dragOffset = origin;
+	ctx.resizeStartSize = active.size;
+	ctx.resizeStartDist = Math.max(10 * ctx.u, Math.hypot(pt.x - origin.x, pt.y - origin.y));
+	ctx.resizeStartWidth = active.width || active.size * 2;
+	ctx.resizeStartHeight =
+		active.height || (active.shapeType === 'circle' ? active.size * 2 : active.size * 1.5);
+	if (isShapeStamp(active)) {
+		//! Фігура масштабується пропорційно, без зміни форми і без зміни товщини лінії
+		//! Тягнемо кут, протилежний до того, що на екрані зліва зверху (з урахуванням повороту)
+		ctx.isDraggingCorner = measureCtx
+			? oppositeCorner(getScreenTopLeftCorner(active, ctx.u, measureCtx))
+			: 'br';
+		return;
+	}
+	ctx.isDraggingResize = 'right';
+}
+
 /**
  * Handles pointer down for stamp operations (active handles, existing stamp selection, drawing stamps, or new stamp creation).
  * Returns true if handled.
@@ -134,49 +202,30 @@ export function onStampDown(pt: Point, ctx: StampToolContext): boolean {
 
 	const active = ctx.activeStamp;
 
-	// 0. Trash button click on active stamp
-	if (active && ctx.deleteBtnOn && isPointInDelete(pt, active, ctx.u, measureCtx)) {
-		ctx.deleteActiveStamp();
-		return true;
-	}
-
-	// 0.05. Rotate handle click on active shape
-	if (active && isPointInRotateHandle(pt, active, ctx.u, measureCtx)) {
-		ctx.isDraggingRotate = true;
-		ctx.rotateStartAngle = Math.atan2(pt.y - active.y, pt.x - active.x);
-		ctx.rotateInitialAngle = active.rotation || 0;
-		return true;
-	}
-
-	// 0.08. Corner resize handle click on active shape (rect / circle)
-	if (active && ctx.resizeHandlesOn && isShapeStamp(active) && active.shapeType !== 'arrow') {
-		const corner = isPointInCornerResizeHandle(pt, active, ctx.u);
-		if (corner) {
-			ctx.isDraggingCorner = corner;
-			ctx.dragStartPt = pt;
+	// 1. Handles of the active item (move, resize, rotate, arrow ends)
+	//! Усі ручки тепер з одного джерела (item-handles.service): однакові для всіх типів,
+	//! розміри в CSS px
+	if (active) {
+		const handle = hitItemHandle(
+			pt,
+			getItemHandles(active, ctx.u, measureCtx, getHandleView(ctx), {
+				resize: ctx.resizeHandlesOn ?? true,
+				delete: ctx.deleteBtnOn ?? true,
+			}),
+		);
+		if (handle) {
+			if (handle.kind === 'delete') {
+				ctx.deleteActiveStamp();
+				//! Після видалення canvas-stage копіює стан назад: без цього видалений штамп
+				//! знову ставав активним і «воскресав»
+				ctx.activeStamp = null;
+				ctx.activeOrig = '';
+				ctx.selectedStampIds.clear();
+			} else {
+				startHandleDrag(handle.kind, pt, active, ctx);
+			}
 			return true;
 		}
-	}
-
-	// 0.1. Resize handle click on active stamp (left or right)
-	if (active && ctx.resizeHandlesOn) {
-		const resizeSide = isPointInResizeHandle(pt, active, ctx.u, measureCtx);
-		if (resizeSide) {
-			ctx.isDraggingResize = resizeSide;
-			ctx.resizeStartSize = active.size;
-			ctx.resizeStartDist = Math.max(10 * ctx.u, Math.abs(pt.x - active.x));
-			ctx.resizeStartWidth = active.width || active.size * 2;
-			ctx.resizeStartHeight = active.height || active.size * 1.5;
-			return true;
-		}
-	}
-
-	// 1. Handle drag on active stamp
-	if (active && isPointInHandle(pt, active, ctx.u, measureCtx)) {
-		ctx.isDraggingHandle = true;
-		const h = getHandleCoords(active, ctx.u, measureCtx);
-		ctx.dragOffset = { x: pt.x - h.x, y: pt.y - h.y };
-		return true;
 	}
 
 	//! Режим штампа лише ставить: дотик по тілу будь-якого штампа ставить новий, а не виділяє
@@ -184,19 +233,10 @@ export function onStampDown(pt: Point, ctx: StampToolContext): boolean {
 	//! вмикає крок 5), після цього — лише ручкою переміщення
 	const canPickExisting = ctx.currentMode !== 'stamp';
 
-	// 2. Drag active stamp by body or bounding box
-	if (
-		canPickExisting &&
-		active &&
-		(isPointInStamp(pt, active, ctx.u, measureCtx) ||
-			isPointInStampBounds(pt, active, ctx.u, measureCtx))
-	) {
-		ctx.isDraggingStamp = true;
-		ctx.dragOffset = { x: pt.x - active.x, y: pt.y - active.y };
-		return true;
-	}
+	//! Тягнути елемент за тіло більше не можна ні в штампі, ні у «Вибір»: лише ручкою
+	//! переміщення. Палець не закриває елемент і не зсуває його випадково
 
-	// 3. Selection of existing stamps from top to bottom
+	// 2. Selection of existing stamps from top to bottom (select only, no drag)
 	for (let i = ctx.layers.length - 1; canPickExisting && i >= 0; i--) {
 		const l = ctx.layers[i];
 		if (l.type === 'stamp') {
@@ -223,8 +263,6 @@ export function onStampDown(pt: Point, ctx: StampToolContext): boolean {
 				ctx.activeOrig = JSON.stringify(selected);
 
 				ctx.onSelectStamp(selected);
-				ctx.isDraggingStamp = true;
-				ctx.dragOffset = { x: pt.x - selected.x, y: pt.y - selected.y };
 				ctx.render();
 				return true;
 			}
@@ -302,7 +340,11 @@ export function onStampDown(pt: Point, ctx: StampToolContext): boolean {
 			return true;
 		}
 
-		ctx.commitActiveStamp(false);
+		//! commitActiveStamp завершує і малюнок, що ще збирається, тож кожна лінія ставала окремим
+		//! малюнком. Завершуємо лише справжній активний штамп
+		if (ctx.activeStamp) {
+			ctx.commitActiveStamp(false);
+		}
 		ctx.isDrawingStamp = true;
 		ctx.currentDrawingPath = [pt];
 		ctx.scheduleRender();
@@ -399,16 +441,10 @@ export function onStampMove(pt: Point, ctx: StampToolContext): boolean {
 		ctx.dragMoved = true;
 		const currentAngle = Math.atan2(pt.y - active.y, pt.x - active.x);
 		const delta = currentAngle - ctx.rotateStartAngle;
-		let angle = ctx.rotateInitialAngle + delta;
-		// Magnetic snap to cardinal angles
-		const snapAngles = [0, Math.PI / 2, Math.PI, -Math.PI / 2, -Math.PI, Math.PI * 2];
-		for (const sa of snapAngles) {
-			if (Math.abs(angle - sa) < (5 * Math.PI) / 180) {
-				angle = sa;
-				break;
-			}
-		}
-		active.rotation = angle;
+		//! Прилипання до 0/90/180/270° на будь-якому оберті (раніше лише в межах одного кола)
+		const snapped = snapRightAngle(ctx.rotateInitialAngle + delta);
+		// Within one turn (-180°..180°], so the stored angle does not grow with every lap
+		active.rotation = Math.atan2(Math.sin(snapped), Math.cos(snapped));
 		const clamped = clampStampPosition(active.x, active.y, active, ctx.u, measureCtx);
 		active.x = clamped.x;
 		active.y = clamped.y;
@@ -420,56 +456,61 @@ export function onStampMove(pt: Point, ctx: StampToolContext): boolean {
 		return true;
 	}
 
-	// 0.1. Resize shape via corner handles without altering stroke width
+	// 0.1. Resize a shape: width and height apart, from the anchored top-left corner, line width
+	// unchanged. A nearly square size snaps to a square (a circle for an ellipse)
 	if (ctx.isDraggingCorner) {
 		ctx.dragMoved = true;
-		const rot = active.rotation || 0;
-		const cos = Math.cos(-rot);
-		const sin = Math.sin(-rot);
-		const dx = pt.x - active.x;
-		const dy = pt.y - active.y;
-		const lx = dx * cos - dy * sin;
-		const ly = dx * sin + dy * cos;
-
 		const U = ctx.u;
-		const canvasW = ctx.canvasWidth;
-		const canvasH = ctx.canvasHeight;
-		const lw = Math.max(1 * U, (active.strokeWidth || active.size || 2) * U);
-		const halfLw = lw / 2;
-
-		let propW = Math.max(10 * U, Math.abs(lx) * 2);
-		let propH = Math.max(10 * U, Math.abs(ly) * 2);
-
-		const maxProjW = Math.max(1, Math.min(active.x, canvasW - active.x) - halfLw);
-		const maxProjH = Math.max(1, Math.min(active.y, canvasH - active.y) - halfLw);
-
-		let curProjW: number;
-		let curProjH: number;
-
-		if (active.shapeType === 'circle') {
-			const rx = propW / 2;
-			const ry = propH / 2;
-			const rCos = Math.cos(rot);
-			const rSin = Math.sin(rot);
-			curProjW = Math.sqrt((rx * rCos) ** 2 + (ry * rSin) ** 2);
-			curProjH = Math.sqrt((rx * rSin) ** 2 + (ry * rCos) ** 2);
-		} else {
-			const absCos = Math.abs(Math.cos(rot));
-			const absSin = Math.abs(Math.sin(rot));
-			curProjW = (propW / 2) * absCos + (propH / 2) * absSin;
-			curProjH = (propW / 2) * absSin + (propH / 2) * absCos;
-		}
-
-		const scaleFactor = Math.min(
-			1,
-			maxProjW / Math.max(1, curProjW),
-			maxProjH / Math.max(1, curProjH),
+		const anchor = ctx.dragOffset;
+		const startW = ctx.resizeStartWidth;
+		const startH = ctx.resizeStartHeight;
+		// The finger's move in the shape's own (rotated) axes, so a turned shape grows along its sides
+		const rot = active.rotation || 0;
+		const grab = ctx.dragStartPt ?? pt;
+		const mx = pt.x - grab.x;
+		const my = pt.y - grab.y;
+		const localDx = (mx * Math.cos(rot) + my * Math.sin(rot)) / U;
+		const localDy = (-mx * Math.sin(rot) + my * Math.cos(rot)) / U;
+		// The dragged corner of the shape's own frame decides which way each side grows
+		const dragged = ctx.isDraggingCorner;
+		const anchorCorner = oppositeCorner(dragged);
+		const sx = dragged === 'tr' || dragged === 'br' ? 1 : -1;
+		const sy = dragged === 'bl' || dragged === 'br' ? 1 : -1;
+		const target = snapToSquare(
+			Math.max(6, startW + sx * localDx),
+			Math.max(6, startH + sy * localDy),
 		);
-		propW *= scaleFactor;
-		propH *= scaleFactor;
 
-		active.width = Math.max(6, Math.round(propW / U));
-		active.height = Math.max(6, Math.round(propH / U));
+		//! r = 0 — початковий розмір, r = 1 — розмір під пальцем
+		const applyRatio = (r: number) => {
+			active.width = Math.round(startW + (target.width - startW) * r);
+			active.height = Math.round(startH + (target.height - startH) * r);
+			//! Лівий верхній кут рамки лишається на місці
+			const moved = getFrameCorner(active, U, measureCtx, anchorCorner);
+			active.x += anchor.x - moved.x;
+			active.y += anchor.y - moved.y;
+		};
+		const fitsCanvas = () => {
+			const b = getItemBounds(active, U, measureCtx);
+			return (
+				b.minX >= 0 && b.minY >= 0 && b.maxX <= ctx.canvasWidth && b.maxY <= ctx.canvasHeight
+			);
+		};
+
+		let r = 1;
+		applyRatio(r);
+		if (!fitsCanvas()) {
+			// The largest size towards the finger that still fits the canvas
+			let low = 0;
+			let high = r;
+			for (let i = 0; i < 14; i++) {
+				r = (low + high) / 2;
+				applyRatio(r);
+				if (fitsCanvas()) low = r;
+				else high = r;
+			}
+			applyRatio(low);
+		}
 
 		const layer = ctx.layers.find((l) => l.type === 'stamp' && l.id === active.id);
 		if (layer && layer.type === 'stamp') {
@@ -478,7 +519,6 @@ export function onStampMove(pt: Point, ctx: StampToolContext): boolean {
 		ctx.render();
 		return true;
 	}
-
 	// 0.2. Resize handle
 	if (ctx.isDraggingResize) {
 		if (active.shapeType === 'arrow') {
@@ -489,10 +529,12 @@ export function onStampMove(pt: Point, ctx: StampToolContext): boolean {
 			const lw = Math.max(1 * U, (active.strokeWidth || active.size || 2) * U);
 			const halfLw = lw / 2;
 
+			// The handle sits beyond the tip: follow the pointer minus the grab offset
+			const target = { x: pt.x - ctx.dragOffset.x, y: pt.y - ctx.dragOffset.y };
 			if (ctx.isDraggingResize === 'left') {
 				const head = { x: active.endX ?? active.x, y: active.endY ?? active.y };
-				const clampedTailX = Math.max(halfLw, Math.min(canvasW - halfLw, pt.x));
-				const clampedTailY = Math.max(halfLw, Math.min(canvasH - halfLw, pt.y));
+				const clampedTailX = Math.max(halfLw, Math.min(canvasW - halfLw, target.x));
+				const clampedTailY = Math.max(halfLw, Math.min(canvasH - halfLw, target.y));
 				active.x = clampedTailX;
 				active.y = clampedTailY;
 				const clampedHead = clampArrowHead(
@@ -507,7 +549,7 @@ export function onStampMove(pt: Point, ctx: StampToolContext): boolean {
 			} else {
 				const clampedHead = clampArrowHead(
 					{ x: active.x, y: active.y },
-					pt,
+					target,
 					lw,
 					canvasW,
 					canvasH,
@@ -523,7 +565,9 @@ export function onStampMove(pt: Point, ctx: StampToolContext): boolean {
 			return true;
 		}
 
-		const currentDist = Math.abs(pt.x - active.x);
+		const fromCorner = resizesFromCorner(active);
+		const origin = fromCorner ? ctx.dragOffset : { x: active.x, y: active.y };
+		const currentDist = Math.hypot(pt.x - origin.x, pt.y - origin.y);
 		const startDist = ctx.resizeStartDist;
 		const ratio = currentDist / startDist;
 		const newCalculatedSize = Math.max(1, Math.min(100, Math.round(ctx.resizeStartSize * ratio)));
@@ -562,7 +606,13 @@ export function onStampMove(pt: Point, ctx: StampToolContext): boolean {
 				ctx.layers.push(layer);
 			}
 
-			active.size = newCalculatedSize;
+			//! Було newCalculatedSize: розмір ігнорував обмеження полотна (finalSize)
+			active.size = finalSize;
+			if (fromCorner) {
+				const moved = getFrameAnchor(active, ctx.u, measureCtx);
+				active.x += ctx.dragOffset.x - moved.x;
+				active.y += ctx.dragOffset.y - moved.y;
+			}
 			if (active.shapeType === 'rect') {
 				active.width = Math.max(4, Math.round(ctx.resizeStartWidth * ratio));
 				active.height = Math.max(4, Math.round(ctx.resizeStartHeight * ratio));
@@ -578,7 +628,7 @@ export function onStampMove(pt: Point, ctx: StampToolContext): boolean {
 			if (layer && layer.type === 'stamp') {
 				layer.stamp = active;
 			}
-			ctx.onChangeSize?.(newCalculatedSize);
+			ctx.onChangeSize?.(finalSize);
 			ctx.render();
 		}
 		return true;
@@ -601,59 +651,11 @@ export function onStampMove(pt: Point, ctx: StampToolContext): boolean {
 			ctx.layers.push(layer);
 		}
 
-		if (ctx.isDraggingHandle) {
-			const h = getHandleCoords(active, ctx.u, measureCtx);
-			ctx.dragOffset = { x: pt.x - h.x, y: pt.y - h.y };
-		} else {
-			ctx.dragOffset = { x: pt.x - active.x, y: pt.y - active.y };
-		}
+		ctx.dragOffset = { x: pt.x - active.x, y: pt.y - active.y };
 	}
 
-	// 1. Handle drag
-	if (ctx.isDraggingHandle) {
-		const h = getHandleCoords(active, ctx.u, measureCtx);
-		const dx = pt.x - ctx.dragOffset.x - h.x;
-		const dy = pt.y - ctx.dragOffset.y - h.y;
-		let targetX = active.x + dx;
-		let targetY = active.y + dy;
-		const snapY = ctx.rulersSnap ? getClosestRulerY(targetY, ctx.rulers, 16 * ctx.u) : null;
-		if (snapY !== null) {
-			targetY = snapY;
-		}
-		if (ctx.rulersSnapItems) {
-			const { snappedX, guide } = getStampItemHorizontalSnap(
-				targetX,
-				targetY,
-				active,
-				extractStampsFromLayers(ctx.layers),
-				ctx.rulers,
-				ctx.u,
-				measureCtx,
-			);
-			targetX = snappedX;
-			ctx.activeSnapGuide = guide;
-		} else {
-			ctx.activeSnapGuide = null;
-		}
-		const clamped = clampStampPosition(targetX, targetY, active, ctx.u, measureCtx);
-		const shiftX = clamped.x - active.x;
-		const shiftY = clamped.y - active.y;
-		active.x = clamped.x;
-		active.y = clamped.y;
-		if (active.shapeType === 'arrow' && active.endX !== undefined && active.endY !== undefined) {
-			active.endX += shiftX;
-			active.endY += shiftY;
-		}
-		const layer = ctx.layers.find((l) => l.type === 'stamp' && l.id === active.id);
-		if (layer && layer.type === 'stamp') {
-			layer.stamp = active;
-		}
-		ctx.render();
-		return true;
-	}
-
-	// 2. Stamp body drag
-	if (ctx.isDraggingStamp) {
+	// 1. Move handle or body drag: the item follows the pointer by the same delta
+	if (ctx.isDraggingHandle || ctx.isDraggingStamp) {
 		let targetX = pt.x - ctx.dragOffset.x;
 		let targetY = pt.y - ctx.dragOffset.y;
 		const snapY = ctx.rulersSnap ? getClosestRulerY(targetY, ctx.rulers, 16 * ctx.u) : null;

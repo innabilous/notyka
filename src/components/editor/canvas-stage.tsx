@@ -68,6 +68,7 @@ import {
 } from '@/services/editor-tools/select-tool.service';
 import {
 	StampToolContext,
+	getHandleView,
 	onStampCancel,
 	onStampDown,
 	onStampMove,
@@ -123,6 +124,15 @@ import {
 	drawStamp,
 	invalidateCanvasThemeCache,
 } from '@/services/canvas-renderer.service';
+import {
+	drawItemFrame,
+	drawItemHandles,
+	getRotateOrbitPoint,
+	getItemHandles,
+	hitItemHandle,
+	HandleView,
+	ItemHandleKind,
+} from '@/services/item-handles.service';
 import {
 	computePinchFocal,
 	computePinchTransform,
@@ -305,6 +315,13 @@ export function CanvasStage({
 	//! Наскільки полотно більше за завантажене фото: збільшене дрібне фото має більше пікселів, але не деталей —
 	//! автопідпис попереджає про низьку роздільність саме фото (зберігається в проєкті)
 	const sourceScaleRef = useRef<number>(1);
+	//! Ручка повороту під час обертання ходить по колу навколо елемента за кутом пальця:
+	//! точка пальця, радіус кола і різниця кутів ручки й пальця в момент захоплення
+	const grabPointRef = useRef<Point | null>(null);
+	const rotateOrbitRef = useRef<{ radius: number; angleOffset: number }>({
+		radius: 0,
+		angleOffset: 0,
+	});
 	//! Єдине джерело правди для штампів — layersRef (Task 089)
 	const getStamps = () => extractStampsFromLayers(layersRef.current);
 	const activeStampRef = useRef<StampItem | null>(null);
@@ -508,15 +525,7 @@ export function CanvasStage({
 				if (layer.type === 'stroke') {
 					ctx.drawImage(layer.canvas, 0, 0);
 				} else {
-					const isCurrentActive = activeStampRef.current?.id === layer.stamp.id;
-					drawStamp(
-						layer.stamp,
-						isCurrentActive,
-						ctx,
-						uRef.current,
-						deleteBtnOn,
-						resizeHandlesOn,
-					);
+					drawStamp(layer.stamp, ctx, uRef.current);
 				}
 			});
 		}
@@ -526,7 +535,7 @@ export function CanvasStage({
 			activeStampRef.current &&
 			!layersRef.current.some((l) => l.type === 'stamp' && l.id === activeStampRef.current?.id)
 		) {
-			drawStamp(activeStampRef.current, true, ctx, uRef.current, deleteBtnOn, resizeHandlesOn);
+			drawStamp(activeStampRef.current, ctx, uRef.current);
 		}
 
 		// Draw in-progress freehand stamp strokes
@@ -598,7 +607,7 @@ export function CanvasStage({
 		// Draw preview stamps if in auto-annotate preview mode
 		if (previewStampsRef.current && previewStampsRef.current.length > 0) {
 			previewStampsRef.current.forEach((stamp) => {
-				drawStamp(stamp, false, ctx, uRef.current, false, false);
+				drawStamp(stamp, ctx, uRef.current);
 			});
 		}
 
@@ -611,6 +620,48 @@ export function CanvasStage({
 		// Draw marquee rectangle or lasso selection path during drag
 		if (isAreaSelectingRef.current && areaSelectPointsRef.current.length >= 2) {
 			drawAreaSelectionOverlay(ctx, selectionShape, areaSelectPointsRef.current, uRef.current);
+		}
+
+		// Handles of the active item, on top of every layer and in screen-sized units
+		const activeItem = activeStampRef.current;
+		if (activeItem && selectedStampIdsRef.current.size <= 1) {
+			const view: HandleView = {
+				canvasPxPerScreenPx: getPixelsPerCssPixel() / (scaleRef.current || 1),
+				canvasWidth: canvas.width,
+				canvasHeight: canvas.height,
+			};
+			const grabbed: ItemHandleKind | null = isDraggingHandleRef.current
+				? 'move'
+				: isDraggingRotateRef.current
+					? 'rotate'
+					: isDraggingCornerRef.current
+						? 'resize'
+						: isDraggingResizeRef.current === 'left' && activeItem.shapeType === 'arrow'
+							? 'arrow-start'
+							: isDraggingResizeRef.current === 'right' && activeItem.shapeType === 'arrow'
+								? 'arrow-end'
+								: isDraggingResizeRef.current
+									? 'resize'
+									: null;
+			//! Поки елемент тягнуть, рамка й інші ручки ховаються: видно, куди він стане
+			const isDraggingBody = isDraggingStampRef.current && dragMovedRef.current;
+			if (!grabbed && !isDraggingBody) {
+				drawItemFrame(ctx, activeItem, uRef.current, view);
+			}
+			if (!isDraggingBody) {
+				drawItemHandles(
+					ctx,
+					getItemHandles(activeItem, uRef.current, ctx, view, {
+						resize: resizeHandlesOn,
+						delete: deleteBtnOn,
+					}),
+					view,
+					grabbed,
+					grabbed === 'rotate' && grabPointRef.current
+						? getRotateOrbitPoint(activeItem, grabPointRef.current, rotateOrbitRef.current)
+						: null,
+				);
+			}
 		}
 
 		// Draw smart alignment guide between stamps on different rulers
@@ -1580,8 +1631,35 @@ export function CanvasStage({
 				}
 			}
 
-			// 2. Shape tool creation
-			if (stampCategory === 'shapes' && currentMode === 'stamp') {
+			// 2. Shape tool creation, unless the touch hits a handle of the active shape
+			//! Раніше будь-який дотик у «Фігурах» малював нову фігуру — ручки активної не працювали
+			const stCtxForHandles = getStampToolContext();
+			const activeItem = activeStampRef.current;
+			const hitHandle =
+				activeItem !== null && stCtxForHandles.measureCtx !== null
+					? hitItemHandle(
+							pt,
+							getItemHandles(
+								activeItem,
+								uRef.current,
+								stCtxForHandles.measureCtx,
+								getHandleView(stCtxForHandles),
+								{ resize: resizeHandlesOn, delete: deleteBtnOn },
+							),
+						)
+					: null;
+			const hitsActiveHandle = hitHandle !== null;
+			const isRotateGrab = activeItem !== null && hitHandle?.kind === 'rotate';
+			grabPointRef.current = isRotateGrab ? pt : null;
+			if (isRotateGrab) {
+				rotateOrbitRef.current = {
+					radius: Math.hypot(hitHandle.x - activeItem.x, hitHandle.y - activeItem.y),
+					angleOffset:
+						Math.atan2(hitHandle.y - activeItem.y, hitHandle.x - activeItem.x) -
+						Math.atan2(pt.y - activeItem.y, pt.x - activeItem.x),
+				};
+			}
+			if (stampCategory === 'shapes' && currentMode === 'stamp' && !hitsActiveHandle) {
 				commitActiveStamp(false);
 				const sCtx = getShapeToolContext();
 				onShapeDown(pt, sCtx);
@@ -1615,6 +1693,9 @@ export function CanvasStage({
 				isDrawingStampRef.current = stCtx.isDrawingStamp;
 				currentDrawingPathRef.current = stCtx.currentDrawingPath;
 				selectedStampIdsRef.current = stCtx.selectedStampIds;
+				//! onStampDown малює ще зі старими refs: без цього щойно поставлений штамп
+				//! лишався без рамки й ручок до наступного перемальовування
+				scheduleRender();
 				return;
 			}
 
@@ -1632,15 +1713,19 @@ export function CanvasStage({
 		[
 			commitActiveStamp,
 			currentMode,
+			deleteBtnOn,
 			getSelectToolContext,
 			getShapeToolContext,
 			getStampToolContext,
+			resizeHandlesOn,
+			scheduleRender,
 			stampCategory,
 		],
 	);
 
 	const moveActive = useCallback(
 		(pt: Point) => {
+			if (grabPointRef.current) grabPointRef.current = pt;
 			const ctx = getStampToolContext();
 			if (onStampMove(pt, ctx)) {
 				dragMovedRef.current = ctx.dragMoved;
@@ -1983,6 +2068,8 @@ export function CanvasStage({
 		isDraggingCornerRef.current = stCtx.isDraggingCorner;
 		activeSnapGuideRef.current = stCtx.activeSnapGuide;
 		dragMovedRef.current = false;
+		// Frame and handles hide while dragging; bring them back once the finger is up
+		scheduleRender();
 	}, [
 		currentMode,
 		finalizeDrawingStamp,
@@ -2040,7 +2127,7 @@ export function CanvasStage({
 						expCtx.drawImage(layer.canvas, 0, 0);
 					}
 				} else {
-					drawStamp(layer.stamp, false, expCtx, uRef.current, false, false);
+					drawStamp(layer.stamp, expCtx, uRef.current);
 				}
 			});
 		}
@@ -2049,7 +2136,7 @@ export function CanvasStage({
 			activeStampRef.current &&
 			!layersRef.current.some((l) => l.type === 'stamp' && l.id === activeStampRef.current?.id)
 		) {
-			drawStamp(activeStampRef.current, false, expCtx, uRef.current, false, false);
+			drawStamp(activeStampRef.current, expCtx, uRef.current);
 		}
 
 		if (scale > 1) {

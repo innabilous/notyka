@@ -21,7 +21,6 @@ import {
 import { getRulerDeleteCoords, isStampAttachedToRuler } from '@/helpers/ruler.helpers';
 
 let trashPaths: Path2D[] | null = null;
-let rotatePaths: Path2D[] | null = null;
 
 export interface CanvasThemeColors {
 	primary: string;
@@ -78,15 +77,6 @@ function getTrashPaths(): Path2D[] {
 		].map((d) => new Path2D(d));
 	}
 	return trashPaths ?? [];
-}
-
-function getRotatePaths(): Path2D[] {
-	if (!rotatePaths && typeof Path2D !== 'undefined') {
-		rotatePaths = ['M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8', 'M21 3v5h-5'].map(
-			(d) => new Path2D(d),
-		);
-	}
-	return rotatePaths ?? [];
 }
 
 export interface TrashButtonContext {
@@ -585,6 +575,17 @@ export function isPointInRotateHandle(
 	return dx * dx + dy * dy <= hitRadius * hitRadius;
 }
 
+/** Point in the stamp's own axes: undoes the rotation of text, custom and drawing stamps */
+function toStampLocal(p: Point, stamp: StampItem): Point {
+	const rot = stamp.rotation || 0;
+	if (!rot || isShapeStamp(stamp)) return p;
+	const cos = Math.cos(-rot);
+	const sin = Math.sin(-rot);
+	const dx = p.x - stamp.x;
+	const dy = p.y - stamp.y;
+	return { x: stamp.x + dx * cos - dy * sin, y: stamp.y + dx * sin + dy * cos };
+}
+
 export function isPointInStamp(
 	p: Point,
 	stamp: StampItem,
@@ -630,7 +631,8 @@ export function isPointInStamp(
 	}
 
 	const bx = calculateStampBox(stamp, U, ctx);
-	return p.x >= bx.x && p.x <= bx.x + bx.w && p.y >= bx.y && p.y <= bx.y + bx.h;
+	const l = toStampLocal(p, stamp);
+	return l.x >= bx.x && l.x <= bx.x + bx.w && l.y >= bx.y && l.y <= bx.y + bx.h;
 }
 
 /**
@@ -678,13 +680,14 @@ export function isPointInStampCenter(
 	}
 
 	const bx = calculateStampBox(stamp, U, ctx);
+	const l = toStampLocal(p, stamp);
 	const insetX = bx.w * 0.25;
 	const insetY = bx.h * 0.25;
 	return (
-		p.x >= bx.x + insetX &&
-		p.x <= bx.x + bx.w - insetX &&
-		p.y >= bx.y + insetY &&
-		p.y <= bx.y + bx.h - insetY
+		l.x >= bx.x + insetX &&
+		l.x <= bx.x + bx.w - insetX &&
+		l.y >= bx.y + insetY &&
+		l.y <= bx.y + bx.h - insetY
 	);
 }
 
@@ -724,8 +727,9 @@ export function isPointInStampBounds(
 
 	const bx = calculateStampBox(stamp, U, ctx);
 	const pad = 6 * U;
+	const l = toStampLocal(p, stamp);
 	return (
-		p.x >= bx.x - pad && p.x <= bx.x + bx.w + pad && p.y >= bx.y - pad && p.y <= bx.y + bx.h + pad
+		l.x >= bx.x - pad && l.x <= bx.x + bx.w + pad && l.y >= bx.y - pad && l.y <= bx.y + bx.h + pad
 	);
 }
 
@@ -754,16 +758,18 @@ export function isPointInDelete(
 	return dx * dx + dy * dy <= d.radius * d.radius;
 }
 
-export function drawStamp(
-	stamp: StampItem,
-	isActive: boolean,
-	ctx: CanvasDrawingContext,
-	U: number,
-	deleteBtnOn: boolean = true,
-	resizeHandlesOn: boolean = true,
-): void {
+/**
+ * Draws the stamp itself; the frame and handles of the active one come from item-handles.service
+ */
+export function drawStamp(stamp: StampItem, ctx: CanvasDrawingContext, U: number): void {
 	const fontSize = stamp.size * 2 * U;
 	ctx.save();
+	//! Текст, власні штампи й малюнки тепер теж повертаються навколо своєї точки
+	if (stamp.rotation && !isShapeStamp(stamp)) {
+		ctx.translate(stamp.x, stamp.y);
+		ctx.rotate(stamp.rotation);
+		ctx.translate(-stamp.x, -stamp.y);
+	}
 	ctx.font = getStampFont(stamp.size, U);
 	ctx.textAlign = 'center';
 	ctx.textBaseline = 'middle';
@@ -955,200 +961,6 @@ export function drawStamp(
 		lines.forEach((line, i) => {
 			ctx.fillText(line, stamp.x, startY + i * lineH);
 		});
-	}
-
-	if (isActive) {
-		const themeColors = getCanvasThemeColors();
-		const isShapes = isShapeStamp(stamp);
-		const isArrow = stamp.shapeType === 'arrow';
-
-		if (isShapes && !isArrow) {
-			const rot = stamp.rotation || 0;
-			const w = (stamp.width || stamp.size * 2) * U;
-			const h = (stamp.height || stamp.size * 1.5) * U;
-			const cos = Math.cos(rot);
-			const sin = Math.sin(rot);
-
-			const toCanvas = (lx: number, ly: number) => ({
-				x: stamp.x + lx * cos - ly * sin,
-				y: stamp.y + lx * sin + ly * cos,
-			});
-
-			ctx.save();
-			ctx.translate(stamp.x, stamp.y);
-			ctx.rotate(rot);
-			ctx.strokeStyle = themeColors.border;
-			ctx.lineWidth = 1.5 * U;
-			ctx.setLineDash([5 * U, 4 * U]);
-			ctx.strokeRect(-w / 2, -h / 2, w, h);
-			ctx.restore();
-
-			const rotInfo = getShapeRotateHandleCoords(
-				stamp,
-				U,
-				ctx.canvas?.width ?? 10000,
-				ctx.canvas?.height ?? 10000,
-			);
-
-			ctx.save();
-			ctx.setLineDash([]);
-			ctx.strokeStyle = themeColors.border;
-			ctx.lineWidth = 1.5 * U;
-			ctx.beginPath();
-			ctx.moveTo(rotInfo.stemFrom.x, rotInfo.stemFrom.y);
-			ctx.lineTo(rotInfo.x, rotInfo.y);
-			ctx.stroke();
-
-			ctx.beginPath();
-			ctx.arc(rotInfo.x, rotInfo.y, rotInfo.radius, 0, Math.PI * 2);
-			ctx.fillStyle = themeColors.primary;
-			ctx.fill();
-			ctx.strokeStyle = '#ffffff';
-			ctx.lineWidth = 1.5 * U;
-			ctx.stroke();
-
-			const rPaths = getRotatePaths();
-			if (rPaths.length > 0) {
-				ctx.save();
-				ctx.translate(rotInfo.x, rotInfo.y);
-				const s = (10 * U) / 24;
-				ctx.scale(s, s);
-				ctx.translate(-12, -12);
-				ctx.strokeStyle = '#ffffff';
-				ctx.lineWidth = 2.5;
-				ctx.lineCap = 'round';
-				ctx.lineJoin = 'round';
-				rPaths.forEach((path) => ctx.stroke(path));
-				ctx.restore();
-			}
-			ctx.restore();
-
-			if (resizeHandlesOn) {
-				const corners = [
-					{ lx: -w / 2, ly: -h / 2 },
-					{ lx: w / 2, ly: -h / 2 },
-					{ lx: w / 2, ly: h / 2 },
-					{ lx: -w / 2, ly: h / 2 },
-				];
-				corners.forEach(({ lx, ly }) => {
-					const pt = toCanvas(lx, ly);
-					ctx.beginPath();
-					ctx.arc(pt.x, pt.y, 6.5 * U, 0, Math.PI * 2);
-					ctx.fillStyle = '#ffffff';
-					ctx.fill();
-					ctx.strokeStyle = themeColors.border;
-					ctx.lineWidth = 2 * U;
-					ctx.stroke();
-				});
-			}
-
-			if (deleteBtnOn) {
-				const d = getDeleteCoords(stamp, U, ctx);
-				drawTrashButton(ctx, d, U);
-			}
-		} else {
-			const bx = calculateStampBox(stamp, U, ctx);
-			ctx.save();
-			ctx.strokeStyle = themeColors.border;
-			ctx.lineWidth = 1.5 * U;
-			ctx.setLineDash([5 * U, 4 * U]);
-			ctx.strokeRect(bx.x, bx.y, bx.w, bx.h);
-			ctx.restore();
-
-			const h = getHandleCoords(stamp, U, ctx);
-
-			ctx.beginPath();
-			ctx.strokeStyle = themeColors.border;
-			ctx.lineWidth = 1.5 * U;
-			ctx.moveTo(stamp.x, h.isFlipped ? bx.y : bx.y + bx.h);
-			ctx.lineTo(h.x, h.y);
-			ctx.stroke();
-
-			ctx.beginPath();
-			ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
-			ctx.fillStyle = themeColors.primary;
-			ctx.fill();
-			ctx.strokeStyle = '#ffffff';
-			ctx.lineWidth = 1.5 * U;
-			ctx.stroke();
-
-			ctx.strokeStyle = '#ffffff';
-			ctx.lineWidth = 1.6 * U;
-			ctx.lineCap = 'round';
-			const hx = h.x;
-			const hy = h.y;
-			const s = 6 * U;
-			const a = 2.5 * U;
-			ctx.beginPath();
-			ctx.moveTo(hx - s, hy);
-			ctx.lineTo(hx + s, hy);
-			ctx.moveTo(hx - s + a, hy - a);
-			ctx.lineTo(hx - s, hy);
-			ctx.lineTo(hx - s + a, hy + a);
-			ctx.moveTo(hx + s - a, hy - a);
-			ctx.lineTo(hx + s, hy);
-			ctx.lineTo(hx + s - a, hy + a);
-
-			ctx.moveTo(hx, hy - s);
-			ctx.lineTo(hx, hy + s);
-			ctx.moveTo(hx - a, hy - s + a);
-			ctx.lineTo(hx, hy - s);
-			ctx.lineTo(hx + a, hy - s + a);
-			ctx.moveTo(hx - a, hy + s - a);
-			ctx.lineTo(hx, hy + s);
-			ctx.lineTo(hx + a, hy + s - a);
-			ctx.stroke();
-
-			if (deleteBtnOn) {
-				const d = getDeleteCoords(stamp, U, ctx);
-				drawTrashButton(ctx, d, U);
-			}
-
-			if (resizeHandlesOn) {
-				const resizes = getResizeHandleCoords(stamp, U, ctx);
-				if (isArrow) {
-					ctx.fillStyle = '#ffffff';
-					ctx.strokeStyle = themeColors.border;
-					ctx.lineWidth = 2 * U;
-
-					ctx.beginPath();
-					ctx.arc(resizes.left.x, resizes.left.y, 6.5 * U, 0, Math.PI * 2);
-					ctx.fill();
-					ctx.stroke();
-
-					ctx.beginPath();
-					ctx.arc(resizes.right.x, resizes.right.y, 6.5 * U, 0, Math.PI * 2);
-					ctx.fill();
-					ctx.stroke();
-				} else {
-					ctx.fillStyle = themeColors.primary;
-					ctx.strokeStyle = '#ffffff';
-					ctx.lineWidth = 1.5 * U;
-
-					ctx.beginPath();
-					ctx.arc(
-						resizes.left.x,
-						resizes.left.y,
-						resizes.left.radius,
-						Math.PI / 2,
-						(3 * Math.PI) / 2,
-					);
-					ctx.closePath();
-					ctx.fill();
-
-					ctx.beginPath();
-					ctx.arc(
-						resizes.right.x,
-						resizes.right.y,
-						resizes.right.radius,
-						-Math.PI / 2,
-						Math.PI / 2,
-					);
-					ctx.closePath();
-					ctx.fill();
-				}
-			}
-		}
 	}
 
 	ctx.restore();

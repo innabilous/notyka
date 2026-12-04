@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { getFrameAnchor, getItemHandles } from '@/services/item-handles.service';
 import {
+	getHandleView,
 	onStampCancel,
 	onStampDown,
 	onStampMove,
@@ -158,7 +160,20 @@ describe('stamp-tool.service', () => {
 			expect(ctx.activeStamp).toBe(s1);
 			expect(ctx.selectedStampIds.has('s1')).toBe(true);
 			expect(ctx.onSelectStamp).toHaveBeenCalledWith(s1);
-			expect(ctx.isDraggingStamp).toBe(true);
+			expect(ctx.isDraggingStamp).toBe(false);
+		});
+
+		it('does not move an item dragged by its body in select mode', () => {
+			const s1 = createStamp('s1', 100, 100);
+			const ctx = createTestContext({
+				currentMode: 'select',
+				layers: [{ type: 'stamp', id: 's1', stamp: s1 }],
+				activeStamp: s1,
+			});
+
+			onStampDown({ x: 100, y: 100 }, ctx);
+			onStampMove({ x: 160, y: 140 }, ctx);
+			expect({ x: s1.x, y: s1.y }).toEqual({ x: 100, y: 100 });
 		});
 
 		it('returns false when stamp text is empty and no active stamp is clicked', () => {
@@ -170,6 +185,185 @@ describe('stamp-tool.service', () => {
 			const handled = onStampDown({ x: 50, y: 50 }, ctx);
 			expect(handled).toBe(false);
 			expect(ctx.layers).toHaveLength(0);
+		});
+	});
+
+	describe('handles of the active item', () => {
+		const handleAt = (ctx: StampToolContext, kind: string) => {
+			const { measureCtx, activeStamp } = ctx;
+			if (!measureCtx || !activeStamp) throw new Error('no active item');
+			const h = getItemHandles(activeStamp, ctx.u, measureCtx, getHandleView(ctx), {
+				resize: true,
+			}).find((x) => x.kind === kind);
+			if (!h) throw new Error(`no ${kind} handle`);
+			return { x: h.x, y: h.y };
+		};
+
+		it('scales a stamp around its centre, so a note stays on its line', () => {
+			const s1: StampItem = { ...createStamp('s1', 300, 300), category: 'notes' };
+			const ctx = createTestContext({
+				layers: [{ type: 'stamp', id: 's1', stamp: s1 }],
+				activeStamp: s1,
+			});
+			const start = handleAt(ctx, 'resize');
+
+			expect(onStampDown(start, ctx)).toBe(true);
+			expect(ctx.isDraggingResize).toBe('right');
+			onStampMove({ x: 300 + (start.x - 300) * 2, y: 300 + (start.y - 300) * 2 }, ctx);
+			expect(s1.size).toBe(40);
+			expect({ x: s1.x, y: s1.y }).toEqual({ x: 300, y: 300 });
+		});
+
+		it('does not jump a shape when its resize handle is grabbed outside the corner', () => {
+			const shape: StampItem = {
+				...createStamp('r', 300, 300),
+				category: 'shapes',
+				shapeType: 'rect',
+				width: 100,
+				height: 60,
+			};
+			const ctx = createTestContext({
+				layers: [{ type: 'stamp', id: 'r', stamp: shape }],
+				activeStamp: shape,
+			});
+			const start = handleAt(ctx, 'resize');
+
+			onStampDown(start, ctx);
+			expect(ctx.isDraggingCorner).toBe('br');
+			onStampMove(start, ctx);
+			expect({ w: shape.width, h: shape.height }).toEqual({ w: 100, h: 60 });
+		});
+
+		it('deletes the active item with a tap on the delete handle', () => {
+			const s1 = createStamp('s1', 300, 300);
+			const ctx = createTestContext({
+				layers: [{ type: 'stamp', id: 's1', stamp: s1 }],
+				activeStamp: s1,
+			});
+			expect(onStampDown(handleAt(ctx, 'delete'), ctx)).toBe(true);
+			expect(ctx.deleteActiveStamp).toHaveBeenCalled();
+			// The caller copies the context back: the deleted item must not stay active
+			expect(ctx.activeStamp).toBeNull();
+		});
+
+		const rectShape = (): StampItem => ({
+			...createStamp('r', 300, 300),
+			category: 'shapes',
+			shapeType: 'rect',
+			width: 100,
+			height: 60,
+		});
+
+		it('changes width and height of a shape apart, keeping its top-left corner', () => {
+			const shape = rectShape();
+			const ctx = createTestContext({
+				layers: [{ type: 'stamp', id: 'r', stamp: shape }],
+				activeStamp: shape,
+			});
+			const { measureCtx } = ctx;
+			if (!measureCtx) throw new Error('no measure ctx');
+			const anchor = getFrameAnchor(shape, 1, measureCtx);
+			const start = handleAt(ctx, 'resize');
+			onStampDown(start, ctx);
+			onStampMove({ x: start.x + 50, y: start.y - 20 }, ctx);
+			expect({ w: shape.width, h: shape.height }).toEqual({ w: 150, h: 40 });
+			const after = getFrameAnchor(shape, 1, measureCtx);
+			expect(after.x).toBeCloseTo(anchor.x, 5);
+			expect(after.y).toBeCloseTo(anchor.y, 5);
+		});
+
+		it('keeps the on-screen top-left corner of a turned shape while resizing', () => {
+			const shape: StampItem = { ...rectShape(), rotation: Math.PI };
+			const ctx = createTestContext({
+				layers: [{ type: 'stamp', id: 'r', stamp: shape }],
+				activeStamp: shape,
+			});
+			const { measureCtx } = ctx;
+			if (!measureCtx) throw new Error('no measure ctx');
+			const anchor = getFrameAnchor(shape, 1, measureCtx);
+			const start = handleAt(ctx, 'resize');
+			onStampDown(start, ctx);
+			onStampMove({ x: start.x + 50, y: start.y - 20 }, ctx);
+			// Right on screen is still wider, up on screen is still lower
+			expect({ w: shape.width, h: shape.height }).toEqual({ w: 150, h: 40 });
+			const after = getFrameAnchor(shape, 1, measureCtx);
+			expect(after.x).toBeCloseTo(anchor.x, 5);
+			expect(after.y).toBeCloseTo(anchor.y, 5);
+			expect(anchor.x).toBeLessThan(300);
+			expect(anchor.y).toBeLessThan(300);
+		});
+
+		it('snaps a nearly square shape to a square while resizing', () => {
+			const shape = rectShape();
+			const ctx = createTestContext({
+				layers: [{ type: 'stamp', id: 'r', stamp: shape }],
+				activeStamp: shape,
+			});
+			const start = handleAt(ctx, 'resize');
+			onStampDown(start, ctx);
+			onStampMove({ x: start.x, y: start.y + 37 }, ctx);
+			expect({ w: shape.width, h: shape.height }).toEqual({ w: 100, h: 100 });
+		});
+
+		it('snaps rotation to right angles', () => {
+			const shape = rectShape();
+			const ctx = createTestContext({
+				layers: [{ type: 'stamp', id: 'r', stamp: shape }],
+				activeStamp: shape,
+			});
+			const start = handleAt(ctx, 'rotate');
+			onStampDown(start, ctx);
+			// Turn the finger by 87° around the pivot: the shape lands on exactly 90°
+			const a0 = Math.atan2(start.y - 300, start.x - 300) + (87 * Math.PI) / 180;
+			const r = Math.hypot(start.x - 300, start.y - 300);
+			onStampMove({ x: 300 + Math.cos(a0) * r, y: 300 + Math.sin(a0) * r }, ctx);
+			expect(shape.rotation).toBeCloseTo(Math.PI / 2);
+		});
+
+		it('scales text from its top-left corner', () => {
+			const text = createStamp('t', 300, 300, 'Allegro');
+			const ctx = createTestContext({
+				layers: [{ type: 'stamp', id: 't', stamp: text }],
+				activeStamp: text,
+			});
+			const { measureCtx } = ctx;
+			if (!measureCtx) throw new Error('no measure ctx');
+			const anchor = getFrameAnchor(text, 1, measureCtx);
+			const start = handleAt(ctx, 'resize');
+			onStampDown(start, ctx);
+			onStampMove(
+				{ x: anchor.x + (start.x - anchor.x) * 2, y: anchor.y + (start.y - anchor.y) * 2 },
+				ctx,
+			);
+			expect(text.size).toBeGreaterThan(20);
+			const after = getFrameAnchor(text, 1, measureCtx);
+			expect(after.x).toBeCloseTo(anchor.x, 0);
+			expect(after.y).toBeCloseTo(anchor.y, 0);
+		});
+
+		it('keeps adding strokes to one drawing while it is pending', () => {
+			const ctx = createTestContext({ stampCategory: 'draw', activeStamp: null });
+			onStampDown({ x: 100, y: 100 }, ctx);
+			onStampUp(ctx);
+			onStampDown({ x: 200, y: 200 }, ctx);
+			expect(ctx.commitActiveStamp).not.toHaveBeenCalled();
+			expect(ctx.accumulatedDrawingPaths).toHaveLength(1);
+		});
+
+		it('moves the item by the move handle by the pointer delta', () => {
+			const s1 = createStamp('s1', 300, 300);
+			const ctx = createTestContext({
+				layers: [{ type: 'stamp', id: 's1', stamp: s1 }],
+				activeStamp: s1,
+			});
+			const start = handleAt(ctx, 'move');
+
+			onStampDown(start, ctx);
+			expect(ctx.isDraggingHandle).toBe(true);
+			onStampMove({ x: start.x + 20, y: start.y }, ctx);
+			onStampMove({ x: start.x + 60, y: start.y + 10 }, ctx);
+			expect(s1.x).toBeGreaterThan(300);
+			expect(s1.y).toBeGreaterThan(300);
 		});
 	});
 
