@@ -94,6 +94,7 @@ describe('Zod schemas boundary validation', () => {
 		cssW: 600,
 		cssH: 800,
 		unitScale: 3.44,
+		sourceScale: 1,
 	};
 
 	it('validates ProjectItemSchema correctly with valid properties', () => {
@@ -110,6 +111,13 @@ describe('Zod schemas boundary validation', () => {
 	it('rejects ProjectItemSchema with non-positive unitScale', () => {
 		expect(ProjectItemSchema.safeParse({ ...validProject, unitScale: 0 }).success).toBe(false);
 		expect(ProjectItemSchema.safeParse({ ...validProject, unitScale: -2 }).success).toBe(false);
+	});
+
+	it('rejects ProjectItemSchema without a positive sourceScale', () => {
+		const withoutSourceScale: Record<string, unknown> = { ...validProject };
+		delete withoutSourceScale.sourceScale;
+		expect(ProjectItemSchema.safeParse(withoutSourceScale).success).toBe(false);
+		expect(ProjectItemSchema.safeParse({ ...validProject, sourceScale: 0 }).success).toBe(false);
 	});
 });
 
@@ -210,6 +218,7 @@ describe('Zod schemas negative cases', () => {
 			cssW: 340,
 			cssH: 480,
 			unitScale: 3.4,
+			sourceScale: 1,
 		});
 
 		it('accepts stroke and stamp layers with erasers', () => {
@@ -346,6 +355,7 @@ describe('Zod schemas negative cases', () => {
 					cssW: 100,
 					cssH: 100,
 					unitScale: 1,
+					sourceScale: 1,
 				}).success,
 			).toBe(false);
 		});

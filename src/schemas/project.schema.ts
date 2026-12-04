@@ -130,6 +130,7 @@ export const ProjectItemSchema = z.object({
 	cssW: z.number(),
 	cssH: z.number(),
 	unitScale: z.number().positive(),
+	sourceScale: z.number().positive(),
 	countPattern: z.array(z.string()).optional(),
 });
 

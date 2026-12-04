@@ -84,6 +84,7 @@ function makeProject(layers: ProjectItem['layers'], erasers: StrokeItem[]): Proj
 		cssW: 100,
 		cssH: 100,
 		unitScale: 1,
+		sourceScale: 1,
 	};
 }
 

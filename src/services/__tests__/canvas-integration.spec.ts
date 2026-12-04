@@ -200,6 +200,7 @@ describe('T-17: Canvas Integration (serializeProject -> loadProject -> undo/redo
 			cssW: 800,
 			cssH: 600,
 			unitScale: 1,
+			sourceScale: 1,
 		};
 
 		// 8. Load project into fresh canvas instance (matching loadProject in canvas-stage)

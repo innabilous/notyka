@@ -64,6 +64,7 @@ function makeProject(overrides: Partial<ProjectItem> = {}): ProjectItem {
 		cssW: 340,
 		cssH: 480,
 		unitScale: 3.44,
+		sourceScale: 1,
 		...overrides,
 	};
 }

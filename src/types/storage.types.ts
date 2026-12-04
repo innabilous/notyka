@@ -109,5 +109,7 @@ export interface ProjectItem {
 	cssW: number;
 	cssH: number;
 	unitScale: number;
+	/** Canvas size relative to the loaded photo (1 without a photo): above 1 when a small photo was enlarged */
+	sourceScale: number;
 	countPattern?: string[];
 }

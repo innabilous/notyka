@@ -199,6 +199,7 @@ describe('T-15: Property-based invariants', () => {
 					cssW: 340,
 					cssH: 480,
 					unitScale: 3.44,
+					sourceScale: 1,
 				};
 
 				const jsonString = JSON.stringify(sampleProject);

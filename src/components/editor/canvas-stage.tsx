@@ -237,6 +237,8 @@ export interface CanvasStageHandle {
 	convertNoteStampsSystem: (targetSystem: NoteNamingSystem) => void;
 	getUnitScale: () => number;
 	getBackgroundImageData: () => ImageData | null;
+	/** Canvas size relative to the loaded photo: above 1 when a small photo was enlarged */
+	getBackgroundSourceScale: () => number;
 	addStampsBatch: (stamps: StampItem[], rulers?: RulerItem[]) => void;
 	setPreviewStamps: (stamps: StampItem[] | null, rulers?: RulerItem[] | null) => void;
 }
@@ -300,6 +302,9 @@ export function CanvasStage({
 
 	// Editor state refs
 	const currentImageRef = useRef<HTMLImageElement | null>(null);
+	//! Наскільки полотно більше за завантажене фото: збільшене дрібне фото має більше пікселів, але не деталей —
+	//! автопідпис попереджає про низьку роздільність саме фото (зберігається в проєкті)
+	const sourceScaleRef = useRef<number>(1);
 	//! Єдине джерело правди для штампів — layersRef (Task 089)
 	const getStamps = () => extractStampsFromLayers(layersRef.current);
 	const activeStampRef = useRef<StampItem | null>(null);
@@ -1078,6 +1083,7 @@ export function CanvasStage({
 		currentProjectTitleRef.current = `Аркуш ${new Date().toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}`;
 
 		currentImageRef.current = null;
+		sourceScaleRef.current = 1;
 		rulersListRef.current = [];
 		activeStampRef.current = null;
 		activeRulerIdRef.current = null;
@@ -1134,6 +1140,7 @@ export function CanvasStage({
 						width: naturalW,
 						height: naturalH,
 					});
+					sourceScaleRef.current = naturalW > 0 ? canvasW / naturalW : 1;
 
 					//! Вписування зображення в контейнер через чистий хелпер
 					const { width: cssW, height: cssH } = computeFitCanvasCssSize(
@@ -1225,6 +1232,7 @@ export function CanvasStage({
 		}
 		wipeSheetContent();
 		currentImageRef.current = null;
+		sourceScaleRef.current = 1;
 		currentProjectIdRef.current = '';
 		currentProjectTitleRef.current = '';
 		resetTransform();
@@ -2114,6 +2122,7 @@ export function CanvasStage({
 				cssW: parseFloat(canvas.style.width) || canvas.width,
 				cssH: parseFloat(canvas.style.height) || canvas.height,
 				unitScale: uRef.current,
+				sourceScale: sourceScaleRef.current,
 			};
 
 			currentProjectIdRef.current = project.id;
@@ -2139,6 +2148,7 @@ export function CanvasStage({
 
 			//! CSS-розмір підлаштовуємо під екран, а одиницю штампів беремо з проєкту — розмітка не «їде»
 			initCanvas(project.width, project.height, targetCssW, targetCssH, project.unitScale);
+			sourceScaleRef.current = project.sourceScale;
 			const canvas = canvasRef.current;
 			const base = baseCanvasRef.current;
 			const bg = bgCanvasRef.current;
@@ -2378,6 +2388,7 @@ export function CanvasStage({
 				if (!ctx) return null;
 				return ctx.getImageData(0, 0, bg.width, bg.height);
 			},
+			getBackgroundSourceScale: () => sourceScaleRef.current,
 			addStampsBatch,
 			setPreviewStamps: (stamps: StampItem[] | null, rulers?: RulerItem[] | null) => {
 				previewStampsRef.current = stamps;
