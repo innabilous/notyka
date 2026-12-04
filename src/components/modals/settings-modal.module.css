@@ -1,5 +1,5 @@
 .scrollArea {
-	max-height: 75vh;
+	max-height: 60vh;
 }
 
 .segmentLabelContent {
@@ -94,7 +94,7 @@
 	flex-shrink: 0;
 }
 
-.dangerCard {
-	background: var(--danger-subtle);
-	border: none;
+/* The theme is flat: the menu over the modal needs its own surface to stand apart */
+.dangerMenu {
+	background: var(--panel-3) !important;
 }
