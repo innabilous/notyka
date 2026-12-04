@@ -99,3 +99,26 @@
 	white-space: nowrap;
 	font-variant-numeric: tabular-nums;
 }
+
+/* Low resolution of the photo: one quiet line under the slider */
+.warning {
+	display: flex;
+	align-items: center;
+	gap: 0.3rem;
+	margin: 0;
+	padding: 0 0.35rem;
+	color: var(--warning);
+	font-size: 0.7rem;
+	font-weight: 500;
+	min-width: 0;
+}
+
+.warningIcon {
+	flex: none;
+}
+
+.warningText {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}

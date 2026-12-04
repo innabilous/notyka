@@ -24,6 +24,7 @@ import {
 	DEFAULT_VISIBLE_TOOLS,
 } from '@/constants/editor.constants';
 import { DEFAULT_NOTE_NAMING_SYSTEM } from '@/constants/stamps.constants';
+import { effectiveLineSpacing, isLowResolutionSheet } from '@/helpers/omr-resolution.helpers';
 import { convertRecognizedNotesToStamps } from '@/helpers/omr-stamps.helpers';
 import { recognizeSheetNotes } from '@/services/omr/notehead-detector.service';
 import { OmrClefMode, RecognizedSheetResult } from '@/services/omr/omr.types';
@@ -243,9 +244,11 @@ export function NoteEditor() {
 	// Auto-annotate inline workspace mode state
 	const [isAutoAnnotateMode, setIsAutoAnnotateMode] = useState<boolean>(false);
 	const [omrSensitivity, setOmrSensitivity] = useState<number>(0.5);
-	const [omrClefMode, setOmrClefMode] = useState<OmrClefMode>('treble');
+	const [omrClefMode, setOmrClefMode] = useState<OmrClefMode>('both');
 	const [omrPlacement, setOmrPlacement] = useState<'below-staff' | 'below-note'>('below-staff');
 	const [omrResult, setOmrResult] = useState<RecognizedSheetResult | null>(null);
+	// Pixels of real detail between the staff lines of the recognized photo
+	const [omrLineSpacing, setOmrLineSpacing] = useState<number | null>(null);
 	const [isOmrProcessing, setIsOmrProcessing] = useState<boolean>(false);
 	const [isClearConfirmOpen, setIsClearConfirmOpen] = useState<boolean>(false);
 	const [projectToDelete, setProjectToDelete] = useState<ProjectMeta | null>(null);
@@ -1003,6 +1006,7 @@ export function NoteEditor() {
 		stageRef.current?.setPreviewStamps(null);
 		setIsAutoAnnotateMode(false);
 		setOmrResult(null);
+		setOmrLineSpacing(null);
 	}, []);
 
 	const handleConfirmAutoAnnotate = useCallback(() => {
@@ -1052,6 +1056,10 @@ export function NoteEditor() {
 
 				if (!active) return;
 				setOmrResult(res);
+				//! Роздільність рахуємо від фото, а не від полотна: дрібне фото збільшене для полотна, але деталей не додалось
+				setOmrLineSpacing(
+					effectiveLineSpacing(res.staves, stageRef.current?.getBackgroundSourceScale() ?? 1),
+				);
 
 				const previewStamps = convertRecognizedNotesToStamps(res.notes, {
 					categoryColors,
@@ -1892,6 +1900,9 @@ export function NoteEditor() {
 						isProcessing={isOmrProcessing}
 						noteCount={omrResult?.notes.length ?? 0}
 						staffCount={omrResult?.staves.length ?? 0}
+						lowResolutionSpacing={
+							isLowResolutionSheet(omrLineSpacing) ? omrLineSpacing : null
+						}
 					/>
 				</Box>
 			) : (

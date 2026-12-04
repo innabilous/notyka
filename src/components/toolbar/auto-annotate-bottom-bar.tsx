@@ -1,7 +1,7 @@
 'use client';
 
 import { Box, Text, UnstyledButton } from '@mantine/core';
-import { Check, X } from 'lucide-react';
+import { Check, TriangleAlert, X } from 'lucide-react';
 import { InlineSlider } from '@/components/common/inline-slider';
 import classes from './auto-annotate-bottom-bar.module.css';
 
@@ -13,6 +13,8 @@ interface AutoAnnotateBottomBarProps {
 	isProcessing?: boolean;
 	noteCount?: number;
 	staffCount?: number;
+	/** Pixels between the staff lines of a photo too small for a reliable recognition; null hides the warning */
+	lowResolutionSpacing?: number | null;
 }
 
 export function AutoAnnotateBottomBar({
@@ -23,8 +25,11 @@ export function AutoAnnotateBottomBar({
 	isProcessing = false,
 	noteCount = 0,
 	staffCount = 0,
+	lowResolutionSpacing = null,
 }: AutoAnnotateBottomBarProps) {
 	const percent = `${Math.round(sensitivity * 100)}%`;
+	const spacingText =
+		lowResolutionSpacing === null ? '' : `≈${Math.round(lowResolutionSpacing)} px`;
 
 	return (
 		<Box className={classes.root} id="auto-annotate-bottom-bar">
@@ -57,6 +62,19 @@ export function AutoAnnotateBottomBar({
 					label="Чутливість розпізнавання"
 					valueText={percent}
 				/>
+				{lowResolutionSpacing !== null && (
+					<Text
+						component="p"
+						className={classes.warning}
+						role="status"
+						title={`Між лініями нотного стану на фото лише ${spacingText}: частину нот може бути розпізнано неточно. Сфотографуйте аркуш ближче або візьміть скан більшої роздільності`}
+					>
+						<TriangleAlert size={12} aria-hidden="true" className={classes.warningIcon} />
+						<span className={classes.warningText}>
+							Мала роздільність фото: {spacingText} між лініями
+						</span>
+					</Text>
+				)}
 			</Box>
 
 			<UnstyledButton
