@@ -179,8 +179,14 @@ export function onStampDown(pt: Point, ctx: StampToolContext): boolean {
 		return true;
 	}
 
+	//! Режим штампа лише ставить: дотик по тілу будь-якого штампа ставить новий, а не виділяє
+	//! чи тягне. Щойно поставлений штамп тягнеться, поки палець не відпущено (isDraggingStamp
+	//! вмикає крок 5), після цього — лише ручкою переміщення
+	const canPickExisting = ctx.currentMode !== 'stamp';
+
 	// 2. Drag active stamp by body or bounding box
 	if (
+		canPickExisting &&
 		active &&
 		(isPointInStamp(pt, active, ctx.u, measureCtx) ||
 			isPointInStampBounds(pt, active, ctx.u, measureCtx))
@@ -191,7 +197,7 @@ export function onStampDown(pt: Point, ctx: StampToolContext): boolean {
 	}
 
 	// 3. Selection of existing stamps from top to bottom
-	for (let i = ctx.layers.length - 1; i >= 0; i--) {
+	for (let i = ctx.layers.length - 1; canPickExisting && i >= 0; i--) {
 		const l = ctx.layers[i];
 		if (l.type === 'stamp') {
 			if (isPointInStamp(pt, l.stamp, ctx.u, measureCtx)) {

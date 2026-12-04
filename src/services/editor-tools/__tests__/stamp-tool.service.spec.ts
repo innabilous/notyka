@@ -115,10 +115,40 @@ describe('stamp-tool.service', () => {
 			expect(ctx.render).toHaveBeenCalled();
 		});
 
-		it('selects existing stamp from layer stack when clicked', () => {
+		it('places a new stamp over an existing one in stamp mode', () => {
+			const s1 = createStamp('s1', 100, 100);
+			const ctx = createTestContext({
+				layers: [{ type: 'stamp', id: 's1', stamp: s1 }],
+				activeStampText: 'B',
+			});
+
+			const handled = onStampDown({ x: 100, y: 100 }, ctx);
+			expect(handled).toBe(true);
+			expect(ctx.layers).toHaveLength(2);
+			expect(ctx.activeStamp?.text).toBe('B');
+			expect(ctx.selectedStampIds.size).toBe(0);
+			expect(ctx.onSelectStamp).not.toHaveBeenCalled();
+			expect({ x: s1.x, y: s1.y }).toEqual({ x: 100, y: 100 });
+		});
+
+		it('places a new stamp instead of dragging the active one by its body in stamp mode', () => {
+			const s1 = createStamp('s1', 100, 100);
+			const ctx = createTestContext({
+				layers: [{ type: 'stamp', id: 's1', stamp: s1 }],
+				activeStamp: s1,
+			});
+
+			onStampDown({ x: 100, y: 100 }, ctx);
+			expect(ctx.commitActiveStamp).toHaveBeenCalledWith(false);
+			expect(ctx.layers).toHaveLength(2);
+			expect(ctx.activeStamp).not.toBe(s1);
+		});
+
+		it('selects existing stamp from layer stack when clicked in select mode', () => {
 			const s1 = createStamp('s1', 100, 100);
 			const layer: LayerState<unknown> = { type: 'stamp', id: 's1', stamp: s1 };
 			const ctx = createTestContext({
+				currentMode: 'select',
 				layers: [layer],
 				activeStamp: null,
 			});
