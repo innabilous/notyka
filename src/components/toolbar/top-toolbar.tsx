@@ -147,7 +147,7 @@ export function TopToolbar({
 	onToggleRulersLockEqualDistance,
 	onClearRulers,
 	isAutoAnnotateMode = false,
-	omrClefMode = 'treble',
+	omrClefMode = 'both',
 	onOmrClefModeChange,
 	omrPlacement = 'below-staff',
 	onOmrPlacementChange,
@@ -182,7 +182,7 @@ export function TopToolbar({
 			<Box className={clsx('top-center-settings', classes.centerSettings)}>
 				{isAutoAnnotateMode ? (
 					<AutoAnnotateTopBar
-						clefMode={omrClefMode ?? 'treble'}
+						clefMode={omrClefMode ?? 'both'}
 						onClefModeChange={onOmrClefModeChange ?? (() => undefined)}
 						placement={omrPlacement ?? 'below-staff'}
 						onPlacementChange={onOmrPlacementChange ?? (() => undefined)}

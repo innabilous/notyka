@@ -23,7 +23,8 @@ export interface KeySignature {
 	accidental: '♭' | '♯' | null;
 	count: number;
 }
-export type OmrClefMode = 'treble' | 'bass' | 'grand-staff';
+/** Which staves to annotate: the clef of every staff is detected from the image */
+export type OmrClefMode = 'treble' | 'bass' | 'both';
 
 export interface DetectedNotehead {
 	/** Center X coordinate on the canvas/image */
@@ -60,6 +61,10 @@ export interface RecognizedSheetResult {
 	rulers?: RulerItem[];
 	/** Key signature found on each staff, in staff order */
 	keySignatures?: KeySignature[];
+	/** Clef detected on each staff, in staff order */
+	clefs?: OmrClefType[];
+	/** Clef changes inside each staff, in staff order */
+	clefChanges?: { xStart: number; xEnd: number; clef: OmrClefType }[][];
 }
 
 export interface OmrRecognizeOptions {

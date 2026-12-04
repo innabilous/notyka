@@ -12,7 +12,7 @@ interface AutoAnnotateTopBarProps {
 }
 
 function isOmrClefMode(val: string): val is OmrClefMode {
-	return val === 'treble' || val === 'bass' || val === 'grand-staff';
+	return val === 'treble' || val === 'bass' || val === 'both';
 }
 
 function isOmrPlacement(val: string): val is 'below-staff' | 'below-note' {
@@ -77,17 +77,39 @@ export function AutoAnnotateTopBar({
 }: AutoAnnotateTopBarProps) {
 	return (
 		<Group className={classes.root} gap={6} wrap="nowrap" justify="center">
-			{/* Clef selector */}
+			{/* Which staves to annotate; the clef of every staff is detected from the image */}
 			<SegmentedControl
 				size="xs"
 				value={clefMode}
 				onChange={(val) => {
 					if (isOmrClefMode(val)) onClefModeChange(val);
 				}}
+				aria-label="Які стани підписувати"
 				data={[
-					{ value: 'treble', label: '𝄞' },
-					{ value: 'bass', label: '𝄢' },
-					{ value: 'grand-staff', label: '𝄞+𝄢' },
+					{
+						value: 'treble',
+						label: (
+							<Box className={classes.iconLabel} title="Лише стани зі скрипковим ключем">
+								𝄞
+							</Box>
+						),
+					},
+					{
+						value: 'bass',
+						label: (
+							<Box className={classes.iconLabel} title="Лише стани з басовим ключем">
+								𝄢
+							</Box>
+						),
+					},
+					{
+						value: 'both',
+						label: (
+							<Box className={classes.iconLabel} title="Усі стани">
+								𝄞𝄢
+							</Box>
+						),
+					},
 				]}
 				className={classes.segmented}
 				classNames={{ label: classes.label }}

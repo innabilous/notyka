@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
 	assignAccidentals,
+	clefAt,
+	DetectedAccidental,
 	detectNoteheadsInStaff,
 	recognizeSheetNotes,
 	removeStaffLines,
@@ -131,6 +133,27 @@ describe('notehead-detector.service', () => {
 	});
 
 	describe('detectNoteheadsInStaff', () => {
+		it('joins a flat a thin binarization broke into its stem and belly', () => {
+			const width = 300;
+			const height = 150;
+			const cleaned = new Uint8Array(width * height);
+			// Stem of the flat (2 px, 29 px tall) and its belly 1 px to the right: the belly ends on B4 (y = 54) + half a spacing
+			for (let y = 32; y <= 60; y++) {
+				cleaned[y * width + 100] = 1;
+				cleaned[y * width + 101] = 1;
+			}
+			for (let y = 48; y <= 60; y++) {
+				for (let x = 103; x <= 108; x++) cleaned[y * width + x] = 1;
+			}
+
+			const accidentals: DetectedAccidental[] = [];
+			detectNoteheadsInStaff(cleaned, width, height, mockStaff, 0, {
+				accidentalsOut: accidentals,
+			});
+
+			expect(accidentals).toEqual([expect.objectContaining({ accidental: '♭', staffStep: 4 })]);
+		});
+
 		it('detects a quarter notehead with stem on bottom line E4 (y=78)', () => {
 			const width = 300;
 			const height = 150;
@@ -456,6 +479,12 @@ function namesByStaff(
 }
 
 describe('recognizeSheetNotes on Happy Birthday (trumpet in B flat, 3/4)', () => {
+	it('finds no bass staves in a treble-only sheet', () => {
+		const result = recognizeSheetNotes(loadFixture('happy-birthday.png'), { clefMode: 'bass' });
+		expect(result.clefs).toEqual(['treble', 'treble', 'treble']);
+		expect(result.notes).toHaveLength(0);
+	});
+
 	//! Половинні ноти й розмір 3/4 раніше залежали від чутливості — тест проходить по всьому діапазону слайдера
 	it.each([0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8])(
 		'names every note, with the key flat, and nothing else at sensitivity %s',
@@ -499,10 +528,58 @@ describe('recognizeSheetNotes on Happy Birthday (trumpet in B flat, 3/4)', () =>
 
 describe('recognizeSheetNotes on Nich yaka misiachna (piano, grand staff)', () => {
 	const result = recognizeSheetNotes(loadFixture('nich-yaka-misiachna.png'), {
-		clefMode: 'grand-staff',
+		clefMode: 'both',
 		notationSystem: 'solfege-uk',
 		placement: 'below-note',
 		sensitivity: 0.5,
+	});
+
+	it('detects the clef of every staff: treble above, bass below', () => {
+		expect(result.clefs).toEqual([
+			'treble',
+			'bass',
+			'treble',
+			'bass',
+			'treble',
+			'bass',
+			'treble',
+			'bass',
+		]);
+	});
+
+	//! Кнопки ключа вибирають, які стани підписувати, а не як читати всі стани
+	it.each<{ clefMode: 'treble' | 'bass'; staves: number[] }>([
+		{ clefMode: 'treble', staves: [0, 2, 4, 6] },
+		{ clefMode: 'bass', staves: [1, 3, 5, 7] },
+	])('annotates only the $clefMode staves when asked', ({ clefMode, staves }) => {
+		const only = recognizeSheetNotes(loadFixture('nich-yaka-misiachna.png'), {
+			clefMode,
+			notationSystem: 'solfege-uk',
+			placement: 'below-note',
+			sensitivity: 0.5,
+		});
+		const annotated = [...new Set(only.notes.map((note) => note.staffIndex))];
+		expect(annotated.length).toBeGreaterThan(0);
+		expect(annotated.every((staff) => staves.includes(staff))).toBe(true);
+	});
+
+	it('writes the notes of a chord in a column on extra rulers below the staff', () => {
+		const onRulers = recognizeSheetNotes(loadFixture('nich-yaka-misiachna.png'), {
+			clefMode: 'both',
+			notationSystem: 'solfege-uk',
+			placement: 'below-staff',
+			sensitivity: 0.5,
+		});
+		const columns = new Map<string, number[]>();
+		for (const note of onRulers.notes) {
+			const key = `${note.staffIndex}:${note.stampX}`;
+			columns.set(key, [...(columns.get(key) ?? []), note.stampY]);
+		}
+		// Every label of a chord stands on its own line, never one on top of another
+		for (const ys of columns.values()) expect(new Set(ys).size).toBe(ys.length);
+		const rulerYs = new Set(onRulers.rulers?.map((ruler) => ruler.y));
+		expect(onRulers.notes.every((note) => rulerYs.has(note.stampY))).toBe(true);
+		expect([...columns.values()].some((ys) => ys.length > 1)).toBe(true);
 	});
 
 	it('finds the eight staves and no key signature (a sharp before a chord is not one)', () => {
@@ -592,5 +669,111 @@ describe('assignAccidentals', () => {
 		expect(
 			assignAccidentals([note], [{ x: 118, staffStep: 3, accidental: '' }], 12).get(note),
 		).toBe('');
+	});
+});
+
+describe('recognizeSheetNotes on Shchedryk (piano, about 5 px between lines)', () => {
+	// A small scan is enlarged inside the recognition; the coordinates come back in the original pixels
+	const image = loadFixture('shchedryk.png');
+	const result = recognizeSheetNotes(image, {
+		clefMode: 'both',
+		notationSystem: 'solfege-uk',
+		sensitivity: 0.5,
+	});
+
+	it('detects every clef, including the second system that starts with two treble clefs', () => {
+		expect(result.clefs).toEqual([
+			'treble',
+			'bass',
+			'treble',
+			'treble',
+			'treble',
+			'bass',
+			'treble',
+			'bass',
+			'treble',
+			'bass',
+			'treble',
+			'bass',
+		]);
+	});
+
+	//! Ключ може змінитися посеред рядка: нижній рядок першої системи переходить на скрипковий, другої — на басовий
+	it('finds the clef changes inside the staves and nowhere else', () => {
+		expect(result.clefChanges?.map((changes) => changes.map((change) => change.clef))).toEqual([
+			[],
+			['treble'],
+			[],
+			['bass'],
+			[],
+			[],
+			[],
+			[],
+			[],
+			[],
+			[],
+			[],
+		]);
+	});
+
+	it('reads the notes after a clef change in the new clef', () => {
+		const lower = result.notes.filter((note) => note.staffIndex === 1);
+		expect(lower.map((note) => note.noteName)).toEqual(['Соль', 'Фа', 'Мі♭']);
+		expect(lower.every((note) => note.clef === 'treble')).toBe(true);
+		const second = result.notes.filter((note) => note.staffIndex === 3);
+		expect(second[0]).toMatchObject({ noteName: 'Ре', clef: 'treble' });
+		expect(second.slice(1).every((note) => note.clef === 'bass')).toBe(true);
+	});
+
+	it('chooses notes by the clef they are read in, not by the staff', () => {
+		const trebleOnly = recognizeSheetNotes(image, { clefMode: 'treble', sensitivity: 0.5 });
+		const bassOnly = recognizeSheetNotes(image, { clefMode: 'bass', sensitivity: 0.5 });
+		expect(trebleOnly.notes.every((note) => note.clef === 'treble')).toBe(true);
+		expect(bassOnly.notes.every((note) => note.clef === 'bass')).toBe(true);
+		expect(trebleOnly.notes.some((note) => note.staffIndex === 1)).toBe(true);
+		expect(bassOnly.notes.some((note) => note.staffIndex === 3)).toBe(true);
+	});
+
+	it('finds the two flats of the key', () => {
+		expect(result.keySignatures?.every((key) => key.accidental === '♭' && key.count === 2)).toBe(
+			true,
+		);
+	});
+
+	it('returns coordinates inside the original image', () => {
+		expect(result.notes.length).toBeGreaterThan(100);
+		for (const note of result.notes) {
+			expect(note.x).toBeLessThan(image.width);
+			expect(note.y).toBeLessThan(image.height);
+		}
+	});
+
+	//! Сі♭ з акцентом на першій долі такту раніше «ділилась» на акорд До / Ля через штиль, що лишався при голівці.
+	//! Сам акцент «>» над нотою поки знаходиться як нота (задача 168), тому тут береться лише висота до До
+	it('reads the first bar of the melody as B flat, A, B flat, G', () => {
+		const firstBar = result.notes.filter(
+			(note) => note.staffIndex === 0 && note.x >= 69 && note.x <= 125 && note.staffStep <= 5,
+		);
+		expect(firstBar.map((note) => note.noteName)).toEqual(['Сі♭', 'Ля', 'Сі♭', 'Соль']);
+	});
+});
+
+describe('clefAt', () => {
+	const changes = [
+		{ xStart: 100, xEnd: 120, clef: 'treble' as const },
+		{ xStart: 300, xEnd: 320, clef: 'bass' as const },
+	];
+
+	it('keeps the starting clef before the first change', () => {
+		expect(clefAt(50, 'bass', changes)).toBe('bass');
+	});
+
+	it('switches after each change sign', () => {
+		expect(clefAt(200, 'bass', changes)).toBe('treble');
+		expect(clefAt(400, 'bass', changes)).toBe('bass');
+	});
+
+	it('does not switch inside the sign itself', () => {
+		expect(clefAt(110, 'bass', changes)).toBe('bass');
 	});
 });

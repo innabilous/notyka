@@ -5,6 +5,8 @@ import path from 'node:path';
 import { it } from 'vitest';
 import { binarizeImageData, detectStaffSystems } from '@/services/omr/staff-detector.service';
 import { recognizeSheetNotes, removeStaffLines } from '@/services/omr/notehead-detector.service';
+import { fitImageToCanvas } from '@/helpers/viewport.helpers';
+import { resizeImageData } from '@/services/omr/image-scale.service';
 import { decodePng, encodePng, RgbaImage } from '@/services/omr/__tests__/png.test-utils';
 
 const OUT_DIR = path.join(process.cwd(), '._ai', 'omr-samples');
@@ -45,12 +47,30 @@ function rect(img: RgbaImage, x0: number, y0: number, x1: number, y1: number, rg
 }
 
 it.runIf(process.env.OMR_DEBUG)('dumps the recognition of the sample', () => {
-	const source = stripOverlay(decodePng(readFileSync(SAMPLE)));
+	const raw = stripOverlay(decodePng(readFileSync(SAMPLE)));
+	// OMR_APP=1: the sheet as the app puts it on the canvas (shorter side at least 1000 px, at most 2048 / 4.5 MP)
+	const appSize = fitImageToCanvas({ width: raw.width, height: raw.height });
+	const appScaled = process.env.OMR_APP
+		? resizeImageData(raw, appSize.width, appSize.height)
+		: raw;
+	// OMR_NORMALIZE=<factor>: look at the sheet the way the detector does after its own resize (for OMR_ASCII)
+	const normalize = Number(process.env.OMR_NORMALIZE ?? 1);
+	const source =
+		normalize !== 1
+			? resizeImageData(
+					appScaled,
+					Math.round(appScaled.width * normalize),
+					Math.round(appScaled.height * normalize),
+				)
+			: appScaled;
 	const sensitivity = Number(process.env.OMR_SENS ?? 0.5);
 	const binary = binarizeImageData(source.data, source.width, source.height, sensitivity);
 	const staves = detectStaffSystems(binary, source.width, source.height);
 	const result = recognizeSheetNotes(source, {
-		clefMode: 'treble',
+		clefMode:
+			process.env.OMR_CLEF === 'treble' || process.env.OMR_CLEF === 'bass'
+				? process.env.OMR_CLEF
+				: 'both',
 		placement: 'below-note',
 		sensitivity,
 	});
@@ -88,6 +108,10 @@ it.runIf(process.env.OMR_DEBUG)('dumps the recognition of the sample', () => {
 					t: s.lineThickness,
 					x: [s.xStart, s.xEnd],
 				})),
+				changes: result.clefChanges
+					?.map((list) => list.map((c) => c.clef + '@' + c.xStart).join(','))
+					.join(' | '),
+				clefs: result.clefs?.join(' '),
 				keys: result.keySignatures?.map((k) => `${k.count}${k.accidental ?? ''}`),
 				notes: result.notes.map(
 					(n) => `${n.staffIndex}:${n.x},${n.y} step ${n.staffStep} ${n.noteName}`,

@@ -6,6 +6,8 @@ import {
 	staffStepToNoteName,
 	unifyKeySignatures,
 } from '@/helpers/omr-pitch.helpers';
+import { resolveBarAccidentals } from '@/helpers/omr-accidentals.helpers';
+import { groupChords, labelLineCount, layoutChordLabels } from '@/helpers/omr-layout.helpers';
 import { RulerItem } from '@/types/editor.types';
 import {
 	DetectedNotehead,
@@ -17,6 +19,7 @@ import {
 	RecognizedSheetResult,
 	StaffSystem,
 } from './omr.types';
+import { normalizeFactorFor, resizeImageData, scaleRecognition } from './image-scale.service';
 import { binarizeImageData, detectStaffSystems } from './staff-detector.service';
 
 /**
@@ -226,6 +229,53 @@ function labelComponents(mask: Uint8Array, w: number, h: number): Component[] {
 	return components;
 }
 
+/** How many heads a third apart make a stack of this height (a head is ~0.85 spacing tall) */
+function stackedHeadCount(stackHeight: number, s: number): number {
+	return Math.min(4, Math.max(2, Math.round((stackHeight - s * 0.85) / s) + 1));
+}
+
+/**
+ * Centres of `count` heads stacked a third (one spacing) apart inside the box. An ellipse template of a
+ * head is slid down the box and the offset that covers the most ink wins, so a tie, a dot or a ledger line
+ * that makes the box taller does not shift the heads (splitting the box evenly moved a chord by a step).
+ */
+function fitStackedHeads(
+	isInk: (x: number, y: number) => boolean,
+	box: { x0: number; x1: number; y0: number; y1: number },
+	count: number,
+	s: number,
+): number[] {
+	const cx = (box.x0 + box.x1) / 2;
+	const rx = Math.max(2, (box.x1 - box.x0 + 1) / 2);
+	const ry = s * 0.45;
+	const inkInHead = (cy: number) => {
+		let ink = 0;
+		for (let y = Math.ceil(cy - ry); y <= Math.floor(cy + ry); y++) {
+			if (y < box.y0 || y > box.y1) continue;
+			for (let x = box.x0; x <= box.x1; x++) {
+				const dx = (x - cx) / rx;
+				const dy = (y - cy) / ry;
+				if (dx * dx + dy * dy <= 1 && isInk(x, y)) ink++;
+			}
+		}
+		return ink;
+	};
+
+	const first = box.y0 + ry;
+	const last = box.y1 - ry - (count - 1) * s;
+	let best = first;
+	let bestInk = -1;
+	for (let top = first; top <= Math.max(first, last); top += 1) {
+		let ink = 0;
+		for (let i = 0; i < count; i++) ink += inkInHead(top + i * s);
+		if (ink > bestInk) {
+			bestInk = ink;
+			best = top;
+		}
+	}
+	return Array.from({ length: count }, (_, i) => best + i * s);
+}
+
 /**
  * A tall head-wide shape is a chord: heads a third apart are one line spacing apart, so the shape is split
  * into round(height / spacing) heads. It needs a stem like a single head (up from the lowest head on the
@@ -260,11 +310,12 @@ function splitChord(
 	if (inkCount === 0 || tallestSymbol > s * 5.5) return [];
 	const isFilled = inkCount / comp.indices.length > 0.75;
 
-	const count = Math.max(2, Math.round(h / s));
-	const headHeight = Math.max(s * 0.6, h - (count - 1) * s);
-	const centres = Array.from(
-		{ length: count },
-		(_, i) => comp.minY + yMin + headHeight / 2 + i * ((h - headHeight) / (count - 1)),
+	const count = stackedHeadCount(h, s);
+	const centres = fitStackedHeads(
+		(x, y) => original[(y - yMin) * rw + (x - xMin)] === 1,
+		{ x0: comp.minX + xMin, x1: comp.maxX + xMin, y0: comp.minY + yMin, y1: comp.maxY + yMin },
+		count,
+		s,
 	);
 	const lowest = centres[centres.length - 1] ?? comp.maxY + yMin;
 	const highest = centres[0] ?? comp.minY + yMin;
@@ -301,7 +352,7 @@ function splitChord(
 			x,
 			y: Math.round(cy),
 			width: w,
-			height: Math.round(headHeight),
+			height: Math.round(s * 0.85),
 			staffStep: step,
 			staffIndex,
 			isFilled,
@@ -315,6 +366,101 @@ export interface DetectedAccidental {
 	staffStep: number;
 	/** '' is a natural sign: it cancels the key signature for its note */
 	accidental: '♭' | '♯' | '';
+}
+
+/**
+ * The components plus the signs a thin binarization broke into pieces: neighbouring pieces (at most 2 px
+ * apart) that are each too small to be a sign are joined. A flat at a high threshold fell apart into its
+ * stem and its belly, stayed on the image, and the belly turned into a "whole note".
+ */
+function withRejoinedPieces(
+	components: Component[],
+	isSignSized: (component: Component) => boolean,
+	s: number,
+): Component[] {
+	//! Лише тонкі шматки (штиль, черевце, уламок): голівка ноти теж «замала для знака», але з уламком сусіднього штиля
+	//! могла б скластися в «бемоль» і зникнути
+	const pieces = components.filter((c) => {
+		const w = c.maxX - c.minX + 1;
+		const h = c.maxY - c.minY + 1;
+		return !isSignSized(c) && w <= s * 1.25 && h <= s * 3.3 && Math.min(w, h) <= s * 0.65;
+	});
+	const group = pieces.map((_, i) => i);
+	const root = (i: number): number => {
+		let r = i;
+		while (group[r] !== r) r = group[r] ?? r;
+		return r;
+	};
+	const gap = 2;
+	for (let i = 0; i < pieces.length; i++) {
+		for (let j = i + 1; j < pieces.length; j++) {
+			const a = pieces[i];
+			const b = pieces[j];
+			if (!a || !b) continue;
+			const apart =
+				a.minX > b.maxX + gap + 1 ||
+				b.minX > a.maxX + gap + 1 ||
+				a.minY > b.maxY + gap + 1 ||
+				b.minY > a.maxY + gap + 1;
+			if (!apart) group[root(j)] = root(i);
+		}
+	}
+	const joined = new Map<number, Component[]>();
+	pieces.forEach((piece, i) => {
+		const members = joined.get(root(i)) ?? [];
+		members.push(piece);
+		joined.set(root(i), members);
+	});
+	const rejoined: Component[] = [];
+	for (const members of joined.values()) {
+		if (members.length < 2) continue;
+		rejoined.push({
+			indices: members.flatMap((m) => m.indices),
+			minX: Math.min(...members.map((m) => m.minX)),
+			maxX: Math.max(...members.map((m) => m.maxX)),
+			minY: Math.min(...members.map((m) => m.minY)),
+			maxY: Math.max(...members.map((m) => m.maxY)),
+			sumX: members.reduce((sum, m) => sum + m.sumX, 0),
+			sumY: members.reduce((sum, m) => sum + m.sumY, 0),
+		});
+	}
+	return [...components, ...rejoined];
+}
+
+/** Vertical strokes of a symbol: groups of neighbouring columns with a run of at least `minRun`, with their extent */
+function verticalStrokes(
+	symbol: Component,
+	rw: number,
+	minRun: number,
+): { x0: number; top: number; bottom: number }[] {
+	const inSymbol = new Set(symbol.indices);
+	const strokes: { x0: number; top: number; bottom: number }[] = [];
+	let current: { x0: number; top: number; bottom: number } | null = null;
+	for (let x = symbol.minX; x <= symbol.maxX; x++) {
+		let run = 0;
+		let best = 0;
+		let bestEnd = 0;
+		for (let y = symbol.minY; y <= symbol.maxY; y++) {
+			run = inSymbol.has(y * rw + x) ? run + 1 : 0;
+			if (run > best) {
+				best = run;
+				bestEnd = y;
+			}
+		}
+		if (best >= minRun) {
+			const extent = { x0: x, top: bestEnd - best + 1, bottom: bestEnd };
+			if (current) {
+				current.top = Math.min(current.top, extent.top);
+				current.bottom = Math.max(current.bottom, extent.bottom);
+			} else {
+				current = extent;
+				strokes.push(current);
+			}
+		} else {
+			current = null;
+		}
+	}
+	return strokes;
 }
 
 /**
@@ -334,41 +480,16 @@ function findAccidentals(
 	const s = staff.lineSpacing;
 	const pixels: number[] = [];
 	const accidentals: DetectedAccidental[] = [];
+	const isSignSized = (c: Component) => {
+		const w = c.maxX - c.minX + 1;
+		const h = c.maxY - c.minY + 1;
+		return h >= s * 1.6 && h <= s * 3.3 && w >= s * 0.45 && w <= s * 1.25;
+	};
 
-	for (const symbol of labelComponents(mask, rw, rh)) {
-		const w = symbol.maxX - symbol.minX + 1;
-		const h = symbol.maxY - symbol.minY + 1;
-		if (h < s * 1.6 || h > s * 3.3 || w < s * 0.45 || w > s * 1.25) continue;
+	for (const symbol of withRejoinedPieces(labelComponents(mask, rw, rh), isSignSized, s)) {
+		if (!isSignSized(symbol)) continue;
 
-		const inSymbol = new Set(symbol.indices);
-		// Vertical strokes: column groups with a run of at least 1.2 spacings, with their vertical extent
-		const strokes: { top: number; bottom: number }[] = [];
-		let current: { top: number; bottom: number } | null = null;
-		for (let x = symbol.minX; x <= symbol.maxX; x++) {
-			let run = 0;
-			let best = 0;
-			let bestEnd = 0;
-			for (let y = symbol.minY; y <= symbol.maxY; y++) {
-				run = inSymbol.has(y * rw + x) ? run + 1 : 0;
-				if (run > best) {
-					best = run;
-					bestEnd = y;
-				}
-			}
-			if (best >= s * 1.2) {
-				const extent = { top: bestEnd - best + 1, bottom: bestEnd };
-				if (current) {
-					current.top = Math.min(current.top, extent.top);
-					current.bottom = Math.max(current.bottom, extent.bottom);
-				} else {
-					current = extent;
-					strokes.push(current);
-				}
-			} else {
-				current = null;
-			}
-		}
-
+		const strokes = verticalStrokes(symbol, rw, s * 1.2);
 		let lower = 0;
 		const midY = (symbol.minY + symbol.maxY) / 2;
 		for (const index of symbol.indices) if (Math.floor(index / rw) > midY) lower++;
@@ -377,7 +498,10 @@ function findAccidentals(
 		let accidental: DetectedAccidental['accidental'] | null = null;
 		let centreY = (symbol.minY + symbol.maxY) / 2;
 		const [first, second] = strokes;
-		if (strokes.length === 1 && bellyBelow) {
+		//! Штиль бемоля — зліва від черевця. Без цієї умови нота з розірваним штилем угору (штиль справа, голівка внизу)
+		//! після зʼєднання шматків могла б стати «бемолем» і зникнути
+		const strokeOnLeft = first !== undefined && first.x0 - symbol.minX <= s * 0.3;
+		if (strokes.length === 1 && bellyBelow && strokeOnLeft) {
 			accidental = '♭';
 			centreY = symbol.maxY - s * 0.5;
 		} else if (strokes.length === 2 && first && second) {
@@ -450,9 +574,91 @@ function findTimeSignature(
 		const whole = near(top, staff.topY) && near(bottom, staff.bottomY);
 		const upper = near(top, staff.topY) && near(bottom, middle);
 		const lower = near(top, middle) && near(bottom, staff.bottomY);
-		if (whole || upper || lower) pixels.push(...symbol.indices);
+		if (!whole && !upper && !lower) continue;
+
+		//! Нота зі штилем (голівка вгорі, штиль донизу) теж займає рівно весь стан — і стиралась як розмір.
+		//! Але більшість її рядків — тонкий штиль, а в цифр рядки широкі
+		const rowWidth = new Map<number, { min: number; max: number }>();
+		for (const index of symbol.indices) {
+			const x = index % rw;
+			const y = Math.floor(index / rw);
+			const row = rowWidth.get(y);
+			if (row) {
+				row.min = Math.min(row.min, x);
+				row.max = Math.max(row.max, x);
+			} else {
+				rowWidth.set(y, { min: x, max: x });
+			}
+		}
+		let thinRows = 0;
+		for (const row of rowWidth.values()) if (row.max - row.min + 1 <= s * 0.35) thinRows++;
+		if (thinRows > rowWidth.size * 0.4) continue;
+
+		//! Дієз перед першими нотами рядка (Соль♯ на другій лінії) займає рівно нижню половину стану й стирався як цифра.
+		//! У цифри немає двох паралельних вертикалей на всю висоту знака, а в дієза й бекара — є
+		const h = symbol.maxY - symbol.minY + 1;
+		const fullStrokes = verticalStrokes(symbol, rw, s * 1.2).filter(
+			(stroke) => stroke.bottom - stroke.top + 1 >= h * 0.7,
+		);
+		if (fullStrokes.length >= 2) continue;
+
+		pixels.push(...symbol.indices);
 	}
 	return pixels;
+}
+
+/**
+ * A head outside the staff must sit on or between ledger lines: every line position between the staff and
+ * the head carries a short line across the head. Dynamics (mf, pp), fingering, bar numbers and the tempo
+ * mark have no ledger lines, so they are not notes. A ledger line under the head itself is looked for just
+ * left and right of the head, where it sticks out.
+ */
+export function hasRequiredLedgerLines(
+	binary: Uint8Array,
+	width: number,
+	height: number,
+	head: { x: number; y: number; width: number; staffStep: number },
+	staff: StaffSystem,
+): boolean {
+	const step = head.staffStep;
+	if (step >= -1 && step <= 9) return true;
+	const s = staff.lineSpacing;
+	const half = s / 2;
+	const band = Math.max(1, Math.round(staff.lineThickness));
+
+	const inkAt = (x: number, yCentre: number) => {
+		for (let y = Math.round(yCentre) - band; y <= Math.round(yCentre) + band; y++) {
+			if (y >= 0 && y < height && x >= 0 && x < width && binary[y * width + x] === 1)
+				return true;
+		}
+		return false;
+	};
+	const coverage = (from: number, to: number, y: number) => {
+		let ink = 0;
+		let total = 0;
+		for (let x = Math.round(from); x <= Math.round(to); x++) {
+			total++;
+			if (inkAt(x, y)) ink++;
+		}
+		return total > 0 ? ink / total : 0;
+	};
+
+	const ledgers: number[] = [];
+	if (step < -1) for (let line = -2; line >= step; line -= 2) ledgers.push(line);
+	else for (let line = 10; line <= step; line += 2) ledgers.push(line);
+
+	const halfWidth = Math.max(head.width / 2, s * 0.5);
+	return ledgers.every((line) => {
+		const y = staff.bottomY - line * half;
+		if (line === step) {
+			// The head covers the middle of its own ledger line: look at the ends sticking out
+			const reach = s * 0.35;
+			const left = coverage(head.x - halfWidth - reach, head.x - halfWidth - 1, y);
+			const right = coverage(head.x + halfWidth + 1, head.x + halfWidth + reach, y);
+			return Math.max(left, right) >= 0.5;
+		}
+		return coverage(head.x - s * 0.6, head.x + s * 0.6, y) >= 0.6;
+	});
 }
 
 /** Mean position of the ink inside a box: the centre of a head even when its ring is broken on one side */
@@ -548,16 +754,16 @@ function stemLength(
 }
 
 interface Stem {
+	/** Rightmost column of the line */
 	x: number;
+	/** Leftmost column: the up stem of one voice and the down stem of another can touch and make one line */
+	left: number;
 	top: number;
 	bottom: number;
 }
 
-/**
- * Long thin vertical strokes in the staff area: stems, and barlines, which are dropped (they run
- * exactly from the top to the bottom staff line).
- */
-function findStems(
+/** Long thin vertical strokes in the staff area: stems and bar lines (see `findStems`, `findBarlines`) */
+function findVerticalLines(
 	binary: Uint8Array,
 	width: number,
 	staff: StaffSystem,
@@ -565,8 +771,7 @@ function findStems(
 ): Stem[] {
 	const s = staff.lineSpacing;
 	const minLength = s * 2.5;
-	const maxWidth = Math.max(2, s * 0.35);
-	const runs: Stem[] = [];
+	const candidates: { run: Stem; thickness: number }[] = [];
 
 	for (let x = region.xMin; x <= region.xMax; x++) {
 		let start = -1;
@@ -578,18 +783,34 @@ function findStems(
 				lastInk = y;
 			} else if (start >= 0 && y - lastInk > 1) {
 				if (lastInk - start + 1 >= minLength) {
-					// Thin: at the middle of the run the ink is no wider than a stem
+					// Thickness of the ink at the middle of the run
 					const mid = Math.round((start + lastInk) / 2);
 					let left = x;
 					while (left > region.xMin && binary[mid * width + left - 1] === 1) left--;
 					let right = x;
 					while (right < region.xMax && binary[mid * width + right + 1] === 1) right++;
-					if (right - left + 1 <= maxWidth) runs.push({ x, top: start, bottom: lastInk });
+					candidates.push({
+						run: { x, left: x, top: start, bottom: lastInk },
+						thickness: right - left + 1,
+					});
 				}
 				start = -1;
 			}
 		}
 	}
+
+	//! Товщина штиля залежить від скану й порогу: на розмитому збільшеному зображенні штиль має 5 px при проміжку 12,
+	//! і фіксована межа 0,35 проміжку його відкидала. Межа — типовий штиль цього стану (+1 px), але не ширше
+	//! за половину проміжку, щоб паузи й товсті частини знаків не ставали штилями
+	const thin = candidates
+		.map((candidate) => candidate.thickness)
+		.filter((thickness) => thickness <= s * 0.6)
+		.sort((a, b) => a - b);
+	const typical = thin[Math.floor(thin.length / 2)] ?? 0;
+	const maxWidth = Math.min(s * 0.5, Math.max(2, s * 0.35, typical + 1));
+	const runs = candidates
+		.filter((candidate) => candidate.thickness <= maxWidth)
+		.map((candidate) => candidate.run);
 
 	// Neighbouring columns of one 2-3 px stem become one stem
 	const stems: Stem[] = [];
@@ -604,14 +825,111 @@ function findStems(
 		stems.push({ ...run });
 	}
 
-	const tolerance = s * 0.25;
-	return stems.filter(
-		(stem) =>
-			!(
-				Math.abs(stem.top - staff.topY) <= tolerance &&
-				Math.abs(stem.bottom - staff.bottomY) <= tolerance
-			),
+	return stems;
+}
+
+function findStems(
+	binary: Uint8Array,
+	width: number,
+	staff: StaffSystem,
+	region: { xMin: number; xMax: number; yMin: number; yMax: number },
+): Stem[] {
+	//! Тактова риска перекриває весь стан (у фортепіано — обидва стани), штиль коротший за стан.
+	//! Раніше риска фортепіанної системи, що виходить за стан, вважалась штилем без голівки
+	return findVerticalLines(binary, width, staff, region).filter(
+		(stem) => !isBarline(stem, staff, region),
 	);
+}
+
+/**
+ * A bar line starts and ends exactly on the outer staff lines, or runs on out of the search area (the bar
+ * line of a piano system joins both staves). A stem of a chord high in the staff can cover the whole staff
+ * too, but it ends somewhere else — that chord was lost when every staff-long stroke counted as a bar line.
+ */
+function isBarline(
+	line: Stem,
+	staff: StaffSystem,
+	region: { yMin: number; yMax: number },
+): boolean {
+	const exact = staff.lineSpacing * 0.2;
+	const topOk = Math.abs(line.top - staff.topY) <= exact || line.top <= region.yMin + 1;
+	const bottomOk =
+		Math.abs(line.bottom - staff.bottomY) <= exact || line.bottom >= region.yMax - 1;
+	return topOk && bottomOk;
+}
+
+/** x positions of the bar lines of a staff: thin vertical lines over the whole staff */
+export function findBarlines(
+	binary: Uint8Array,
+	width: number,
+	height: number,
+	staff: StaffSystem,
+): number[] {
+	const s = staff.lineSpacing;
+	const region = {
+		xMin: Math.max(0, staff.xStart),
+		xMax: Math.min(width - 1, staff.xEnd),
+		yMin: Math.max(0, staff.topY - Math.round(s * 4)),
+		yMax: Math.min(height - 1, staff.bottomY + Math.round(s * 4)),
+	};
+	return findVerticalLines(binary, width, staff, region)
+		.filter((line) => isBarline(line, staff, region))
+		.map((line) => line.x);
+}
+
+/**
+ * True when a tie joins two heads: a thin arc spans most of the gap between them, close to their height.
+ * Bar lines crossing the gap are cut out first (columns with a long vertical run), so a tie over a bar
+ * line still counts; flat pieces that are only a leftover of a staff line are too thin to count.
+ */
+export function isTiedBetween(
+	binary: Uint8Array,
+	width: number,
+	height: number,
+	from: { x: number; y: number },
+	to: { x: number; y: number },
+	staff: StaffSystem,
+): boolean {
+	const s = staff.lineSpacing;
+	const x0 = Math.max(0, Math.round(from.x + s * 0.4));
+	const x1 = Math.min(width - 1, Math.round(to.x - s * 0.4));
+	const y0 = Math.max(0, Math.round(Math.min(from.y, to.y) - s * 1.8));
+	const y1 = Math.min(height - 1, Math.round(Math.max(from.y, to.y) + s * 1.8));
+	if (x1 - x0 < s) return false;
+
+	const rw = x1 - x0 + 1;
+	const rh = y1 - y0 + 1;
+	const mask = new Uint8Array(rw * rh);
+	for (let y = 0; y < rh; y++) {
+		for (let x = 0; x < rw; x++) mask[y * rw + x] = binary[(y + y0) * width + x + x0] ?? 0;
+	}
+	// Cut out vertical lines (bar lines, stems): a tie never runs straight down for more than ~a spacing
+	for (let x = 0; x < rw; x++) {
+		let run = 0;
+		let longest = 0;
+		for (let y = 0; y < rh; y++) {
+			run = mask[y * rw + x] === 1 ? run + 1 : 0;
+			longest = Math.max(longest, run);
+		}
+		if (longest >= s * 1.2) for (let y = 0; y < rh; y++) mask[y * rw + x] = 0;
+	}
+
+	const covered = new Uint8Array(rw);
+	const minArcHeight = Math.max(2, Math.round(staff.lineThickness + 2));
+	for (const piece of labelComponents(mask, rw, rh)) {
+		const pieceHeight = piece.maxY - piece.minY + 1;
+		if (
+			pieceHeight < minArcHeight ||
+			pieceHeight > s * 1.3 ||
+			piece.maxX - piece.minX + 1 < s * 0.3
+		) {
+			continue;
+		}
+		for (let x = piece.minX; x <= piece.maxX; x++) covered[x] = 1;
+	}
+	let coveredColumns = 0;
+	for (let x = 0; x < rw; x++) coveredColumns += covered[x] ?? 0;
+	return coveredColumns >= rw * 0.6;
 }
 
 interface StemHeads {
@@ -619,6 +937,9 @@ interface StemHeads {
 	ys: number[];
 	w: number;
 	h: number;
+	/** Rows of the whole patch */
+	top: number;
+	bottom: number;
 	ink: number;
 	filled: boolean;
 }
@@ -637,53 +958,83 @@ function headsAtStemEnd(
 	s: number,
 ): StemHeads | null {
 	const reach = Math.round(s * 1.9);
-	const x0 = side === 'left' ? stem.x - 3 - reach : stem.x + 2;
-	const x1 = side === 'left' ? stem.x - 3 : stem.x + 2 + reach;
+	//! Смуга пошуку зліва починається лівіше від усієї вертикалі: у двох голосів штилі стоять впритул, і раніше
+	//! штиль верхнього голосу потрапляв у смугу — «голівка» тягнулась по ньому вгору й відкидалась
+	const leftEdge = Math.min(stem.x - 3, stem.left - 2);
+	const x0 = side === 'left' ? leftEdge - reach : stem.x + 2;
+	const x1 = side === 'left' ? leftEdge : stem.x + 2 + reach;
 	const direction = side === 'left' ? -1 : 1;
 	const start =
 		side === 'left' ? Math.round(stem.bottom + s * 0.6) : Math.round(stem.top - s * 0.6);
 	const limit = Math.round(s * 5.2);
 
-	const inkInRow = (y: number) => {
-		let count = 0;
-		for (let x = Math.max(0, x0); x <= Math.min(width - 1, x1); x++)
-			count += binary[y * width + x] ?? 0;
-		return count;
-	};
-
 	//! Перший порожній рядок зупиняє пошук: інакше рештки лінії стану над кільцем приєднувались до голівки
 	//! й зсували половинну Мі на Фа
-	const minRowInk = 2;
-	let first = -1;
-	let last = -1;
-	for (let i = 0; i <= limit; i++) {
-		const y = start + direction * i;
-		if (y < 0 || y >= height) break;
-		if (inkInRow(y) >= minRowInk) {
-			if (first < 0) first = y;
-			last = y;
-		} else if (first >= 0) {
+	const inkRows = (fromX: number, toX: number): { top: number; bottom: number } | null => {
+		const minRowInk = 2;
+		let first = -1;
+		let last = -1;
+		for (let i = 0; i <= limit; i++) {
+			const y = start + direction * i;
+			if (y < 0 || y >= height) break;
+			let count = 0;
+			for (let x = Math.max(0, fromX); x <= Math.min(width - 1, toX); x++)
+				count += binary[y * width + x] ?? 0;
+			if (count >= minRowInk) {
+				if (first < 0) first = y;
+				last = y;
+			} else if (first >= 0) {
+				//! Короткий шматок перед голівкою (кінчик ліги під нею) — ще не голівка: пропускаємо й шукаємо далі.
+				//! Раніше пошук зупинявся на ньому, і половинна Ля з лігою губилась
+				if (Math.abs(last - first) + 1 < s * 0.45) {
+					first = -1;
+					last = -1;
+					continue;
+				}
+				break;
+			}
+		}
+		return first < 0 ? null : { top: Math.min(first, last), bottom: Math.max(first, last) };
+	};
+	const band = inkRows(x0, x1);
+	if (!band) return null;
+
+	//! Голівка — суцільний ряд колонок із чорнилом від штиля; ритмічна крапка відділена проміжком і в неї не входить.
+	//! Раніше крапка пунктирного акорду «доторкалась» краю смуги, і весь акорд відкидався як ліга.
+	//! Колонка з 1–2 px — не голівка, а місток: на розмитому скані крапка тягнеться до голівки однопіксельним «хвостиком»
+	const columnInk = (x: number, top: number, bottom: number) => {
+		let count = 0;
+		for (let y = top; y <= bottom; y++) count += binary[y * width + x] ?? 0;
+		return count;
+	};
+	const minColumnInk = Math.max(2, Math.round((band.bottom - band.top + 1) * 0.15));
+	const near = side === 'left' ? Math.min(width - 1, x1) : Math.max(0, x0);
+	const far = side === 'left' ? Math.max(0, x0) : Math.min(width - 1, x1);
+	const step = side === 'left' ? -1 : 1;
+	let headEnd = -1;
+	let gap = 0;
+	for (let x = near; side === 'left' ? x >= far : x <= far; x += step) {
+		if (columnInk(x, band.top, band.bottom) >= minColumnInk) {
+			headEnd = x;
+			gap = 0;
+		} else if (headEnd >= 0 && ++gap > 1) {
 			break;
 		}
 	}
-	if (first < 0) return null;
-	const yTop = Math.min(first, last);
-	const yBottom = Math.max(first, last);
+	if (headEnd < 0) return null;
+	// The far edge of the head must not touch the edge of the search area (a slur or a beam runs on)
+	if (headEnd === far) return null;
+	const minX = Math.min(near, headEnd);
+	const maxX = Math.max(near, headEnd);
+	//! Висоту міряємо лише в колонках голівки: рядки крапки поруч робили голівку вищою, і вона «ділилась» на акорд
+	const rows = inkRows(minX, maxX);
+	if (!rows) return null;
+	const yTop = rows.top;
+	const yBottom = rows.bottom;
 	const h = yBottom - yTop + 1;
-
-	let minX = Infinity;
-	let maxX = -Infinity;
 	let ink = 0;
-	for (let y = yTop; y <= yBottom; y++) {
-		for (let x = Math.max(0, x0); x <= Math.min(width - 1, x1); x++) {
-			if (binary[y * width + x] !== 1) continue;
-			ink++;
-			if (x < minX) minX = x;
-			if (x > maxX) maxX = x;
-		}
-	}
-	// The far edge of the patch must not touch the edge of the search area
-	if (ink === 0 || (side === 'left' ? minX <= x0 : maxX >= x1)) return null;
+	for (let x = minX; x <= maxX; x++) ink += columnInk(x, yTop, yBottom);
+	if (ink === 0) return null;
 	const w = maxX - minX + 1;
 	if (w < s * 0.75 || w > s * 1.9 || h < s * 0.5 || h > s * 4.6) return null;
 	const density = ink / (w * h);
@@ -692,14 +1043,26 @@ function headsAtStemEnd(
 	const beyond = side === 'left' ? yTop - stem.top : stem.bottom - yBottom;
 	if (beyond < s * 2) return null;
 
-	const count = h <= s * 1.4 ? 1 : Math.max(2, Math.round(h / s));
-	const headHeight = count === 1 ? h : Math.max(s * 0.6, h - (count - 1) * s);
-	const ys = Array.from({ length: count }, (_, i) =>
+	const count = h <= s * 1.4 ? 1 : stackedHeadCount(h, s);
+	const ys =
 		count === 1
-			? (yTop + yBottom) / 2
-			: yTop + headHeight / 2 + (i * (h - headHeight)) / (count - 1),
-	);
-	return { x: (minX + maxX) / 2, ys, w, h: headHeight, ink, filled: density > 0.6 };
+			? [(yTop + yBottom) / 2]
+			: fitStackedHeads(
+					(x, y) => binary[y * width + x] === 1,
+					{ x0: minX, x1: maxX, y0: yTop, y1: yBottom },
+					count,
+					s,
+				);
+	return {
+		x: (minX + maxX) / 2,
+		ys,
+		w,
+		h: count === 1 ? h : s * 0.85,
+		top: yTop,
+		bottom: yBottom,
+		ink,
+		filled: density > 0.6,
+	};
 }
 
 /**
@@ -729,24 +1092,157 @@ function findHeadsAtStems(
 		// The stem itself is left out of the search area, so it does not count as head ink
 		const up = headsAtStemEnd(binary, width, height, stem, 'left', s);
 		const down = headsAtStemEnd(binary, width, height, stem, 'right', s);
-		const heads = up && down ? (up.ink >= down.ink ? up : down) : (up ?? down);
-		if (!heads) continue;
+		//! Два голоси зі спільною вертикаллю: голівка верхнього голосу зліва внизу його штиля, голівка нижнього —
+		//! справа вгорі свого, і обидві на одній висоті посередині лінії. Тоді беремо обидві, а не ту, де більше чорнила
+		const sideBySide =
+			up !== null &&
+			down !== null &&
+			up.top <= down.bottom + s * 0.3 &&
+			down.top <= up.bottom + s * 0.3;
+		const chosen = sideBySide
+			? [up, down]
+			: [up && down ? (up.ink >= down.ink ? up : down) : (up ?? down)];
 
-		for (const y of heads.ys) {
-			const step = resolveStaffStepFromY(y, staff);
-			if (step < -8 || step > 16) continue;
-			found.push({
-				x: Math.round(heads.x),
-				y: Math.round(y),
-				width: heads.w,
-				height: Math.round(heads.h),
-				staffStep: step,
-				staffIndex,
-				isFilled: heads.filled,
-			});
+		for (const heads of chosen) {
+			if (!heads) continue;
+			for (const y of heads.ys) {
+				const step = resolveStaffStepFromY(y, staff);
+				if (step < -8 || step > 16) continue;
+				found.push({
+					x: Math.round(heads.x),
+					y: Math.round(y),
+					width: heads.w,
+					height: Math.round(heads.h),
+					staffStep: step,
+					staffIndex,
+					isFilled: heads.filled,
+				});
+			}
 		}
 	}
 	return found;
+}
+
+/**
+ * What a symbol of the key signature area is: one flat, several flats that touch each other, or a sharp.
+ * Each sign comes with the height (region pixels) that tells its staff step: the belly of a flat, the
+ * middle of a sharp.
+ * - flat: a long vertical stroke on the left and most of the ink in the lower half (the belly). On a
+ *   blurry scan the right side of the belly shows up as a second, much shorter stroke;
+ * - touching flats: as many long strokes as flats, each with its belly to the right;
+ * - sharp: two strokes of about the same length and the ink spread evenly.
+ */
+function classifyKeySymbol(
+	symbol: Component,
+	rw: number,
+	s: number,
+): { kind: '♭' | '♯'; centreY: number }[] {
+	const w = symbol.maxX - symbol.minX + 1;
+	const h = symbol.maxY - symbol.minY + 1;
+	if (h > s * 3.2) return [];
+
+	const inSymbol = new Set(symbol.indices);
+	const strokes: { x0: number; x1: number; length: number }[] = [];
+	let current: { x0: number; x1: number; length: number } | null = null;
+	for (let x = symbol.minX; x <= symbol.maxX; x++) {
+		//! Розриви до 2 px не переривають штрих: на низькому порозі тонкий штиль бемоля рветься, і другий бемоль (Мі♭)
+		//! раніше не мав «довгого» штриха — ключ читався як 1♭
+		let run = 0;
+		let gap = 0;
+		let longest = 0;
+		for (let y = symbol.minY; y <= symbol.maxY; y++) {
+			if (inSymbol.has(y * rw + x)) {
+				run += gap + 1;
+				gap = 0;
+			} else if (run > 0 && gap < 2) {
+				gap++;
+			} else {
+				run = 0;
+				gap = 0;
+			}
+			longest = Math.max(longest, run);
+		}
+		if (longest >= s * 1.0) {
+			if (current) {
+				current.x1 = x;
+				current.length = Math.max(current.length, longest);
+			} else {
+				current = { x0: x, x1: x, length: longest };
+				strokes.push(current);
+			}
+		} else {
+			current = null;
+		}
+	}
+	const longest = strokes.reduce((max, stroke) => Math.max(max, stroke.length), 0);
+	if (longest < s * 1.4) return [];
+
+	let lower = 0;
+	const midY = (symbol.minY + symbol.maxY) / 2;
+	const rowMin = new Map<number, number>();
+	const rowMax = new Map<number, number>();
+	for (const index of symbol.indices) {
+		const x = index % rw;
+		const y = Math.floor(index / rw);
+		if (y > midY) lower++;
+		rowMin.set(y, Math.min(rowMin.get(y) ?? x, x));
+		rowMax.set(y, Math.max(rowMax.get(y) ?? x, x));
+	}
+	const bellyBelow = lower > symbol.indices.length * 0.55;
+	//! На високому порозі черевце бемоля суцільне, а штиль товстий — у нижній половині лише ~51 % чорнила, і бемоль
+	//! не впізнавався (ключ губився). Тоді його видно за профілем: угорі вузький штиль, унизу широке черевце
+	const medianWidth = (from: number, to: number) => {
+		const widths: number[] = [];
+		for (let y = Math.round(from); y <= Math.round(to); y++) {
+			const left = rowMin.get(y);
+			const right = rowMax.get(y);
+			widths.push(left === undefined || right === undefined ? 0 : right - left + 1);
+		}
+		widths.sort((a, b) => a - b);
+		return widths[Math.floor(widths.length / 2)] ?? 0;
+	};
+	const stemOverBelly =
+		medianWidth(symbol.minY, symbol.minY + h * 0.35) <= s * 0.5 &&
+		medianWidth(symbol.minY + h * 0.5, symbol.minY + h * 0.9) >= s * 0.7;
+
+	const long = strokes.filter((stroke) => stroke.length >= longest * 0.7);
+	if ((bellyBelow || stemOverBelly) && long[0] && long[0].x0 - symbol.minX <= s * 0.3) {
+		if (w > s * 1.3 * long.length) return [];
+		// The belly of each flat: the lowest row with ink right of its stroke
+		//! Рядок рахується від 2 px: однопіксельний «хвостик» під черевцем (рештка лінії) зсував бемоль на крок нижче
+		return long.map((stroke) => {
+			const inkRight = new Map<number, number>();
+			for (const index of symbol.indices) {
+				const x = index % rw;
+				const y = Math.floor(index / rw);
+				if (x >= stroke.x0 && x <= stroke.x0 + s * 0.9)
+					inkRight.set(y, (inkRight.get(y) ?? 0) + 1);
+			}
+			let bottom = symbol.minY;
+			for (const [y, count] of inkRight) if (count >= 2) bottom = Math.max(bottom, y);
+			return { kind: '♭' as const, centreY: bottom - s * 0.5 };
+		});
+	}
+	if (!bellyBelow && long.length === 2 && w <= s * 1.3) {
+		return [{ kind: '♯', centreY: (symbol.minY + symbol.maxY) / 2 }];
+	}
+	return [];
+}
+
+/** The binarization threshold the clef and key signature are also read at, whatever the sensitivity slider says */
+const REFERENCE_SENSITIVITY = 0.5;
+
+/**
+ * The fullest of the key signatures one staff got at different thresholds: the first one counts, and a
+ * reading of the same kind with more signs replaces it (a sign is lost more easily than invented).
+ */
+function strongerKeySignature(readings: readonly KeySignature[]): KeySignature {
+	let best: KeySignature = readings[0] ?? { accidental: null, count: 0 };
+	for (const reading of readings.slice(1)) {
+		const sameKind = best.accidental === null || reading.accidental === best.accidental;
+		if (sameKind && reading.count > best.count) best = reading;
+	}
+	return best;
 }
 
 /**
@@ -783,46 +1279,27 @@ export function detectKeySignature(
 	let accidental: KeySignature['accidental'] = null;
 	let count = 0;
 	for (const symbol of symbols) {
-		const w = symbol.maxX - symbol.minX + 1;
-		const h = symbol.maxY - symbol.minY + 1;
-		if (h > s * 3.2 || w > s * 1.2) break;
+		const signs = classifyKeySymbol(symbol, rw, s);
+		if (signs.length === 0) break;
 
-		// Vertical strokes: columns with a run of at least 1.2 spacings, grouped when adjacent
-		const columnRun = new Int32Array(w);
-		const inSymbol = new Uint8Array(rw * rh);
-		for (const index of symbol.indices) inSymbol[index] = 1;
-		for (let x = 0; x < w; x++) {
-			let run = 0;
-			for (let y = symbol.minY; y <= symbol.maxY; y++) {
-				run = inSymbol[y * rw + x + symbol.minX] === 1 ? run + 1 : 0;
-				if (run > (columnRun[x] ?? 0)) columnRun[x] = run;
+		let stop = false;
+		for (const sign of signs) {
+			if (accidental && sign.kind !== accidental) {
+				stop = true;
+				break;
 			}
+			//! Знак при ключі стоїть на стандартній висоті (перший бемоль — Сі, перший дієз — Фа). Без цієї перевірки ♯ перед
+			//! акордом одразу після ключа вважався знаком при ключі
+			const expected = keySignatureStep(sign.kind, count, clef);
+			const actual = resolveStaffStepFromY(sign.centreY + yMin, staff);
+			if (expected === null || Math.abs(actual - expected) > (count === 0 ? 0 : 1)) {
+				stop = true;
+				break;
+			}
+			accidental = sign.kind;
+			count++;
 		}
-		let strokes = 0;
-		let inStroke = false;
-		for (let x = 0; x < w; x++) {
-			const isStroke = (columnRun[x] ?? 0) >= s * 1.2;
-			if (isStroke && !inStroke) strokes++;
-			inStroke = isStroke;
-		}
-
-		let lower = 0;
-		const midY = (symbol.minY + symbol.maxY) / 2;
-		for (const index of symbol.indices) if (Math.floor(index / rw) > midY) lower++;
-		const bellyBelow = lower > symbol.indices.length / 2;
-
-		const kind = strokes === 1 && bellyBelow ? '♭' : strokes === 2 ? '♯' : null;
-		if (!kind || (accidental && kind !== accidental)) break;
-
-		//! Знак при ключі стоїть на стандартній висоті (перший бемоль — Сі, перший дієз — Фа). Без цієї перевірки ♯ перед
-		//! акордом одразу після ключа вважався знаком при ключі. Позиція бемоля — по черевцю, дієза — по центру
-		const centreY =
-			kind === '♭' ? symbol.maxY + yMin - s * 0.5 : (symbol.minY + symbol.maxY) / 2 + yMin;
-		const expected = keySignatureStep(kind, count, clef);
-		const actual = resolveStaffStepFromY(centreY, staff);
-		if (expected === null || Math.abs(actual - expected) > (count === 0 ? 0 : 1)) break;
-		accidental = kind;
-		count++;
+		if (stop) break;
 	}
 	return { accidental, count: Math.min(count, 7) };
 }
@@ -883,23 +1360,27 @@ export function detectNoteheadsInStaff(
 		for (let x = 0; x < rw; x++) withLines[y * rw + x] = holeSource[row + x] ?? 0;
 	}
 	for (const index of [...timeSignature, ...signs.pixels]) withLines[index] = 0;
-	//! Дрібні плями (ритмічні крапки) прибираємо до «закриття», інакше воно приклеює крапку до голівки
-	for (const dot of labelComponents(original, rw, rh)) {
-		if (dot.indices.length < s * s * 0.3) for (const index of dot.indices) withLines[index] = 0;
-	}
-	//! Кільце скану буває розірване (щілина ~0,4 проміжку): «закриття» затягує щілину перед пошуком дірок
-	const closeSize = Math.max(3, Math.round(s * 0.45));
-	const closed = erode(
-		dilate(withLines, rw, rh, closeSize, closeSize),
-		rw,
-		rh,
-		closeSize,
-		closeSize,
-	);
-	const holes = fillSmallHoles(closed, rw, rh, Math.round(s * s * 0.6));
+	//! Без «закриття» щілин: воно заповнювало й кути між штилем, голівкою та лінією, голівка виходила на 70 % вищою
+	//! й ставала «акордом». Розірване кільце порожньої голівки знаходить пошук від штиля (findHeadsAtStems)
+	const holes = fillSmallHoles(withLines, rw, rh, Math.round(s * s * 0.6));
+	const isHole = (i: number) => holes[i] === 1 && withLines[i] !== 1;
 	const filled = new Uint8Array(rw * rh);
 	for (let i = 0; i < rw * rh; i++) {
-		filled[i] = (original[i] ?? 0) | ((holes[i] ?? 0) & ((withLines[i] ?? 0) ^ 1));
+		filled[i] = (original[i] ?? 0) | (isHole(i) ? 1 : 0);
+	}
+	//! Лінія стану крізь порожню голівку ділить її дірку надвоє, і після видалення лінії в голівці лишалась порожня смуга:
+	//! нижня половина голівки губилась, акорд «До + Ля» ставав одним «Сі». Піксель лінії між діркою зверху й знизу — голівка
+	const lineReach = Math.ceil(staff.lineThickness) + 1;
+	for (let y = 1; y < rh - 1; y++) {
+		for (let x = 0; x < rw; x++) {
+			const i = y * rw + x;
+			if (filled[i] === 1 || withLines[i] !== 1) continue;
+			let above = false;
+			let below = false;
+			for (let k = 1; k <= lineReach && y - k >= 0 && !above; k++) above = isHole(i - k * rw);
+			for (let k = 1; k <= lineReach && y + k < rh && !below; k++) below = isHole(i + k * rw);
+			if (above && below) filled[i] = 1;
+		}
 	}
 	const windowW = Math.max(3, Math.round(s * 0.55));
 	const windowH = Math.max(3, Math.round(s * 0.5));
@@ -1013,22 +1494,202 @@ export function detectNoteheadsInStaff(
 	}
 
 	//! Порожні голівки, які бінаризація розірвала (залежало від чутливості), знаходимо від їхніх штилів
-	const fromStems = findHeadsAtStems(
-		cleanedBinary,
-		width,
-		height,
-		staff,
-		staffIndex,
-		{ xMin, xMax, yMin, yMax },
-		noteheads,
+	//! Вертикалі дієза (≈2,6 проміжку) пошук від штиля брав за штиль і знаходив поруч «акорд» зі зсувом на крок.
+	//! Тому знаки й цифри розміру тимчасово стираються з зображення на час цього пошуку
+	const hidden = [...timeSignature, ...signs.pixels].map(
+		(index) => (Math.floor(index / rw) + yMin) * width + (index % rw) + xMin,
 	);
+	const saved = hidden.map((index) => cleanedBinary[index] ?? 0);
+	for (const index of hidden) cleanedBinary[index] = 0;
+	let fromStems: DetectedNotehead[];
+	try {
+		fromStems = findHeadsAtStems(
+			cleanedBinary,
+			width,
+			height,
+			staff,
+			staffIndex,
+			{ xMin, xMax, yMin, yMax },
+			noteheads,
+		);
+	} finally {
+		hidden.forEach((index, i) => {
+			cleanedBinary[index] = saved[i] ?? 0;
+		});
+	}
 	return [...noteheads, ...fromStems].sort((a, b) => a.x - b.x);
 }
 
-function clefForStaff(mode: OmrClefMode, staffIndex: number): OmrClefType {
-	if (mode === 'bass') return 'bass';
-	if (mode === 'grand-staff') return staffIndex % 2 === 0 ? 'treble' : 'bass';
-	return 'treble';
+/**
+ * The clef at the start of a staff: a treble clef reaches above the top line and below the bottom line,
+ * a bass clef stays inside the upper part of the staff. Thin vertical strokes (the system line of a grand
+ * staff) and dots are left out. Without any clef ink the staff counts as treble.
+ */
+export function detectClef(
+	binary: Uint8Array,
+	width: number,
+	height: number,
+	staff: StaffSystem,
+): OmrClefType {
+	return findClefSign(binary, width, height, staff) ?? 'treble';
+}
+
+/** The clef at the start of a staff, or null when no clef ink is found there (see `detectClef`) */
+function findClefSign(
+	binary: Uint8Array,
+	width: number,
+	height: number,
+	staff: StaffSystem,
+): OmrClefType | null {
+	const s = staff.lineSpacing;
+	const xMin = Math.max(0, staff.xStart);
+	const xMax = Math.min(width - 1, staff.xStart + Math.round(s * HEADER_CLEF_SPACINGS));
+	const yMin = Math.max(0, staff.topY - Math.round(s * 3));
+	const yMax = Math.min(height - 1, staff.bottomY + Math.round(s * 3));
+	if (xMax <= xMin || yMax <= yMin) return null;
+
+	const rw = xMax - xMin + 1;
+	const rh = yMax - yMin + 1;
+	const mask = new Uint8Array(rw * rh);
+	for (let y = 0; y < rh; y++) {
+		for (let x = 0; x < rw; x++) mask[y * rw + x] = binary[(y + yMin) * width + x + xMin] ?? 0;
+	}
+
+	let top = Infinity;
+	let bottom = -Infinity;
+	for (const part of labelComponents(mask, rw, rh)) {
+		if (part.maxX - part.minX + 1 <= s * 0.4 || part.indices.length < s * s * 0.3) continue;
+		//! Фігурна дужка системи охоплює обидва стани: вона вища за ключ і впирається в межі зони пошуку,
+		//! а скрипковий ключ (~7 проміжків) уміщується в зону повністю
+		const partHeight = part.maxY - part.minY + 1;
+		const isBrace = partHeight > s * 5 && part.maxX - part.minX + 1 < s * 1.5;
+		if (partHeight > s * 9 || isBrace || part.minY === 0 || part.maxY === rh - 1) continue;
+		top = Math.min(top, part.minY + yMin);
+		bottom = Math.max(bottom, part.maxY + yMin);
+	}
+	if (!Number.isFinite(top)) return null;
+	const reachesOut = top < staff.topY - s * 0.5 || bottom > staff.bottomY + s * 0.5;
+	return reachesOut ? 'treble' : 'bass';
+}
+
+export interface ClefChange {
+	/** Left and right edge of the clef sign; notes right of `xEnd` are read in the new clef */
+	xStart: number;
+	xEnd: number;
+	clef: OmrClefType;
+}
+
+/**
+ * Clef changes inside a staff (piano music often switches the lower staff between clefs). A treble clef
+ * is a tall sign reaching above the top line and below the bottom line; a bass clef sits in the upper
+ * part of the staff with its two dots to the right. Removing the staff lines cuts clefs into pieces, so
+ * the pieces are joined by a small vertical dilation first; the dots are looked up on the original mask.
+ */
+export function findClefChanges(
+	binary: Uint8Array,
+	width: number,
+	height: number,
+	staff: StaffSystem,
+	heads: readonly DetectedNotehead[] = [],
+	keyCount = 0,
+): ClefChange[] {
+	const s = staff.lineSpacing;
+	//! Знаки при ключі (≈1 проміжок кожен) йдуть одразу за ключем — зміни ключа серед них не буває. На низькому порозі
+	//! бемоль при ключі з уламками сусіднього бемоля поруч («крапки») виглядав як басовий ключ, і весь рядок читався в басовому
+	const xMin = Math.max(0, staff.xStart + Math.round(s * (HEADER_CLEF_SPACINGS + keyCount * 1.1)));
+	const xMax = Math.min(width - 1, staff.xEnd);
+	const yMin = Math.max(0, staff.topY - Math.round(s * 3));
+	const yMax = Math.min(height - 1, staff.bottomY + Math.round(s * 3));
+	if (xMax <= xMin || yMax <= yMin) return [];
+
+	const rw = xMax - xMin + 1;
+	const rh = yMax - yMin + 1;
+	const mask = new Uint8Array(rw * rh);
+	for (let y = 0; y < rh; y++) {
+		for (let x = 0; x < rw; x++) mask[y * rw + x] = binary[(y + yMin) * width + x + xMin] ?? 0;
+	}
+	const joinHeight = Math.max(3, Math.round(staff.lineThickness * 2) + 1);
+	const joined = dilate(mask, rw, rh, 1, joinHeight);
+	const dots = labelComponents(mask, rw, rh).filter(
+		(c) =>
+			c.indices.length <= s * s * 0.5 &&
+			c.maxX - c.minX + 1 <= s * 0.7 &&
+			c.maxY - c.minY + 1 <= s * 0.7,
+	);
+
+	const changes: ClefChange[] = [];
+	for (const sign of labelComponents(joined, rw, rh)) {
+		const w = sign.maxX - sign.minX + 1;
+		const h = sign.maxY - sign.minY + 1;
+		const top = sign.minY + yMin;
+		const bottom = sign.maxY + yMin;
+
+		//! Скрипковий ключ помітно виходить за стан і вгору, і вниз та щільно залитий; групи нот зі штилями й акорди —
+		//! розріджені (≈0,4) або ледь торкаються однієї з меж
+		const fill = sign.indices.length / (w * h);
+		const isTreble =
+			h >= s * 4.2 &&
+			h <= s * 8 &&
+			w >= s * 1 &&
+			w <= s * 3 &&
+			top <= staff.topY - s * 0.7 &&
+			bottom >= staff.bottomY + s * 0.8 &&
+			fill >= 0.5;
+
+		//! Басовий ключ — близько 3 проміжків заввишки; пунктирний акорд у верхній частині стану (теж «з крапками») — нижчий.
+		//! Тіло ключа ширше за 1,3 проміжку, а бемоль (≈1 проміжок) з уламками поруч — ні
+		const looksLikeBassBody =
+			h >= s * 2.4 &&
+			h <= s * 3.6 &&
+			w >= s * 1.3 &&
+			w <= s * 2.8 &&
+			Math.abs(top - staff.topY) <= s * 0.5 &&
+			bottom <= staff.bottomY + s * 0.3;
+		const dotsRight = looksLikeBassBody
+			? dots.filter((dot) => {
+					const dx = dot.minX - sign.maxX;
+					const dotY = (dot.minY + dot.maxY) / 2 + yMin;
+					return (
+						dx >= 0 && dx <= s * 1.2 && dotY >= staff.topY && dotY <= staff.topY + s * 2.2
+					);
+				}).length
+			: 0;
+		const isBass = looksLikeBassBody && dotsRight >= 2;
+
+		if (!isTreble && !isBass) continue;
+		//! Нота зі штилем, акцентом і вʼязкою після склеювання теж виходить за стан; але в знаку ключа немає голівки ноти
+		const containsHead = heads.some(
+			(head) =>
+				head.x >= sign.minX + xMin &&
+				head.x <= sign.maxX + xMin &&
+				head.y >= top &&
+				head.y <= bottom,
+		);
+		if (containsHead) continue;
+		changes.push({
+			xStart: sign.minX + xMin,
+			xEnd: sign.maxX + xMin + (isBass ? Math.round(s * 1.2) : 0),
+			clef: isTreble ? 'treble' : 'bass',
+		});
+	}
+	return changes.sort((a, b) => a.xStart - b.xStart);
+}
+
+/** The clef a note at `x` is read in: the last change left of it, or the clef at the start of the staff */
+export function clefAt(
+	x: number,
+	startClef: OmrClefType,
+	changes: readonly ClefChange[],
+): OmrClefType {
+	let clef = startClef;
+	for (const change of changes) {
+		if (change.xEnd < x) clef = change.clef;
+	}
+	return clef;
+}
+
+function isStaffIncluded(mode: OmrClefMode, clef: OmrClefType): boolean {
+	return mode === 'both' || mode === clef;
 }
 
 /**
@@ -1038,9 +1699,32 @@ export function recognizeSheetNotes(
 	imageData: { data: Uint8ClampedArray; width: number; height: number },
 	options: OmrRecognizeOptions = {},
 ): RecognizedSheetResult {
+	//! Дрібний скан (≈5 px між лініями) збільшуємо перед розпізнаванням: на ньому вікно, що прибирає тонкі штрихи, не тонше
+	//! за штиль, тож штиль лишався при голівці, пляма виходила вдвічі вищою й «ділилась» на акорд (Сі♭ → «До / Ля»)
+	const { width, height, data } = imageData;
+	const probe = detectStaffSystems(
+		binarizeImageData(data, width, height, options.sensitivity ?? 0.5),
+		width,
+		height,
+	);
+	const spacings = probe.map((staff) => staff.lineSpacing).sort((a, b) => a - b);
+	const factor = normalizeFactorFor(spacings[Math.floor(spacings.length / 2)] ?? 0);
+	if (factor === 1) return recognizeAtNativeScale(imageData, options);
+	const resized = resizeImageData(
+		imageData,
+		Math.round(width * factor),
+		Math.round(height * factor),
+	);
+	return scaleRecognition(recognizeAtNativeScale(resized, options), factor);
+}
+
+function recognizeAtNativeScale(
+	imageData: { data: Uint8ClampedArray; width: number; height: number },
+	options: OmrRecognizeOptions,
+): RecognizedSheetResult {
 	const { width, height, data } = imageData;
 	const sensitivity = options.sensitivity ?? 0.5;
-	const clefMode = options.clefMode ?? 'treble';
+	const clefMode = options.clefMode ?? 'both';
 	const notationSystem = options.notationSystem ?? DEFAULT_NOTE_NAMING_SYSTEM;
 	const placement = options.placement ?? 'below-staff';
 
@@ -1060,88 +1744,144 @@ export function recognizeSheetNotes(
 	const recognizedNotes: RecognizedNote[] = [];
 	const rulers: RulerItem[] = [];
 	const accidentalsPerStaff: DetectedAccidental[][] = staves.map(() => []);
+	//! Голівка належить найближчому стану (акорди нижнього стану на додаткових лінійках потрапляли в зону верхнього),
+	//! а голівка за межами стану мусить мати додаткові лінійки (динаміка, аплікатура, номери тактів їх не мають)
+	const centres = staves.map((staff) => (staff.topY + staff.bottomY) / 2);
+	const nearestStaff = (y: number) =>
+		centres.reduce(
+			(best, centre, index) =>
+				Math.abs(y - centre) < Math.abs(y - (centres[best] ?? Infinity)) ? index : best,
+			0,
+		);
 	const headsPerStaff = staves.map((staff, staffIndex) =>
 		detectNoteheadsInStaff(cleaned, width, height, staff, staffIndex, {
 			sensitivity: options.sensitivity,
 			withStaffLines: binary,
 			accidentalsOut: accidentalsPerStaff[staffIndex],
-		}),
+		}).filter(
+			(head) =>
+				nearestStaff(head.y) === staffIndex &&
+				hasRequiredLedgerLines(cleaned, width, height, head, staff),
+		),
 	);
-	//! Знаки при ключі однакові для всієї партитури: тонкі бемолі на низькій роздільності знаходяться не в кожному рядку
+	//! Повзунок чутливості підбирають під голівки, а на крайніх значеннях знаки ключа зливаються (0,7+) або рвуться (0,3−).
+	//! Тому ключ і знаки при ключі читаються ще й на опорному порозі 0,5
+	const reference =
+		sensitivity === REFERENCE_SENSITIVITY
+			? cleaned
+			: removeStaffLines(
+					binarizeImageData(data, width, height, REFERENCE_SENSITIVITY),
+					width,
+					height,
+					staves,
+				);
+
+	//! Ключ кожного стану визначається за зображенням; кнопки ключа лише вибирають, які стани підписувати.
+	//! Раніше режим «обидва» чергував ключі за номером стану, і один пропущений стан перевертав усі наступні.
+	//! Якщо на вибраному порозі ключа не видно (злився з дужкою системи), береться опорний поріг, а не «скрипковий» навмання
+	const clefs = staves.map(
+		(staff) =>
+			findClefSign(cleaned, width, height, staff) ??
+			findClefSign(reference, width, height, staff) ??
+			'treble',
+	);
+
+	//! Знаки при ключі однакові для всієї партитури: тонкі бемолі на низькій роздільності знаходяться не в кожному рядку.
+	//! Для кожного стану беремо повніше з прочитань на вибраному й опорному порогах
+	const keyBinaries = reference === cleaned ? [cleaned] : [cleaned, reference];
 	const keySignatures = unifyKeySignatures(
 		staves.map((staff, staffIndex) =>
-			detectKeySignature(
-				cleaned,
-				width,
-				height,
-				staff,
-				headsPerStaff[staffIndex]?.[0]?.x ?? staff.xEnd,
-				clefForStaff(clefMode, staffIndex),
+			strongerKeySignature(
+				keyBinaries.map((keyBinary) =>
+					detectKeySignature(
+						keyBinary,
+						width,
+						height,
+						staff,
+						headsPerStaff[staffIndex]?.[0]?.x ?? staff.xEnd,
+						clefs[staffIndex] ?? 'treble',
+					),
+				),
 			),
 		),
 	);
 
+	//! Ключ може змінитися посеред рядка (нижній стан фортепіано): ноти після знака ключа читаються новим ключем
+	const clefChanges = staves.map((staff, staffIndex) =>
+		findClefChanges(
+			cleaned,
+			width,
+			height,
+			staff,
+			headsPerStaff[staffIndex] ?? [],
+			keySignatures[staffIndex]?.count ?? 0,
+		),
+	);
+
 	staves.forEach((staff, staffIndex) => {
-		const clef = clefForStaff(clefMode, staffIndex);
+		const startClef = clefs[staffIndex] ?? 'treble';
+		const changes = clefChanges[staffIndex] ?? [];
+		const clefOf = (x: number) => clefAt(x, startClef, changes);
 
-		const noteheads = headsPerStaff[staffIndex] ?? [];
-		const staffNotes: RecognizedNote[] = [];
-		const key = keySignatures[staffIndex];
-
-		const rulerY = Math.round(staff.bottomY + Math.max(28, staff.lineSpacing * 2.8));
-
-		const written = assignAccidentals(
-			noteheads,
-			accidentalsPerStaff[staffIndex] ?? [],
-			staff.lineSpacing,
+		// Parts of a clef sign are not notes; the clef buttons choose notes by the clef they are read in
+		const noteheads = (headsPerStaff[staffIndex] ?? []).filter(
+			(head) =>
+				!changes.some((change) => head.x >= change.xStart && head.x <= change.xEnd) &&
+				isStaffIncluded(clefMode, clefOf(head.x)),
 		);
-		for (let i = 0; i < noteheads.length; i++) {
-			const nh = noteheads[i];
-			if (!nh) continue;
+		if (noteheads.length === 0) return;
+		const key = keySignatures[staffIndex];
+		const s = staff.lineSpacing;
+		const rulerY = Math.round(staff.bottomY + Math.max(28, s * 2.8));
+		// Size in image pixels as if U = 1 (the converter divides by the canvas U). A stamp font is size * 2 * U,
+		//! so 0,75 × проміжок дає шрифт ~1,5 проміжку: читабельно під нотою (0,38 давало дрібний текст ~0,7 проміжку)
+		const suggestedSize = Math.max(4, Math.round(s * 0.75));
 
+		//! Знак діє до кінця такту, а через лігу — і на ту саму ноту на початку наступного (раніше лише на ноту одразу після знака)
+		const written = resolveBarAccidentals(
+			noteheads,
+			assignAccidentals(noteheads, accidentalsPerStaff[staffIndex] ?? [], s),
+			findBarlines(cleaned, width, height, staff),
+			(from, to) => isTiedBetween(cleaned, width, height, from, to, staff),
+			s * 0.9,
+		);
+		//! Ноти акорду підписуються стовпчиком (верхня нота — на першій лінійці), а не одна поверх одної
+		const chords = groupChords(noteheads, s * 0.9);
+		const placements = layoutChordLabels(chords, {
+			placement,
+			firstLineY: rulerY,
+			lineGap: Math.round(s * 2),
+			noteGap: Math.round(s * 2.2),
+		});
+
+		placements.forEach(({ head: nh, x, y }, i) => {
+			const clef = clefOf(nh.x);
 			//! Випадковий знак перед нотою (♯, ♭, ♮) важливіший за знак при ключі
 			const ownAccidental = written.get(nh);
 			const noteName =
 				ownAccidental === undefined
 					? staffStepToNoteName(nh.staffStep, clef, notationSystem, key)
 					: staffStepToNoteName(nh.staffStep, clef, notationSystem) + ownAccidental;
-			// Size in image pixels as if U = 1 (the converter divides by the canvas U). A stamp font is size * 2 * U,
-			//! so 0,75 × проміжок дає шрифт ~1,5 проміжку: читабельно під нотою (0,38 давало дрібний текст ~0,7 проміжку)
-			const suggestedSize = Math.max(4, Math.round(staff.lineSpacing * 0.75));
 
-			let stampX = nh.x;
-			let stampY = nh.y;
-
-			if (placement === 'below-staff') {
-				stampX = nh.x;
-				stampY = rulerY;
-			} else {
-				// below-note: placed cleanly beneath the notehead without touching it
-				stampX = nh.x;
-				stampY = Math.round(nh.y + staff.lineSpacing * 2.2);
-			}
-
-			staffNotes.push({
+			recognizedNotes.push({
 				id: `note_${staffIndex}_${i}_${nh.x}`,
 				x: nh.x,
 				y: nh.y,
-				stampX,
-				stampY,
+				stampX: x,
+				stampY: y,
 				noteName,
 				staffStep: nh.staffStep,
 				clef,
 				staffIndex,
 				suggestedSize,
 			});
-		}
+		});
 
-		recognizedNotes.push(...staffNotes);
-
-		if (placement === 'below-staff' && staffNotes.length > 0) {
-			rulers.push({
-				id: createId('ruler_omr'),
-				y: rulerY,
-			});
+		// One ruler per label line: chords add lines below the first one
+		if (placement === 'below-staff') {
+			for (let row = 0; row < labelLineCount(chords); row++) {
+				rulers.push({ id: createId('ruler_omr'), y: rulerY + row * Math.round(s * 2) });
+			}
 		}
 	});
 
@@ -1150,5 +1890,7 @@ export function recognizeSheetNotes(
 		notes: recognizedNotes,
 		rulers: rulers.length > 0 ? rulers : undefined,
 		keySignatures,
+		clefs,
+		clefChanges,
 	};
 }
