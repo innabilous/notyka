@@ -49,13 +49,13 @@
 }
 
 .item:hover:not(:disabled):not(.itemActive) {
-	background: var(--surface-hover);
-	color: var(--text-primary);
+	background: var(--panel-3);
+	color: var(--text);
 }
 
 .itemActive {
-	background: var(--segmented-indicator-bg, var(--panel-3));
-	color: var(--segmented-active-color, var(--text-primary));
+	background: var(--segmented-indicator-bg);
+	color: var(--segmented-active-color);
 	font-weight: 600;
 	padding: 0 10px;
 	gap: 6px;
@@ -93,13 +93,13 @@
 }
 
 .gridToggleBtn:hover {
-	background: var(--surface-hover);
-	color: var(--text-primary);
+	background: var(--panel-3);
+	color: var(--text);
 }
 
 .popoverDropdown {
 	background: var(--panel-2) !important;
-	border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1)) !important;
+	border: 1px solid var(--keycap-border) !important;
 	border-radius: 16px !important;
 	padding: 10px !important;
 	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25) !important;
@@ -112,7 +112,7 @@
 	align-items: center;
 	justify-content: space-between;
 	padding: 0 2px 8px 2px;
-	border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+	border-bottom: 1px solid var(--keycap-border);
 	margin-bottom: 8px;
 }
 
@@ -128,7 +128,7 @@
 	gap: 8px;
 	padding: 8px 10px;
 	border-radius: 10px;
-	background: var(--panel-1, rgba(0, 0, 0, 0.2));
+	background: var(--panel);
 	color: var(--text-secondary);
 	border: 1px solid transparent;
 	cursor: pointer;
@@ -139,14 +139,14 @@
 }
 
 .gridItem:hover:not(:disabled):not(.gridItemActive) {
-	background: var(--surface-hover);
-	color: var(--text-primary);
+	background: var(--panel-3);
+	color: var(--text);
 }
 
 .gridItemActive {
-	background: var(--segmented-indicator-bg, var(--panel-3));
-	border-color: var(--accent-color, #ef4444);
-	color: var(--text-primary);
+	background: var(--segmented-indicator-bg);
+	border-color: var(--accent);
+	color: var(--text);
 	font-weight: 600;
 }
 
