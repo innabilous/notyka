@@ -51,6 +51,8 @@ export interface StampToolContext<TCanvas = HTMLCanvasElement> {
 	selectedShape?: ShapeType;
 	selectFilterCategory?: SelectFilterCategory;
 	deleteBtnOn?: boolean;
+	/** «Обведення» in select mode: a touch on an item starts a marquee, a tap selects on release */
+	areaSelectEnabled?: boolean;
 	resizeHandlesOn?: boolean;
 	rulersSnap?: boolean;
 	rulersSnapItems?: boolean;
@@ -231,7 +233,10 @@ export function onStampDown(pt: Point, ctx: StampToolContext): boolean {
 	//! Режим штампа лише ставить: дотик по тілу будь-якого штампа ставить новий, а не виділяє
 	//! чи тягне. Щойно поставлений штамп тягнеться, поки палець не відпущено (isDraggingStamp
 	//! вмикає крок 5), після цього — лише ручкою переміщення
-	const canPickExisting = ctx.currentMode !== 'stamp';
+	//! З обведенням дотик по елементу у «Вибір» починає рамку: на щільному аркуші палець
+	//! майже завжди стартує на якійсь ноті. Простий дотик виділяє її після відпускання (select-tool)
+	const canPickExisting =
+		ctx.currentMode !== 'stamp' && !(ctx.currentMode === 'select' && ctx.areaSelectEnabled);
 
 	//! Тягнути елемент за тіло більше не можна ні в штампі, ні у «Вибір»: лише ручкою
 	//! переміщення. Палець не закриває елемент і не зсуває його випадково

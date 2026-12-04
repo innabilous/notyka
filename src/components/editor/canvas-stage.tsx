@@ -1529,6 +1529,7 @@ export function CanvasStage({
 			selectedShape,
 			selectFilterCategory,
 			deleteBtnOn,
+			areaSelectEnabled,
 			resizeHandlesOn,
 			rulersSnap,
 			rulersSnapItems,
@@ -1584,6 +1585,7 @@ export function CanvasStage({
 		}),
 		[
 			activeStampText,
+			areaSelectEnabled,
 			commitActiveStamp,
 			currentAutoCountIndex,
 			currentAutoCountSeqId,
@@ -1905,6 +1907,10 @@ export function CanvasStage({
 				const sCtx = getSelectToolContext();
 				if (onSelectMove(pt, sCtx)) {
 					dragMovedRef.current = sCtx.dragMoved;
+					//! Рамка щоразу створює новий масив [початок, палець]: без копіювання назад на
+					//! відпусканні лишалася одна точка і рамка нічого не виділяла (ласо дописує в той
+					//! самий масив, тому працювало)
+					areaSelectPointsRef.current = sCtx.areaSelectPoints;
 					return;
 				}
 

@@ -1246,9 +1246,20 @@ export function isStampInSelection(
 	U: number,
 	ctx: StampMeasureContext,
 ): boolean {
-	if (points.length < 2) return false;
+	return isOutlineInSelection(getStampBoundingPoints(stamp, U, ctx), shape, mode, points);
+}
 
-	const stampPts = getStampBoundingPoints(stamp, U, ctx);
+/**
+ * Whether an item's outline is caught by a marquee or lasso. `stampPts`: four corners in order
+ * (a closed quad), optionally followed by extra points such as the centre
+ */
+export function isOutlineInSelection(
+	stampPts: Point[],
+	shape: SelectionShape,
+	mode: SelectionMode,
+	points: Point[],
+): boolean {
+	if (points.length < 2) return false;
 	if (stampPts.length === 0) return false;
 
 	const selBox = computePointsAABB(points);

@@ -277,4 +277,77 @@ describe('select-tool.service', () => {
 			expect(ctx.saveHistory).toHaveBeenCalled();
 		});
 	});
+
+	describe('area selection (183)', () => {
+		const marquee = (
+			ctx: SelectToolContext,
+			from: { x: number; y: number },
+			to: { x: number; y: number },
+		) => {
+			onSelectEmptyDown(from, ctx);
+			onSelectMove(to, ctx);
+			onSelectUp(ctx);
+		};
+
+		it('catches an item fully inside a tight marquee', () => {
+			const s1 = createStamp('s1', 100, 100);
+			const ctx = createTestContext({ stamps: [s1] });
+			marquee(ctx, { x: 90, y: 84 }, { x: 110, y: 110 });
+			expect([...ctx.selectedStampIds]).toEqual(['s1']);
+			expect(ctx.activeStamp).toBe(s1);
+		});
+
+		it('catches a turned item by its turned frame', () => {
+			const s1: StampItem = { ...createStamp('s1', 100, 100, 'AAAA'), rotation: Math.PI / 2 };
+			const ctx = createTestContext({ stamps: [s1] });
+			// Upright the text is 40px wide; turned it is tall and narrow
+			marquee(ctx, { x: 88, y: 75 }, { x: 115, y: 125 });
+			expect([...ctx.selectedStampIds]).toEqual(['s1']);
+		});
+
+		it('catches with intersect when the marquee only touches the item', () => {
+			const s1 = createStamp('s1', 100, 100);
+			const ctx = createTestContext({ stamps: [s1], selectionMode: 'intersect' });
+			marquee(ctx, { x: 60, y: 60 }, { x: 98, y: 95 });
+			expect([...ctx.selectedStampIds]).toEqual(['s1']);
+		});
+
+		it('catches two items with a lasso around them', () => {
+			const s1 = createStamp('s1', 100, 100);
+			const s2 = createStamp('s2', 160, 100);
+			const ctx = createTestContext({ stamps: [s1, s2], selectionShape: 'lasso' });
+			onSelectEmptyDown({ x: 80, y: 70 }, ctx);
+			for (const pt of [
+				{ x: 130, y: 65 },
+				{ x: 185, y: 70 },
+				{ x: 190, y: 130 },
+				{ x: 130, y: 135 },
+				{ x: 75, y: 130 },
+				{ x: 78, y: 75 },
+			]) {
+				onSelectMove(pt, ctx);
+			}
+			onSelectUp(ctx);
+			expect(new Set(ctx.selectedStampIds)).toEqual(new Set(['s1', 's2']));
+			expect(ctx.activeStamp).toBeNull();
+		});
+
+		it('selects the item under a tap when area selection is on', () => {
+			const s1 = createStamp('s1', 100, 100);
+			const ctx = createTestContext({ stamps: [s1] });
+			onSelectEmptyDown({ x: 100, y: 98 }, ctx);
+			onSelectUp(ctx);
+			expect([...ctx.selectedStampIds]).toEqual(['s1']);
+			expect(ctx.activeStamp).toBe(s1);
+		});
+
+		it('forgets the old active item when a group or nothing is selected', () => {
+			const old = createStamp('old', 400, 400);
+			const ctx = createTestContext({ stamps: [old], activeStamp: old });
+			onSelectEmptyDown({ x: 10, y: 10 }, ctx);
+			onSelectUp(ctx);
+			// The caller copies activeStamp back; a stale one would come back to life
+			expect(ctx.activeStamp).toBeNull();
+		});
+	});
 });

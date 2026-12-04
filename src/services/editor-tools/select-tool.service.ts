@@ -7,8 +7,10 @@ import { getStampCategory } from '@/helpers/stamp.helpers';
 import {
 	clampStampPosition,
 	getMultiSelectionBounds,
-	isStampInSelection,
+	isOutlineInSelection,
+	isPointInStamp,
 } from '@/services/canvas-renderer.service';
+import { getItemOutline } from '@/services/item-handles.service';
 import {
 	Point,
 	SelectFilterCategory,
@@ -110,7 +112,39 @@ export function onSelectEmptyDown(pt: Point, ctx: SelectToolContext): void {
 	//! Очищення вибору при кліку у вільне місце без увімкненого виділення області
 	ctx.selectedStampIds.clear();
 	ctx.onSelectedCountChange?.(0);
+	dropActive(ctx);
+}
+
+/**
+ * Commits the active item and forgets it here too: the caller copies the context back, and a
+ * stale `activeStamp` would bring the old item back as active
+ */
+function dropActive(ctx: SelectToolContext): void {
 	ctx.commitActiveStamp(false);
+	ctx.activeStamp = null;
+	ctx.activeOrig = '';
+}
+
+function activateSingle(stamp: StampItem, ctx: SelectToolContext): void {
+	dropActive(ctx);
+	ctx.activeStamp = stamp;
+	ctx.activeOrig = JSON.stringify(stamp);
+	ctx.onSelectStamp(stamp);
+}
+
+/** The topmost item under the pointer that passes the filter */
+function findStampAt(
+	pt: Point,
+	stamps: StampItem[],
+	U: number,
+	measureCtx: StampMeasureContext,
+	accept: (stamp: StampItem) => boolean,
+): StampItem | null {
+	for (let i = stamps.length - 1; i >= 0; i--) {
+		const st = stamps[i];
+		if (accept(st) && isPointInStamp(pt, st, U, measureCtx)) return st;
+	}
+	return null;
 }
 
 /**
@@ -193,18 +227,25 @@ export function onSelectUp(ctx: SelectToolContext): boolean {
 			}
 		}
 
+		const passesFilter = (st: StampItem) =>
+			ctx.selectFilterCategory === 'all' ||
+			ctx.selectFilterCategory === undefined ||
+			getStampCategory(st) === ctx.selectFilterCategory;
+		//! Дотик без перетягування з увімкненим обведенням: виділяє елемент під пальцем
+		const tapped =
+			!isDrag && ctx.measureCtx && pts.length > 0
+				? findStampAt(pts[0], ctx.stamps, ctx.u, ctx.measureCtx, passesFilter)
+				: null;
+
 		if (isDrag && ctx.measureCtx) {
 			const measureCtx = ctx.measureCtx;
 			const matchedIds: string[] = [];
 			ctx.stamps.forEach((st) => {
-				if (
-					ctx.selectFilterCategory !== 'all' &&
-					ctx.selectFilterCategory !== undefined &&
-					getStampCategory(st) !== ctx.selectFilterCategory
-				) {
-					return;
-				}
-				if (isStampInSelection(st, shape, mode, pts, ctx.u, measureCtx)) {
+				if (!passesFilter(st)) return;
+				//! Перевіряємо ту саму щільну рамку, що бачить користувач (з поворотом), а не
+				//! стару широку: «повністю» не спрацьовувало навіть для обведеної ноти
+				const outline = getItemOutline(st, ctx.u, measureCtx);
+				if (isOutlineInSelection(outline, shape, mode, pts)) {
 					matchedIds.push(st.id);
 				}
 			});
@@ -212,22 +253,22 @@ export function onSelectUp(ctx: SelectToolContext): boolean {
 			ctx.selectedStampIds = new Set(matchedIds);
 			ctx.onSelectedCountChange?.(matchedIds.length);
 
-			if (matchedIds.length === 1) {
-				const single = ctx.stamps.find((s) => s.id === matchedIds[0]);
-				if (single) {
-					ctx.commitActiveStamp(false);
-					ctx.activeStamp = single;
-					ctx.activeOrig = JSON.stringify(single);
-					ctx.onSelectStamp(single);
-				}
+			const single =
+				matchedIds.length === 1 ? ctx.stamps.find((s) => s.id === matchedIds[0]) : undefined;
+			if (single) {
+				activateSingle(single, ctx);
 			} else {
-				ctx.commitActiveStamp(false);
+				dropActive(ctx);
 			}
+		} else if (tapped) {
+			ctx.selectedStampIds = new Set([tapped.id]);
+			ctx.onSelectedCountChange?.(1);
+			activateSingle(tapped, ctx);
 		} else {
 			//! Простий клік без перетягування скидає виділення
 			ctx.selectedStampIds.clear();
 			ctx.onSelectedCountChange?.(0);
-			ctx.commitActiveStamp(false);
+			dropActive(ctx);
 		}
 
 		ctx.dragMoved = false;

@@ -3,6 +3,7 @@ import {
 	calculateStampBox,
 	CanvasDrawingContext,
 	getCanvasThemeColors,
+	getStampBoundingPoints,
 	getStampLines,
 } from '@/services/canvas-renderer.service';
 import {
@@ -260,6 +261,20 @@ export function getFrameAnchor(
 ): Point {
 	//! Раніше бралося «свій» лівий верхній кут: після повороту на 180° він був справа знизу
 	return getFrameCorner(stamp, U, measureCtx, getScreenTopLeftCorner(stamp, U, measureCtx));
+}
+
+/**
+ * The item's tight outline for area selection: the four frame corners (rotated with the item) and
+ * its centre. The same frame the user sees, so «inside» means inside what is drawn
+ */
+export function getItemOutline(
+	stamp: StampItem,
+	U: number,
+	measureCtx: StampMeasureContext,
+): Point[] {
+	const frame = getLocalFrame(stamp, U, measureCtx, 0);
+	if (!frame) return getStampBoundingPoints(stamp, U, measureCtx);
+	return [...frameCorners(frame), { x: stamp.x, y: stamp.y }];
 }
 
 /** Screen-aligned bounds of the item's frame, rotation included */
