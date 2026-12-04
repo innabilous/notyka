@@ -42,6 +42,28 @@ const ColorPairSchema = z.object({
 	stroke: z.string(),
 });
 
+const VisibleToolsSchema = z.object({
+	select: z.boolean(),
+	pencil: z.boolean(),
+	stamp: z.boolean(),
+	eraser: z.boolean(),
+	ruler: z.boolean(),
+});
+
+const VisibleStampCategoriesSchema = z.object({
+	notes: z.boolean(),
+	chords: z.boolean(),
+	count: z.boolean(),
+	clefs: z.boolean().default(false),
+	rests: z.boolean().default(false),
+	meter: z.boolean().default(false),
+	barmarks: z.boolean().default(false),
+	custom: z.boolean(),
+	text: z.boolean(),
+	draw: z.boolean(),
+	shapes: z.boolean(),
+});
+
 export const EditorSettingsSchema = z.object({
 	currentMode: ToolModeSchema,
 	toolSizes: z.object({
@@ -74,30 +96,15 @@ export const EditorSettingsSchema = z.object({
 	noteSizes: z.record(z.string(), z.number()),
 	deleteBtnOn: z.boolean(),
 	resizeHandlesOn: z.boolean().optional(),
-	visibleTools: z
+	visibleTools: VisibleToolsSchema.optional(),
+	visibleStampCategories: VisibleStampCategoriesSchema.optional(),
+	//! Запамʼятований «власний» набір інтерфейсу, до якого можна повернутися з пресету
+	customInterface: z
 		.object({
-			select: z.boolean(),
-			pencil: z.boolean(),
-			stamp: z.boolean(),
-			eraser: z.boolean(),
-			ruler: z.boolean(),
+			visibleTools: VisibleToolsSchema,
+			visibleStampCategories: VisibleStampCategoriesSchema,
 		})
-		.optional(),
-	visibleStampCategories: z
-		.object({
-			notes: z.boolean(),
-			chords: z.boolean(),
-			count: z.boolean(),
-			clefs: z.boolean().default(false),
-			rests: z.boolean().default(false),
-			meter: z.boolean().default(false),
-			barmarks: z.boolean().default(false),
-			custom: z.boolean(),
-			text: z.boolean(),
-			draw: z.boolean(),
-			shapes: z.boolean(),
-		})
-		.optional(),
+		.nullable(),
 	rulersVisible: z.boolean().optional(),
 	rulersSnap: z.boolean().optional(),
 	rulersSnapItems: z.boolean().optional(),

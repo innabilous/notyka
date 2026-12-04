@@ -1,3 +1,4 @@
+import { InterfaceSet } from '@/helpers/interface-mode.helpers';
 import {
 	AutoCountItem,
 	CanvasLayerItem,
@@ -37,6 +38,8 @@ export interface EditorSettings {
 	resizeHandlesOn?: boolean;
 	visibleTools?: Record<ToolMode, boolean>;
 	visibleStampCategories?: Record<StampCategory, boolean>;
+	/** Remembered «custom» interface set, restored when the user returns from a preset */
+	customInterface: InterfaceSet | null;
 	rulersVisible?: boolean;
 	rulersSnap?: boolean;
 	rulersSnapItems?: boolean;

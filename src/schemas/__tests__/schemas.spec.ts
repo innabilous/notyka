@@ -60,6 +60,7 @@ describe('Zod schemas boundary validation', () => {
 			selectedCount: '1',
 			selectedCustom: '',
 			drawDuplicateMode: false,
+			customInterface: null,
 		};
 		const result = EditorSettingsSchema.safeParse(validSettings);
 		expect(result.success).toBe(true);
@@ -154,6 +155,7 @@ describe('Zod schemas negative cases', () => {
 		selectedCount: '1',
 		selectedCustom: '',
 		drawDuplicateMode: false,
+		customInterface: null,
 	};
 
 	it('validates a minimal stamp and rejects broken ones', () => {

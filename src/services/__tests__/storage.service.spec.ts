@@ -91,6 +91,7 @@ const settings: EditorSettings = {
 	selectedCount: '3',
 	selectedCustom: 'rit.',
 	drawDuplicateMode: true,
+	customInterface: null,
 };
 
 // Reads a record bypassing the service

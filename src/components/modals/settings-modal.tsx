@@ -45,6 +45,7 @@ import {
 import { useAppearance } from '@/theme/app-theme-provider';
 import { ACCENT_SKIN_METADATA, ACCENT_SKIN_ORDER } from '@/theme/theme';
 import { DEFAULT_VISIBLE_STAMP_CATEGORIES } from '@/constants/editor.constants';
+import { INTERFACE_MODE_LABELS, InterfaceMode } from '@/helpers/interface-mode.helpers';
 import { NOTE_NAMING_SYSTEM_CONFIGS } from '@/constants/stamps.constants';
 import {
 	NOTE_NAMING_SYSTEM_IDS,
@@ -81,9 +82,26 @@ interface SettingsModalProps {
 	onToggleResizeHandles: () => void;
 	onToggleCompactRulers?: () => void;
 	onChangeNoteNamingSystem?: (system: NoteNamingSystem) => void;
+	interfaceMode: InterfaceMode;
+	/** «Власний» can be chosen: the current set is custom or one is remembered */
+	hasCustomInterface: boolean;
+	onChangeInterfaceMode: (mode: InterfaceMode) => void;
 	onResetSettings: () => void;
 	onClearAllData: () => void;
 	onClose: () => void;
+}
+
+const INTERFACE_MODES: readonly InterfaceMode[] = ['minimal', 'basic', 'full', 'custom'];
+
+const INTERFACE_MODE_HINTS: Record<InterfaceMode, string> = {
+	minimal: 'Ноти, акорди й рахунок — щоб підписати ноти',
+	basic: 'Усі музичні розділи й текст, без малюнків і фігур',
+	full: 'Усі інструменти й розділи',
+	custom: 'Ваш набір перемикачів нижче; пресет можна спробувати й повернутися',
+};
+
+function isInterfaceMode(val: string): val is InterfaceMode {
+	return INTERFACE_MODES.some((mode) => mode === val);
 }
 
 const TOOLS_CONFIG: {
@@ -130,6 +148,9 @@ export function SettingsModal({
 	onToggleResizeHandles,
 	onToggleCompactRulers,
 	onChangeNoteNamingSystem,
+	interfaceMode,
+	hasCustomInterface,
+	onChangeInterfaceMode,
 	onResetSettings,
 	onClearAllData,
 	onClose,
@@ -326,6 +347,35 @@ export function SettingsModal({
 									})}
 								/>
 							</Paper>
+						</Stack>
+
+						<Divider />
+
+						{/* Interface mode: presets over the tool and section switches below */}
+						<Stack gap="xs">
+							<Text size="xs" fw={700} c="dimmed" tt="uppercase" lts="0.05em">
+								Режим інтерфейсу
+							</Text>
+							<SegmentedControl
+								fullWidth
+								size="xs"
+								value={interfaceMode}
+								onChange={(val) => {
+									if (isInterfaceMode(val)) onChangeInterfaceMode(val);
+								}}
+								classNames={{
+									root: classes.compactSegmentRoot,
+									label: classes.compactSegmentLabel,
+								}}
+								data={INTERFACE_MODES.map((mode) => ({
+									value: mode,
+									label: INTERFACE_MODE_LABELS[mode],
+									disabled: mode === 'custom' && !hasCustomInterface,
+								}))}
+							/>
+							<Text size="xs" c="dimmed">
+								{INTERFACE_MODE_HINTS[interfaceMode]}
+							</Text>
 						</Stack>
 
 						<Divider />

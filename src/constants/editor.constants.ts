@@ -49,9 +49,10 @@ export const DEFAULT_VISIBLE_TOOLS: Record<ToolMode, boolean> = {
 	eraser: true,
 };
 
+//! Типовий набір = режим «Мінімальний»: ноти, акорди, рахунок
 export const DEFAULT_VISIBLE_STAMP_CATEGORIES: Record<StampCategory, boolean> = {
 	notes: true,
-	chords: false,
+	chords: true,
 	count: true,
 	clefs: false,
 	rests: false,

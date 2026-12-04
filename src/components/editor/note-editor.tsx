@@ -20,6 +20,12 @@ import { ToolbarSkeleton } from '@/components/toolbar/toolbar-skeleton';
 import { TopToolbar } from '@/components/toolbar/top-toolbar';
 import { ACCIDENTALS, CHORD_ROOTS, COUNT_ITEMS, NOTES } from '@/constants/stamps.constants';
 import {
+	detectInterfaceMode,
+	InterfaceMode,
+	InterfaceSet,
+	switchInterfaceMode,
+} from '@/helpers/interface-mode.helpers';
+import {
 	DEFAULT_VISIBLE_STAMP_CATEGORIES,
 	DEFAULT_VISIBLE_TOOLS,
 } from '@/constants/editor.constants';
@@ -231,12 +237,14 @@ export function NoteEditor() {
 	const [selectFilterCategory, setSelectFilterCategory] = useState<SelectFilterCategory>('all');
 	const [availableStampCategories, setAvailableStampCategories] = useState<StampCategory[]>([]);
 	const [selectedStampsCount, setSelectedStampsCount] = useState<number>(0);
+	const [hasActiveItem, setHasActiveItem] = useState<boolean>(false);
 	const [rulersCount, setRulersCount] = useState<number>(0);
 	const [visibleTools, setVisibleTools] =
 		useState<Record<ToolMode, boolean>>(DEFAULT_VISIBLE_TOOLS);
 	const [visibleStampCategories, setVisibleStampCategories] = useState<
 		Record<StampCategory, boolean>
 	>(DEFAULT_VISIBLE_STAMP_CATEGORIES);
+	const [customInterface, setCustomInterface] = useState<InterfaceSet | null>(null);
 	const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
 	const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
 	const [isPaletteOpen, setIsPaletteOpen] = useState<boolean>(false);
@@ -315,6 +323,7 @@ export function NoteEditor() {
 						...prev,
 						...savedSettings.visibleStampCategories,
 					}));
+				setCustomInterface(savedSettings.customInterface);
 				restoreRulerSettings(savedSettings);
 				if (savedSettings.areaSelectEnabled !== undefined)
 					setAreaSelectEnabled(savedSettings.areaSelectEnabled);
@@ -385,6 +394,7 @@ export function NoteEditor() {
 			resizeHandlesOn,
 			visibleTools,
 			visibleStampCategories,
+			customInterface,
 			...toSavedRulerSettings(rulerSettings.values),
 			areaSelectEnabled,
 			selectionShape,
@@ -403,6 +413,7 @@ export function NoteEditor() {
 		categoryColors,
 		countPattern,
 		currentMode,
+		customInterface,
 		customStamps,
 		deleteBtnOn,
 		drawDuplicateMode,
@@ -1257,11 +1268,43 @@ export function NoteEditor() {
 		},
 		[handleChangeStampCategory, showToast, stampCategory, visibleStampCategories],
 	);
+	const interfaceMode = detectInterfaceMode({ visibleTools, visibleStampCategories });
+
+	const handleChangeInterfaceMode = useCallback(
+		(mode: InterfaceMode) => {
+			const result = switchInterfaceMode(
+				mode,
+				{ visibleTools, visibleStampCategories },
+				customInterface,
+			);
+			setCustomInterface(result.savedCustom);
+			setVisibleTools(result.next.visibleTools);
+			setVisibleStampCategories(result.next.visibleStampCategories);
+			const toolFallback = pickFallbackItem(TOOL_MODES, result.next.visibleTools, currentMode);
+			if (toolFallback) handleSelectMode(toolFallback);
+			const categoryFallback = pickFallbackItem(
+				STAMP_CATEGORY_IDS,
+				result.next.visibleStampCategories,
+				stampCategory,
+			);
+			if (categoryFallback) handleChangeStampCategory(categoryFallback);
+		},
+		[
+			currentMode,
+			customInterface,
+			handleChangeStampCategory,
+			handleSelectMode,
+			stampCategory,
+			visibleStampCategories,
+			visibleTools,
+		],
+	);
 
 	// Reset only editor settings without deleting saved projects or clearing the active canvas
 	const handleResetSettingsOnly = useCallback(() => {
 		setVisibleTools({ ...DEFAULT_VISIBLE_TOOLS });
 		setVisibleStampCategories({ ...DEFAULT_VISIBLE_STAMP_CATEGORIES });
+		setCustomInterface(null);
 		setDeleteBtnOn(true);
 		setResizeHandlesOn(true);
 		setIsSideSliderOpen(false);
@@ -1774,6 +1817,7 @@ export function NoteEditor() {
 				selectFilterCategory={activeSelectFilterCategory}
 				noteNamingSystem={noteNamingSystem}
 				onSelectedCountChange={setSelectedStampsCount}
+				onActiveItemChange={setHasActiveItem}
 				onAvailableStampCategoriesChange={setAvailableStampCategories}
 				hasCanvas={hasCanvas}
 				onSelectStamp={handleSelectStampFromCanvas}
@@ -1823,6 +1867,9 @@ export function NoteEditor() {
 				noteNamingSystem={noteNamingSystem}
 				onToggleTool={handleToggleTool}
 				onToggleStampCategory={handleToggleStampCategory}
+				interfaceMode={interfaceMode}
+				hasCustomInterface={interfaceMode === 'custom' || customInterface !== null}
+				onChangeInterfaceMode={handleChangeInterfaceMode}
 				onToggleDeleteBtn={handleToggleDeleteBtn}
 				onToggleResizeHandles={handleToggleResizeHandles}
 				onToggleCompactRulers={handleToggleCompactRulers}
@@ -1953,6 +2000,8 @@ export function NoteEditor() {
 							onAddSteps={handleAddSteps}
 							onRemoveSteps={handleRemoveSteps}
 							onToggleAutoCount={handleToggleAutoCount}
+							hasActiveItem={hasActiveItem}
+							onDeleteActiveItem={() => stageRef.current?.deleteSelectedStamps()}
 						/>
 					)}
 
