@@ -59,6 +59,7 @@ import {
 import { isKeyboardOwnedByTarget, resolveHotkey, stepToolSize } from '@/helpers/hotkeys.helpers';
 import { convertNoteToSystem } from '@/helpers/notation.helpers';
 import { getRememberedStampSize } from '@/helpers/stamp-size.helpers';
+import { SyncField, SyncScope, getSameScopeLabel } from '@/helpers/stamp-sync.helpers';
 import { pickFallbackItem, toggleVisibility } from '@/helpers/visibility.helpers';
 import {
 	clearAllStorage,
@@ -1161,27 +1162,52 @@ export function NoteEditor() {
 		omrResult,
 	]);
 
-	// Synchronize sizes of all stamps in the active category
-	const handleSyncCategorySizes = useCallback(() => {
-		if (currentMode !== 'stamp' && currentMode !== 'select') return;
-		stageRef.current?.syncCategorySizes(stampCategory, currentSize, selectedShape);
+	// Copy size and colours of the current stamp to others in its section
+	const handleSyncStamps = useCallback(
+		(fields: readonly SyncField[], scope: SyncScope) => {
+			if (currentMode !== 'stamp' && currentMode !== 'select') return;
+			stageRef.current?.syncStamps(
+				{
+					category: stampCategory,
+					text: activeStampText,
+					shapeType: selectedShape,
+					size: currentSize,
+					mainColor: currentMainColor,
+					strokeColor: currentStrokeColor,
+				},
+				fields,
+				scope,
+			);
 
-		if (stampCategory === 'notes') {
-			const updated: Record<string, number> = { ...noteSizes };
-			NOTES.forEach((note) => {
-				ACCIDENTALS.forEach((acc) => {
-					updated[`${note}${acc}`] = currentSize;
+			//! Пам'ять розмірів оновлюємо лише коли синхронізують розмір усього розділу
+			if (!fields.includes('size') || scope !== 'category') return;
+			if (stampCategory === 'notes') {
+				const updated: Record<string, number> = { ...noteSizes };
+				NOTES.forEach((note) => {
+					ACCIDENTALS.forEach((acc) => {
+						updated[`${note}${acc}`] = currentSize;
+					});
+					updated[note] = currentSize;
 				});
-				updated[note] = currentSize;
-			});
-			setNoteSizes(updated);
-		} else if (stampCategory === 'shapes') {
-			setShapeSizes((prev) => ({
-				...prev,
-				[selectedShape]: currentSize,
-			}));
-		}
-	}, [currentMode, currentSize, noteSizes, selectedShape, stampCategory]);
+				setNoteSizes(updated);
+			} else if (stampCategory === 'shapes') {
+				setShapeSizes((prev) => ({
+					...prev,
+					[selectedShape]: currentSize,
+				}));
+			}
+		},
+		[
+			activeStampText,
+			currentMainColor,
+			currentMode,
+			currentSize,
+			currentStrokeColor,
+			noteSizes,
+			selectedShape,
+			stampCategory,
+		],
+	);
 
 	//! Що показати в панелях для штампа з полотна вирішує чиста deriveSelectionFromStamp; тут лише застосування
 	const handleSelectStampFromCanvas = useCallback(
@@ -1754,7 +1780,12 @@ export function NoteEditor() {
 				onToggleLock={handleToggleLock}
 				onTogglePalette={handleTogglePalette}
 				onToggleSideSlider={() => setIsSideSliderOpen((prev) => !prev)}
-				onSyncCategorySizes={handleSyncCategorySizes}
+				onSyncStamps={handleSyncStamps}
+				syncSameLabel={getSameScopeLabel({
+					category: stampCategory,
+					text: activeStampText,
+					shapeType: selectedShape,
+				})}
 				onToggleRulersVisible={handleToggleRulersVisible}
 				onToggleRulersSnap={handleToggleRulersSnap}
 				onToggleRulersSnapItems={handleToggleRulersSnapItems}

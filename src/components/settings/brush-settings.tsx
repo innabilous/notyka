@@ -1,11 +1,22 @@
 'use client';
 
-import React, { useLayoutEffect, useRef } from 'react';
-import { Box, UnstyledButton } from '@mantine/core';
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import {
+	Box,
+	Button,
+	Chip,
+	Group,
+	Popover,
+	SegmentedControl,
+	Stack,
+	Text,
+	UnstyledButton,
+} from '@mantine/core';
 import clsx from 'clsx';
 import { ArrowUpDown, Lock, Minus, Plus, Unlock } from 'lucide-react';
 import { ColorPalettePopover } from '@/components/modals/color-palette-popover';
 import { ShapeType, StampCategory, ToolMode } from '@/types/editor.types';
+import { SYNC_FIELDS, SyncField, SyncScope } from '@/helpers/stamp-sync.helpers';
 import classes from './brush-settings.module.css';
 
 interface BrushSettingsProps {
@@ -27,7 +38,23 @@ interface BrushSettingsProps {
 	onToggleLock: (e: React.MouseEvent) => void;
 	onTogglePalette: (e: React.MouseEvent) => void;
 	onToggleSideSlider?: () => void;
-	onSyncCategorySizes?: () => void;
+	onSyncStamps?: (fields: readonly SyncField[], scope: SyncScope) => void;
+	/** Label of the «same kind» scope, e.g. `Лише «A/4»` */
+	syncSameLabel?: string;
+}
+
+const SYNC_FIELD_LABELS: Record<SyncField, string> = {
+	size: 'Розмір',
+	stroke: 'Обводка',
+	fill: 'Заливка',
+};
+
+function isSyncField(value: string): value is SyncField {
+	return value === 'size' || value === 'stroke' || value === 'fill';
+}
+
+function isSyncScope(value: string): value is SyncScope {
+	return value === 'category' || value === 'same';
 }
 
 export function BrushSettings({
@@ -49,9 +76,13 @@ export function BrushSettings({
 	onToggleLock,
 	onTogglePalette,
 	onToggleSideSlider,
-	onSyncCategorySizes,
+	onSyncStamps,
+	syncSameLabel = 'Лише такі самі',
 }: BrushSettingsProps) {
 	const previewRef = useRef<HTMLDivElement>(null);
+	const [isSyncOpen, setIsSyncOpen] = useState(false);
+	const [syncFields, setSyncFields] = useState<SyncField[]>(['size']);
+	const [syncScope, setSyncScope] = useState<SyncScope>('category');
 
 	const isStamp = currentMode === 'stamp' || currentMode === 'select';
 	const isEraser = currentMode === 'eraser';
@@ -108,16 +139,70 @@ export function BrushSettings({
 				{sizeLocked ? <Lock className="icon" /> : <Unlock className="icon" />}
 			</UnstyledButton>
 
-			{isStamp && onSyncCategorySizes && (
-				<UnstyledButton
-					id="btn-size-sync-category"
-					className="btn-size-step"
-					aria-label="Підлаштувати розмір решти елементів під поточний"
-					title="Підлаштувати розмір решти елементів розділу під поточний"
-					onClick={onSyncCategorySizes}
+			{isStamp && onSyncStamps && (
+				<Popover
+					opened={isSyncOpen}
+					onChange={setIsSyncOpen}
+					position="bottom-start"
+					width={260}
+					trapFocus={false}
 				>
-					<ArrowUpDown className="icon" />
-				</UnstyledButton>
+					<Popover.Target>
+						<UnstyledButton
+							id="btn-size-sync-category"
+							className={clsx('btn-size-step', isSyncOpen && 'active')}
+							aria-label="Синхронізувати інші елементи з поточним"
+							title="Синхронізувати інші елементи з поточним"
+							aria-expanded={isSyncOpen}
+							onClick={() => setIsSyncOpen((o) => !o)}
+						>
+							<ArrowUpDown className="icon" />
+						</UnstyledButton>
+					</Popover.Target>
+					{/* Sync menu: what to copy and to which stamps (185) */}
+					<Popover.Dropdown>
+						<Stack gap="sm">
+							<Text size="xs" fw={700} c="dimmed" tt="uppercase" lts="0.04em">
+								Як у поточного
+							</Text>
+							<Chip.Group
+								multiple
+								value={syncFields}
+								onChange={(values) => setSyncFields(values.filter(isSyncField))}
+							>
+								<Group gap={6}>
+									{SYNC_FIELDS.map((field) => (
+										<Chip key={field} value={field} size="sm">
+											{SYNC_FIELD_LABELS[field]}
+										</Chip>
+									))}
+								</Group>
+							</Chip.Group>
+							<SegmentedControl
+								fullWidth
+								size="xs"
+								value={syncScope}
+								onChange={(value) => {
+									if (isSyncScope(value)) setSyncScope(value);
+								}}
+								data={[
+									{ value: 'category', label: 'Усі в розділі' },
+									{ value: 'same', label: syncSameLabel },
+								]}
+							/>
+							<Button
+								size="xs"
+								disabled={syncFields.length === 0}
+								onClick={() => {
+									onSyncStamps(syncFields, syncScope);
+									setIsSyncOpen(false);
+								}}
+							>
+								Застосувати
+							</Button>
+						</Stack>
+					</Popover.Dropdown>
+				</Popover>
 			)}
 
 			<Box className="size-stepper-wrap">

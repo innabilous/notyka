@@ -3,6 +3,7 @@
 import React from 'react';
 import { Box, UnstyledButton } from '@mantine/core';
 import clsx from 'clsx';
+import { SyncField, SyncScope } from '@/helpers/stamp-sync.helpers';
 import { Menu, Redo2, Trash2, Undo2 } from 'lucide-react';
 import { ImageMenu } from '@/components/modals/image-menu';
 import { BrushSettings } from '@/components/settings/brush-settings';
@@ -76,7 +77,8 @@ interface TopToolbarProps {
 	onToggleRulersShowDistance?: () => void;
 	onToggleRulersLockEqualDistance?: () => void;
 	onClearRulers?: () => void;
-	onSyncCategorySizes?: () => void;
+	onSyncStamps?: (fields: readonly SyncField[], scope: SyncScope) => void;
+	syncSameLabel?: string;
 	isAutoAnnotateMode?: boolean;
 	omrClefMode?: OmrClefMode;
 	onOmrClefModeChange?: (val: OmrClefMode) => void;
@@ -133,7 +135,8 @@ export function TopToolbar({
 	onToggleSideSlider,
 	onChangeSelectionShape,
 	onChangeSelectionMode,
-	onSyncCategorySizes,
+	onSyncStamps,
+	syncSameLabel,
 	onToggleRulersVisible,
 	onToggleRulersSnap,
 	onToggleRulersSnapItems,
@@ -246,7 +249,9 @@ export function TopToolbar({
 						onToggleLock={onToggleLock}
 						onTogglePalette={onTogglePalette}
 						onToggleSideSlider={onToggleSideSlider}
-						onSyncCategorySizes={currentMode === 'stamp' ? onSyncCategorySizes : undefined}
+						//! Один вибраний елемент теж може поділитись розміром і кольорами з такими самими
+						onSyncStamps={onSyncStamps}
+						syncSameLabel={syncSameLabel}
 					/>
 				)}
 			</Box>

@@ -16,7 +16,6 @@ import {
 import {
 	HistoryItem,
 	NoteNamingSystem,
-	isShapeStamp,
 	Point,
 	RulerItem,
 	SelectFilterCategory,
@@ -86,6 +85,13 @@ import {
 import { summarizeAutoCountStamps } from '@/helpers/auto-count.helpers';
 import { convertNoteToSystem } from '@/helpers/notation.helpers';
 import { getStampCategory } from '@/helpers/stamp.helpers';
+import {
+	SyncField,
+	SyncScope,
+	SyncSource,
+	applySync,
+	isSyncTarget,
+} from '@/helpers/stamp-sync.helpers';
 import { getNextStrokeSeq, mergeStrokeSequence } from '@/helpers/stroke.helpers';
 import {
 	deserializeHistory,
@@ -226,7 +232,7 @@ export interface CanvasStageHandle {
 	nudgeSelection: (dxCss: number, dyCss: number) => void;
 	deleteSelectedStamps: () => void;
 	clearSelection: () => void;
-	syncCategorySizes: (category: StampCategory, size: number, shapeType?: ShapeType) => void;
+	syncStamps: (source: SyncSource, fields: readonly SyncField[], scope: SyncScope) => void;
 	prepareExport: () => void;
 	getExportBlob: (
 		format?: 'image/png' | 'image/jpeg',
@@ -956,70 +962,35 @@ export function CanvasStage({
 		],
 	);
 
-	const syncCategorySizes = useCallback(
-		(category: StampCategory, size: number, shapeType?: ShapeType) => {
-			let updatedCount = 0;
+	//! Синхронізація: що (розмір, обводка, заливка) і які (усі в розділі чи лише такі самі) — 185
+	const syncStamps = useCallback(
+		(source: SyncSource, fields: readonly SyncField[], scope: SyncScope) => {
+			const ctx = canvasRef.current?.getContext('2d');
+			const targets: StampItem[] = [];
 			layersRef.current.forEach((layer) => {
-				if (layer.type === 'stamp' && getStampCategory(layer.stamp) === category) {
-					// When syncing shapes with a specific shapeType, only update matching shapes
-					if (
-						category === 'shapes' &&
-						shapeType &&
-						(layer.stamp.shapeType || 'rect') !== shapeType
-					) {
-						return;
-					}
-					layer.stamp.size = size;
-					if (isShapeStamp(layer.stamp)) {
-						layer.stamp.strokeWidth = size;
-					}
-					const canvas = canvasRef.current;
-					const ctx = canvas?.getContext('2d');
-					if (ctx) {
-						const clamped = clampStampPosition(
-							layer.stamp.x,
-							layer.stamp.y,
-							layer.stamp,
-							uRef.current,
-							ctx,
-						);
-						layer.stamp.x = clamped.x;
-						layer.stamp.y = clamped.y;
-					}
-					updatedCount++;
-				}
+				if (layer.type === 'stamp') targets.push(layer.stamp);
 			});
+			const active = activeStampRef.current;
+			if (active && !targets.includes(active)) targets.push(active);
 
-			if (activeStampRef.current && getStampCategory(activeStampRef.current) === category) {
-				if (
-					category !== 'shapes' ||
-					!shapeType ||
-					(activeStampRef.current.shapeType || 'rect') === shapeType
-				) {
-					activeStampRef.current.size = size;
-					if (isShapeStamp(activeStampRef.current)) {
-						activeStampRef.current.strokeWidth = size;
-					}
+			let updatedCount = 0;
+			for (const stamp of targets) {
+				if (!isSyncTarget(stamp, source, scope)) continue;
+				if (!applySync(stamp, source, fields)) continue;
+				if (ctx && fields.includes('size')) {
+					const clamped = clampStampPosition(stamp.x, stamp.y, stamp, uRef.current, ctx);
+					stamp.x = clamped.x;
+					stamp.y = clamped.y;
 				}
+				updatedCount++;
 			}
-
-			const shapeLabel =
-				shapeType === 'arrow' ? 'стрілок' : shapeType === 'circle' ? 'кіл' : 'прямокутників';
 
 			if (updatedCount > 0) {
 				saveHistory();
 				render();
-				onNotify(
-					category === 'shapes'
-						? `Товщину ліній ${updatedCount} ${shapeLabel} синхронізовано`
-						: `Синхронізовано ${updatedCount} елементів розділу`,
-				);
+				onNotify(`Синхронізовано елементів: ${updatedCount}`);
 			} else {
-				onNotify(
-					category === 'shapes'
-						? `Товщину ліній ${shapeLabel} синхронізовано`
-						: 'Немає елементів цього розділу на полотні',
-				);
+				onNotify('Немає елементів, які треба змінити');
 			}
 		},
 		[onNotify, render, saveHistory],
@@ -2461,7 +2432,7 @@ export function CanvasStage({
 			nudgeSelection,
 			deleteSelectedStamps,
 			clearSelection,
-			syncCategorySizes,
+			syncStamps,
 			prepareExport,
 			getExportBlob: async (format = 'image/png', quality = 0.92, scale = 2) => {
 				if (scale === 1 && format === 'image/png' && exportBlobRef.current)
@@ -2557,7 +2528,7 @@ export function CanvasStage({
 			resetTransform,
 			saveHistoryIfChanged,
 			serializeProject,
-			syncCategorySizes,
+			syncStamps,
 		],
 	);
 
