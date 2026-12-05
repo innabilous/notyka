@@ -213,3 +213,25 @@ export function isMouseWheel({ deltaX, deltaY, deltaMode, wheelDeltaY }: WheelSa
 export function getWheelZoomDelta({ deltaY, deltaMode }: WheelSample): number {
 	return deltaMode === DELTA_LINE ? deltaY * LINE_HEIGHT_PX : deltaY;
 }
+
+/** What a wheel event does to the view */
+export type WheelAction =
+	{ kind: 'zoom'; deltaY: number } | { kind: 'pan'; dx: number; dy: number };
+
+/**
+ * Decides what a wheel event does. Shift pans sideways and Alt pans up and down with any wheel;
+ * Ctrl (touchpad pinch included) and a plain mouse wheel zoom; a touchpad scroll pans as is
+ */
+export function getWheelAction(
+	sample: WheelSample & { ctrlKey: boolean; shiftKey: boolean; altKey: boolean },
+): WheelAction {
+	// A browser may already turn Shift+wheel sideways; take whichever axis carries the step
+	const step = sample.deltaY !== 0 ? sample.deltaY : sample.deltaX;
+	const px = sample.deltaMode === DELTA_LINE ? step * LINE_HEIGHT_PX : step;
+	if (sample.shiftKey) return { kind: 'pan', dx: px, dy: 0 };
+	if (sample.altKey) return { kind: 'pan', dx: 0, dy: px };
+	if (sample.ctrlKey || isMouseWheel(sample)) {
+		return { kind: 'zoom', deltaY: getWheelZoomDelta(sample) };
+	}
+	return { kind: 'pan', dx: sample.deltaX, dy: sample.deltaY };
+}

@@ -7,6 +7,7 @@ import {
 	clampPan,
 	computeFitCanvasCssSize,
 	computeZoomAtPoint,
+	getWheelAction,
 	getWheelZoomDelta,
 	isMouseWheel,
 	fitImageToCanvas,
@@ -201,5 +202,49 @@ describe('isMouseWheel', () => {
 	it('falls back to the step size without the legacy value', () => {
 		expect(isMouseWheel({ deltaX: 0, deltaY: 100, deltaMode: 0 })).toBe(true);
 		expect(isMouseWheel({ deltaX: 0, deltaY: 7.5, deltaMode: 0 })).toBe(false);
+	});
+});
+
+describe('getWheelAction', () => {
+	const keys = { ctrlKey: false, shiftKey: false, altKey: false };
+	const notch = { deltaX: 0, deltaY: 100, deltaMode: 0, wheelDeltaY: -120 };
+
+	it('zooms with a plain mouse wheel and with Ctrl', () => {
+		expect(getWheelAction({ ...notch, ...keys })).toEqual({ kind: 'zoom', deltaY: 100 });
+		expect(
+			getWheelAction({
+				deltaX: 0,
+				deltaY: 4,
+				deltaMode: 0,
+				wheelDeltaY: -12,
+				...keys,
+				ctrlKey: true,
+			}),
+		).toEqual({ kind: 'zoom', deltaY: 4 });
+	});
+
+	it('pans sideways with Shift, whichever axis the browser reports', () => {
+		expect(getWheelAction({ ...notch, ...keys, shiftKey: true })).toEqual({
+			kind: 'pan',
+			dx: 100,
+			dy: 0,
+		});
+		expect(
+			getWheelAction({ deltaX: 100, deltaY: 0, deltaMode: 0, ...keys, shiftKey: true }),
+		).toEqual({ kind: 'pan', dx: 100, dy: 0 });
+	});
+
+	it('pans up and down with Alt', () => {
+		expect(getWheelAction({ ...notch, ...keys, altKey: true })).toEqual({
+			kind: 'pan',
+			dx: 0,
+			dy: 100,
+		});
+	});
+
+	it('pans with a touchpad scroll', () => {
+		expect(
+			getWheelAction({ deltaX: 3, deltaY: 6, deltaMode: 0, wheelDeltaY: -18, ...keys }),
+		).toEqual({ kind: 'pan', dx: 3, dy: 6 });
 	});
 });

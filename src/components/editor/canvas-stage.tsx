@@ -122,8 +122,7 @@ import {
 	clampPan,
 	computeFitCanvasCssSize,
 	computeZoomAtPoint,
-	getWheelZoomDelta,
-	isMouseWheel,
+	getWheelAction,
 	fitImageToCanvas,
 	isDoubleTap,
 	TapEventLike,
@@ -2950,14 +2949,20 @@ export function CanvasStage({
 				deltaMode: e.deltaMode,
 				wheelDeltaY: typeof legacyDelta === 'number' ? legacyDelta : undefined,
 			};
-			//! Щипок на тачпаді, Ctrl+коліщатко і коліщатко миші масштабують відносно курсора (199)
-			if (e.ctrlKey || isMouseWheel(sample)) {
+			//! Коліщатко миші й Ctrl масштабують; Shift — рух уліво-вправо, Alt — угору-вниз; тачпад рухає (199)
+			const action = getWheelAction({
+				...sample,
+				ctrlKey: e.ctrlKey,
+				shiftKey: e.shiftKey,
+				altKey: e.altKey,
+			});
+			if (action.kind === 'zoom') {
 				const zoom = computeZoomAtPoint({
 					currentScale: scaleRef.current,
 					currentPan: panRef.current,
 					cursorClient: { x: e.clientX, y: e.clientY },
 					canvasBoundingRect: canvas.getBoundingClientRect(),
-					deltaY: getWheelZoomDelta(sample),
+					deltaY: action.deltaY,
 					minScale: MIN_SCALE,
 					maxScale: MAX_SCALE,
 				});
@@ -2969,10 +2974,9 @@ export function CanvasStage({
 					reportScale();
 				}
 			} else {
-				//! Два пальці на тачпаді (і Shift+коліщатко) рухають полотно
 				panRef.current = {
-					x: panRef.current.x - e.deltaX,
-					y: panRef.current.y - e.deltaY,
+					x: panRef.current.x - action.dx,
+					y: panRef.current.y - action.dy,
 				};
 				applyTransform();
 			}
