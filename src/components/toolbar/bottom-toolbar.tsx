@@ -9,10 +9,17 @@ import classes from './bottom-toolbar.module.css';
 interface BottomToolbarProps {
 	currentMode: ToolMode;
 	visibleTools?: Record<ToolMode, boolean>;
+	/** The active tool's panel is hidden by a second tap (198) */
+	panelHidden?: boolean;
 	onSelectMode: (mode: ToolMode) => void;
 }
 
-export function BottomToolbar({ currentMode, visibleTools, onSelectMode }: BottomToolbarProps) {
+export function BottomToolbar({
+	currentMode,
+	visibleTools,
+	panelHidden = false,
+	onSelectMode,
+}: BottomToolbarProps) {
 	function isVisible(tool: ToolMode): boolean {
 		return visibleTools?.[tool] ?? true;
 	}
@@ -27,6 +34,7 @@ export function BottomToolbar({ currentMode, visibleTools, onSelectMode }: Botto
 						classes.tool,
 						currentMode === 'select' && 'active',
 						currentMode === 'select' && classes.active,
+						currentMode === 'select' && panelHidden && classes.panelHidden,
 					)}
 					aria-label="Виділення"
 					aria-pressed={currentMode === 'select'}
@@ -45,6 +53,7 @@ export function BottomToolbar({ currentMode, visibleTools, onSelectMode }: Botto
 						classes.tool,
 						currentMode === 'pencil' && 'active',
 						currentMode === 'pencil' && classes.active,
+						currentMode === 'pencil' && panelHidden && classes.panelHidden,
 					)}
 					aria-label="Олівець"
 					aria-pressed={currentMode === 'pencil'}
@@ -63,6 +72,7 @@ export function BottomToolbar({ currentMode, visibleTools, onSelectMode }: Botto
 						classes.tool,
 						currentMode === 'stamp' && 'active',
 						currentMode === 'stamp' && classes.active,
+						currentMode === 'stamp' && panelHidden && classes.panelHidden,
 					)}
 					aria-label="Штамп нот"
 					aria-pressed={currentMode === 'stamp'}
@@ -81,6 +91,7 @@ export function BottomToolbar({ currentMode, visibleTools, onSelectMode }: Botto
 						classes.tool,
 						currentMode === 'ruler' && 'active',
 						currentMode === 'ruler' && classes.active,
+						currentMode === 'ruler' && panelHidden && classes.panelHidden,
 					)}
 					aria-label="Лінійка"
 					aria-pressed={currentMode === 'ruler'}
@@ -99,6 +110,7 @@ export function BottomToolbar({ currentMode, visibleTools, onSelectMode }: Botto
 						classes.tool,
 						currentMode === 'eraser' && 'active',
 						currentMode === 'eraser' && classes.active,
+						currentMode === 'eraser' && panelHidden && classes.panelHidden,
 					)}
 					aria-label="Гумка"
 					aria-pressed={currentMode === 'eraser'}

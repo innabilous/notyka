@@ -59,3 +59,20 @@
 	background: var(--accent-hover);
 	color: var(--accent-contrast);
 }
+
+/* Dot above the active tool: its panel is hidden, a tap shows it again */
+.tool {
+	position: relative;
+}
+
+.panelHidden::after {
+	content: "";
+	position: absolute;
+	top: 4px;
+	left: 50%;
+	width: 5px;
+	height: 5px;
+	margin-left: -2.5px;
+	border-radius: 50%;
+	background: var(--accent-contrast);
+}

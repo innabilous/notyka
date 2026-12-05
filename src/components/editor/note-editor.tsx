@@ -13,6 +13,7 @@ import { SettingsModal } from '@/components/modals/settings-modal';
 import { RulerSettings } from '@/components/settings/ruler-settings';
 import { SelectCategoryBar } from '@/components/settings/select-category-bar';
 import { EraserModeBar } from '@/components/settings/eraser-mode-bar';
+import { hasToolPanel } from '@/helpers/tool-panel.helpers';
 import { HelpModal } from '@/components/modals/help-modal';
 import { OnboardingTour } from '@/components/editor/onboarding-tour';
 import { SideSizeSlider } from '@/components/settings/side-size-slider';
@@ -245,6 +246,8 @@ export function NoteEditor() {
 	const [selectIntersectEnabled, setSelectIntersectEnabled] = useState(false);
 	//! Типово гумка стирає лише розділ першого зачепленого елемента (195)
 	const [eraserMode, setEraserMode] = useState<EraserMode>('category');
+	//! Повторний дотик по інструменту ховає його нижню панель, щоб звільнити полотно (198)
+	const [isToolPanelHidden, setIsToolPanelHidden] = useState(false);
 	const effectiveSelectionShape: SelectionShape = selectRectEnabled ? selectionShape : 'lasso';
 	const effectiveSelectionMode: SelectionMode = selectIntersectEnabled ? selectionMode : 'inside';
 	const [selectFilterCategory, setSelectFilterCategory] = useState<SelectFilterCategory>('all');
@@ -493,6 +496,12 @@ export function NoteEditor() {
 
 	const handleSelectMode = useCallback(
 		(mode: ToolMode) => {
+			if (mode === currentMode) {
+				if (hasToolPanel(mode, compactRulers)) setIsToolPanelHidden((hidden) => !hidden);
+				return;
+			}
+			setIsToolPanelHidden(false);
+
 			if (mode !== 'stamp' && mode !== 'select') {
 				stageRef.current?.commitActiveStamp();
 			}
@@ -526,6 +535,7 @@ export function NoteEditor() {
 		},
 		[
 			activeStampText,
+			compactRulers,
 			currentMode,
 			flushPendingSave,
 			getStampKey,
@@ -1932,7 +1942,11 @@ export function NoteEditor() {
 				active={isTourActive}
 				visibleTools={visibleTools}
 				onClose={handleCloseTour}
-				onShowStamp={() => handleSelectMode('stamp')}
+				onShowStamp={() => {
+					//! Тур показує панель штампа: повторний вибір інструмента сховав би її
+					if (currentMode !== 'stamp') handleSelectMode('stamp');
+					setIsToolPanelHidden(false);
+				}}
 			/>
 
 			<SettingsModal
@@ -2032,7 +2046,7 @@ export function NoteEditor() {
 				</Box>
 			) : (
 				<Box component="footer">
-					{(currentMode === 'stamp' || isEditingSelectedItem) && (
+					{!isToolPanelHidden && (currentMode === 'stamp' || isEditingSelectedItem) && (
 						<StampSettings
 							selectedNote={selectedNote}
 							selectedAccidental={selectedAccidental}
@@ -2083,7 +2097,7 @@ export function NoteEditor() {
 						/>
 					)}
 
-					{currentMode === 'select' && !isEditingSelectedItem && (
+					{!isToolPanelHidden && currentMode === 'select' && !isEditingSelectedItem && (
 						<SelectCategoryBar
 							category={activeSelectFilterCategory}
 							availableCategories={availableStampCategories}
@@ -2092,11 +2106,11 @@ export function NoteEditor() {
 						/>
 					)}
 
-					{currentMode === 'eraser' && (
+					{!isToolPanelHidden && currentMode === 'eraser' && (
 						<EraserModeBar mode={eraserMode} onChangeMode={setEraserMode} />
 					)}
 
-					{currentMode === 'ruler' && !compactRulers && (
+					{!isToolPanelHidden && currentMode === 'ruler' && !compactRulers && (
 						<RulerSettings
 							visible={rulersVisible}
 							snap={rulersSnap}
@@ -2117,6 +2131,7 @@ export function NoteEditor() {
 					<BottomToolbar
 						currentMode={currentMode}
 						visibleTools={visibleTools}
+						panelHidden={isToolPanelHidden}
 						onSelectMode={handleSelectMode}
 					/>
 				</Box>
