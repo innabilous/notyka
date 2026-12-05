@@ -106,6 +106,21 @@ describe('select-tool.service', () => {
 			expect(ctx.saveHistory).toHaveBeenCalled();
 		});
 
+		it('keeps sizes whole while scaling the group', () => {
+			const s1 = createStamp('s1', 100, 100);
+			const ctx = groupCtx([s1, createStamp('s2', 200, 200)]);
+			startGroupHandle('resize', { x: 220, y: 220 }, ctx);
+			const op = ctx.groupOp;
+			if (!op) throw new Error('no group op');
+			// 1.137 times as far: 20 * 1.137 = 22.74, rounded to 23
+			const r = 1.137;
+			onSelectMove(
+				{ x: op.pivot.x + (220 - op.pivot.x) * r, y: op.pivot.y + (220 - op.pivot.y) * r },
+				ctx,
+			);
+			expect(s1.size).toBe(23);
+		});
+
 		it('turns the group around its centre and snaps to a right angle', () => {
 			const s1: StampItem = { ...createStamp('s1', 100, 100), category: 'text' };
 			const s2: StampItem = { ...createStamp('s2', 200, 100), category: 'text' };

@@ -127,6 +127,11 @@ function forEachOriginal(
 	}
 }
 
+/** A whole size in the panel's range, the same steps the size buttons use */
+function scaleSize(size: number, r: number): number {
+	return Math.max(1, Math.min(100, Math.round(size * r)));
+}
+
 /** Scales the group from its top-left corner: positions and sizes, line widths stay */
 function scaleGroup(ctx: SelectToolContext, op: GroupOp, r: number): void {
 	const { pivot } = op;
@@ -136,11 +141,12 @@ function scaleGroup(ctx: SelectToolContext, op: GroupOp, r: number): void {
 		if (o.endX !== undefined) item.endX = pivot.x + (o.endX - pivot.x) * r;
 		if (o.endY !== undefined) item.endY = pivot.y + (o.endY - pivot.y) * r;
 		if (isShapeStamp(o)) {
-			if (o.width !== undefined) item.width = o.width * r;
-			if (o.height !== undefined) item.height = o.height * r;
-			if (o.width === undefined && o.shapeType !== 'arrow') item.size = o.size * r;
+			//! Розміри цілі: інакше панель показувала дріб на кшталт 2.80629902711482
+			if (o.width !== undefined) item.width = Math.max(4, Math.round(o.width * r));
+			if (o.height !== undefined) item.height = Math.max(4, Math.round(o.height * r));
+			if (o.width === undefined && o.shapeType !== 'arrow') item.size = scaleSize(o.size, r);
 		} else {
-			item.size = o.size * r;
+			item.size = scaleSize(o.size, r);
 		}
 	});
 }
