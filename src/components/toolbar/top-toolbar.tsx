@@ -171,7 +171,7 @@ export function TopToolbar({
 					className={clsx('top-btn', classes.topBtn)}
 					disabled={!canRedo || isAutoAnnotateMode}
 					aria-label="Повернути дію"
-					title="Повернути (Ctrl+Y)"
+					title="Повернути (Ctrl+Shift+Z або Ctrl+Y)"
 					onClick={onRedo}
 				>
 					<Redo2 className="icon" />
