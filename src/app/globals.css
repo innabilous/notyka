@@ -384,6 +384,11 @@ textarea:focus-visible {
 	box-shadow: none;
 }
 
+/* One padding for every popover; menus keep their own row spacing (196) */
+.mantine-Popover-dropdown:not(.mantine-Menu-dropdown) {
+	padding: 0.75rem 0.85rem;
+}
+
 .mantine-Divider-root {
 	border-color: var(--line);
 }

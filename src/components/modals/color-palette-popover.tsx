@@ -22,6 +22,7 @@ import {
 	resolveArrowColor,
 } from '@/helpers/color-palette.helpers';
 import { isLightColor } from '@/helpers/color.helpers';
+import { PopoverTitle } from '@/components/common/popover-title';
 import classes from './color-palette-popover.module.css';
 
 export interface ColorPalettePopoverProps {
@@ -270,9 +271,7 @@ export function ColorPalettePopover({
 			<Stack gap="xs">
 				<Stack gap={6}>
 					<Group justify="space-between" align="center">
-						<Text size="xs" fw={600} c="dimmed">
-							{isStamp ? 'Колір штампа:' : 'Колір олівця:'}
-						</Text>
+						<PopoverTitle>{isStamp ? 'Колір штампа' : 'Колір олівця'}</PopoverTitle>
 						<PipettePicker value={mainColor} onChange={onChangeMainColor} />
 					</Group>
 
@@ -287,9 +286,9 @@ export function ColorPalettePopover({
 				{isStamp && (
 					<Stack gap={6}>
 						<Group justify="space-between" align="center">
-							<Text size="xs" fw={600} c="dimmed">
-								{stampBadgeMode ? 'Колір плашки:' : 'Колір обводки:'}
-							</Text>
+							<PopoverTitle>
+								{stampBadgeMode ? 'Колір плашки' : 'Колір обводки'}
+							</PopoverTitle>
 							<PipettePicker value={strokeColor} onChange={onChangeStrokeColor} />
 						</Group>
 

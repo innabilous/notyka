@@ -17,8 +17,8 @@ import {
 	Shapes,
 	Sliders,
 	Type,
-	X,
 } from 'lucide-react';
+import { PopoverTitle } from '@/components/common/popover-title';
 import { getCategoryAriaLabel } from '@/helpers/compact-category-bar.helpers';
 import classes from './compact-category-bar.module.css';
 
@@ -120,8 +120,6 @@ export function CompactCategoryBar<T extends string = string>({
 				opened={popoverOpened}
 				onChange={setPopoverOpened}
 				position="top-end"
-				shadow="md"
-				withArrow
 				trapFocus={false}
 			>
 				<Popover.Target>
@@ -137,17 +135,9 @@ export function CompactCategoryBar<T extends string = string>({
 				</Popover.Target>
 
 				<Popover.Dropdown className={classes.popoverDropdown}>
+					{/*! Без хрестика: закривається дотиком поза панеллю, як усі попапи (196) */}
 					<Box className={classes.popoverHeader}>
-						<Text size="xs" fw={700} c="dimmed" tt="uppercase" lts="0.04em">
-							Всі розділи
-						</Text>
-						<UnstyledButton
-							onClick={() => setPopoverOpened(false)}
-							aria-label="Закрити меню"
-							style={{ display: 'inline-flex', opacity: 0.7 }}
-						>
-							<X size={14} />
-						</UnstyledButton>
+						<PopoverTitle>Всі розділи</PopoverTitle>
 					</Box>
 
 					<Box className={classes.grid}>

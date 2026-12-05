@@ -9,7 +9,6 @@ import {
 	Popover,
 	SegmentedControl,
 	Stack,
-	Text,
 	UnstyledButton,
 } from '@mantine/core';
 import clsx from 'clsx';
@@ -17,6 +16,7 @@ import { ArrowUpDown, Lock, Minus, Plus, Unlock } from 'lucide-react';
 import { ColorPalettePopover } from '@/components/modals/color-palette-popover';
 import { ShapeType, StampCategory, ToolMode } from '@/types/editor.types';
 import { SYNC_FIELDS, SyncField, SyncScope } from '@/helpers/stamp-sync.helpers';
+import { PopoverTitle } from '@/components/common/popover-title';
 import classes from './brush-settings.module.css';
 
 interface BrushSettingsProps {
@@ -162,9 +162,7 @@ export function BrushSettings({
 					{/* Sync menu: what to copy and to which stamps (185) */}
 					<Popover.Dropdown>
 						<Stack gap="sm">
-							<Text size="xs" fw={700} c="dimmed" tt="uppercase" lts="0.04em">
-								Як у поточного
-							</Text>
+							<PopoverTitle>Як у поточного</PopoverTitle>
 							<Chip.Group
 								multiple
 								value={syncFields}

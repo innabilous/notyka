@@ -98,21 +98,11 @@
 }
 
 .popoverDropdown {
-	background: var(--panel-2) !important;
-	border: 1px solid var(--keycap-border) !important;
-	border-radius: 16px !important;
-	padding: 10px !important;
-	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25) !important;
-	max-width: 290px !important;
-	width: 290px !important;
+	width: 290px;
+	max-width: calc(100vw - 1rem);
 }
 
 .popoverHeader {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	padding: 0 2px 8px 2px;
-	border-bottom: 1px solid var(--keycap-border);
 	margin-bottom: 8px;
 }
 
