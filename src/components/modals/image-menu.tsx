@@ -22,6 +22,8 @@ export interface ImageMenuProps {
 	onUploadClick: () => void;
 	onNewBlank: () => void;
 	onAutoAnnotate?: () => void;
+	/** No photo on the sheet: auto-annotate would always find nothing (176) */
+	autoAnnotateDisabled?: boolean;
 	onOpenHistory: () => void;
 	onOpenSettings: () => void;
 	onOpenHelp: () => void;
@@ -40,6 +42,7 @@ export function ImageMenu({
 	onUploadClick,
 	onNewBlank,
 	onAutoAnnotate,
+	autoAnnotateDisabled = false,
 	onOpenHistory,
 	onOpenSettings,
 	onOpenHelp,
@@ -83,11 +86,17 @@ export function ImageMenu({
 					</Menu.Item>
 
 					{onAutoAnnotate && (
-						<Menu.Item leftSection={<Wand2 size={16} />} onClick={onAutoAnnotate}>
+						<Menu.Item
+							leftSection={<Wand2 size={16} />}
+							onClick={onAutoAnnotate}
+							disabled={autoAnnotateDisabled}
+						>
 							<Box>
 								<Text size="sm">Автопідпис нот</Text>
 								<Text size="xs" c="dimmed">
-									Розпізнати ноти на фото
+									{autoAnnotateDisabled
+										? 'Спершу відкрийте фото'
+										: 'Розпізнати ноти на фото'}
 								</Text>
 							</Box>
 						</Menu.Item>

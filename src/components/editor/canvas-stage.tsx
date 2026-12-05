@@ -211,6 +211,8 @@ interface CanvasStageProps {
 	hasCanvas: boolean;
 	/** Only zoom and pan: a touch does not reach the tools (auto-annotate preview) */
 	readOnly?: boolean;
+	/** The sheet got or lost its photo: auto-annotate needs one (176) */
+	onPhotoChange?: (hasPhoto: boolean) => void;
 	onSelectStamp: (stamp: StampItem) => void;
 	onChangeSize?: (newSize: number) => void;
 	onAdvanceAutoCount?: () => void;
@@ -295,6 +297,7 @@ export function CanvasStage({
 	noteNamingSystem,
 	hasCanvas,
 	readOnly = false,
+	onPhotoChange,
 	onSelectStamp,
 	onChangeSize,
 	onAdvanceAutoCount,
@@ -1146,6 +1149,7 @@ export function CanvasStage({
 		currentProjectTitleRef.current = `Аркуш ${new Date().toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}`;
 
 		currentImageRef.current = null;
+		onPhotoChange?.(false);
 		sourceScaleRef.current = 1;
 		rulersListRef.current = [];
 		activeStampRef.current = null;
@@ -1172,7 +1176,7 @@ export function CanvasStage({
 
 		history.clear();
 		saveHistory();
-	}, [history, initCanvas, onInitBlank, render, resetTransform, saveHistory]);
+	}, [history, initCanvas, onInitBlank, onPhotoChange, render, resetTransform, saveHistory]);
 
 	const loadImage = useCallback(
 		(fileOrSrc: File | string, title?: string) => {
@@ -1189,6 +1193,7 @@ export function CanvasStage({
 						`Фото ${new Date().toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}`;
 
 					currentImageRef.current = img;
+					onPhotoChange?.(true);
 					rulersListRef.current = [];
 					activeStampRef.current = null;
 					activeRulerIdRef.current = null;
@@ -1255,7 +1260,16 @@ export function CanvasStage({
 				reader.readAsDataURL(fileOrSrc);
 			}
 		},
-		[history, initCanvas, onInitBlank, onRulersCountChange, render, resetTransform, saveHistory],
+		[
+			history,
+			initCanvas,
+			onInitBlank,
+			onPhotoChange,
+			onRulersCountChange,
+			render,
+			resetTransform,
+			saveHistory,
+		],
 	);
 
 	// Remove all strokes, stamps and rulers from the current sheet
@@ -1295,6 +1309,7 @@ export function CanvasStage({
 		}
 		wipeSheetContent();
 		currentImageRef.current = null;
+		onPhotoChange?.(false);
 		sourceScaleRef.current = 1;
 		currentProjectIdRef.current = '';
 		currentProjectTitleRef.current = '';
@@ -1302,7 +1317,7 @@ export function CanvasStage({
 		history.clear();
 		updateUndoRedo();
 		render();
-	}, [history, render, resetTransform, updateUndoRedo, wipeSheetContent]);
+	}, [history, onPhotoChange, render, resetTransform, updateUndoRedo, wipeSheetContent]);
 
 	/**
 	 * Restores a history entry. A stroke layer canvas is only a cache of its strokes, so it is
@@ -2362,12 +2377,14 @@ export function CanvasStage({
 				const bgImg = await loadDataUrlImage(project.bgDataUrl);
 				if (bgImg) {
 					currentImageRef.current = bgImg;
+					onPhotoChange?.(true);
 					bgctx.drawImage(bgImg, 0, 0);
 					// Already encoded: no need to encode the background again on the next autosave
 					bgDataUrlRef.current = project.bgDataUrl;
 				}
 			} else {
 				currentImageRef.current = null;
+				onPhotoChange?.(false);
 			}
 
 			//! Історію відновлюємо з проєкту. Якщо її поточний крок збігається зі збереженим станом, живий стан беремо
@@ -2425,6 +2442,7 @@ export function CanvasStage({
 		[
 			history,
 			initCanvas,
+			onPhotoChange,
 			onInitBlank,
 			onRulersCountChange,
 			render,

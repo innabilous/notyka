@@ -56,6 +56,7 @@ interface TopToolbarProps {
 	onUploadClick?: () => void;
 	onNewBlank?: () => void;
 	onAutoAnnotate?: () => void;
+	autoAnnotateDisabled?: boolean;
 	onOpenHistory?: () => void;
 	onOpenSettings?: () => void;
 	onOpenHelp?: () => void;
@@ -124,6 +125,7 @@ export function TopToolbar({
 	onUploadClick,
 	onNewBlank,
 	onAutoAnnotate,
+	autoAnnotateDisabled = false,
 	onOpenHistory,
 	onOpenSettings,
 	onOpenHelp,
@@ -272,6 +274,7 @@ export function TopToolbar({
 					onUploadClick={onUploadClick ?? (() => undefined)}
 					onNewBlank={onNewBlank ?? (() => undefined)}
 					onAutoAnnotate={onAutoAnnotate}
+					autoAnnotateDisabled={autoAnnotateDisabled}
 					onOpenHistory={onOpenHistory ?? (() => undefined)}
 					onOpenSettings={onOpenSettings ?? (() => undefined)}
 					onOpenHelp={onOpenHelp ?? (() => undefined)}

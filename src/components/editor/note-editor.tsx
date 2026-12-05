@@ -110,6 +110,8 @@ export function NoteEditor() {
 
 	const [isLoading, setIsLoading] = useState<boolean>(true);
 	const [hasCanvas, setHasCanvas] = useState<boolean>(false);
+	//! Автопідпис має сенс лише з фото на аркуші (176)
+	const [hasPhoto, setHasPhoto] = useState<boolean>(false);
 	const [currentMode, setCurrentMode] = useState<ToolMode>('pencil');
 	const [canUndo, setCanUndo] = useState<boolean>(false);
 	const [canRedo, setCanRedo] = useState<boolean>(false);
@@ -1833,6 +1835,7 @@ export function NoteEditor() {
 					}
 					setIsAutoAnnotateMode(true);
 				}}
+				autoAnnotateDisabled={!hasPhoto}
 				isAutoAnnotateMode={isAutoAnnotateMode}
 				omrClefMode={omrClefMode}
 				onOmrClefModeChange={setOmrClefMode}
@@ -1864,6 +1867,7 @@ export function NoteEditor() {
 
 			<CanvasStage
 				readOnly={isAutoAnnotateMode}
+				onPhotoChange={setHasPhoto}
 				currentMode={currentMode}
 				mainColor={currentMainColor}
 				strokeColor={currentStrokeColor}
