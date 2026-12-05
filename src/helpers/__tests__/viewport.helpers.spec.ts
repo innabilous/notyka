@@ -7,6 +7,8 @@ import {
 	clampPan,
 	computeFitCanvasCssSize,
 	computeZoomAtPoint,
+	getWheelZoomDelta,
+	isMouseWheel,
 	fitImageToCanvas,
 	isDoubleTap,
 } from '@/helpers/viewport.helpers';
@@ -175,5 +177,29 @@ describe('isDoubleTap', () => {
 
 	it('rejects missing previous tap', () => {
 		expect(isDoubleTap(null, { time: 1000, x: 0, y: 0 })).toBe(false);
+	});
+});
+
+describe('isMouseWheel', () => {
+	it('takes a Chromium mouse notch for a mouse', () => {
+		expect(isMouseWheel({ deltaX: 0, deltaY: 100, deltaMode: 0, wheelDeltaY: -120 })).toBe(true);
+		// Windows display scale 125%
+		expect(isMouseWheel({ deltaX: 0, deltaY: 125, deltaMode: 0, wheelDeltaY: -120 })).toBe(true);
+	});
+
+	it('takes a Chromium touchpad scroll for a touchpad', () => {
+		expect(isMouseWheel({ deltaX: 0, deltaY: 4, deltaMode: 0, wheelDeltaY: -12 })).toBe(false);
+		expect(isMouseWheel({ deltaX: 0, deltaY: 120, deltaMode: 0, wheelDeltaY: -360 })).toBe(false);
+		expect(isMouseWheel({ deltaX: 2, deltaY: 6, deltaMode: 0, wheelDeltaY: -18 })).toBe(false);
+	});
+
+	it('takes a Firefox line step for a mouse', () => {
+		expect(isMouseWheel({ deltaX: 0, deltaY: 3, deltaMode: 1 })).toBe(true);
+		expect(getWheelZoomDelta({ deltaX: 0, deltaY: 3, deltaMode: 1 })).toBe(99);
+	});
+
+	it('falls back to the step size without the legacy value', () => {
+		expect(isMouseWheel({ deltaX: 0, deltaY: 100, deltaMode: 0 })).toBe(true);
+		expect(isMouseWheel({ deltaX: 0, deltaY: 7.5, deltaMode: 0 })).toBe(false);
 	});
 });

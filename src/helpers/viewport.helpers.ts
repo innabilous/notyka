@@ -180,3 +180,36 @@ export function computeZoomAtPoint({
 		},
 	};
 }
+
+/** What a wheel event carries; `wheelDeltaY` is the legacy Chromium value, absent elsewhere */
+export interface WheelSample {
+	deltaX: number;
+	deltaY: number;
+	deltaMode: number;
+	wheelDeltaY?: number;
+}
+
+/** `deltaMode` of a wheel that reports lines, as Firefox does for a mouse wheel */
+const DELTA_LINE = 1;
+/** Pixels in one wheel line, to bring Firefox notches to the size of Chromium ones */
+const LINE_HEIGHT_PX = 33;
+
+/**
+ * Whether the wheel event comes from a mouse wheel rather than a touchpad.
+ * A touchpad scroll reports `wheelDeltaY` as three times `deltaY` in Chromium; a mouse notch
+ * reports 120 against 100. Without `wheelDeltaY`, a mouse notch is a large whole vertical step
+ */
+export function isMouseWheel({ deltaX, deltaY, deltaMode, wheelDeltaY }: WheelSample): boolean {
+	// A sideways step (Shift+wheel, touchpad) always pans
+	if (deltaX !== 0 || deltaY === 0) return false;
+	if (deltaMode === DELTA_LINE) return true;
+	if (wheelDeltaY !== undefined && wheelDeltaY !== 0) {
+		return Math.abs(Math.abs(wheelDeltaY) - Math.abs(deltaY) * 3) > 1.5;
+	}
+	return Number.isInteger(deltaY) && Math.abs(deltaY) >= 50;
+}
+
+/** Wheel step in pixels for `computeZoomAtPoint`, whatever unit the browser reports */
+export function getWheelZoomDelta({ deltaY, deltaMode }: WheelSample): number {
+	return deltaMode === DELTA_LINE ? deltaY * LINE_HEIGHT_PX : deltaY;
+}
