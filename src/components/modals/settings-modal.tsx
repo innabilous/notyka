@@ -48,6 +48,7 @@ import {
 import { useAppearance } from '@/theme/app-theme-provider';
 import { ACCENT_SKIN_METADATA, ACCENT_SKIN_ORDER } from '@/theme/theme';
 import { DEFAULT_VISIBLE_STAMP_CATEGORIES } from '@/constants/editor.constants';
+import { APP_BUILD_TIME, APP_GIT_HASH, APP_VERSION } from '@/constants/app.constants';
 import { INTERFACE_MODE_LABELS, InterfaceMode } from '@/helpers/interface-mode.helpers';
 import { NOTE_NAMING_SYSTEM_CONFIGS } from '@/constants/stamps.constants';
 import {
@@ -565,6 +566,10 @@ export function SettingsModal({
 						</Menu.Item>
 					</Menu.Dropdown>
 				</Menu>
+				{/* App version and build, for bug reports */}
+				<Text size="xs" c="dimmed" ta="center" mt={6} title={APP_BUILD_TIME}>
+					Notyka {APP_VERSION} · {APP_GIT_HASH}
+				</Text>
 			</Modal>
 
 			{/* Confirmation dialog */}

@@ -65,6 +65,7 @@ const VisibleStampCategoriesSchema = z.object({
 });
 
 export const EditorSettingsSchema = z.object({
+	settingsVersion: z.number().int(),
 	currentMode: ToolModeSchema,
 	toolSizes: z.object({
 		select: z.number(),

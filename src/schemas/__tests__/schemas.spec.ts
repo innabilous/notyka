@@ -32,6 +32,7 @@ describe('Zod schemas boundary validation', () => {
 
 	it('validates EditorSettingsSchema successfully with required toolSizes and toolColors', () => {
 		const validSettings = {
+			settingsVersion: 1,
 			currentMode: 'pencil',
 			toolSizes: {
 				select: 24,
@@ -133,6 +134,7 @@ describe('Zod schemas negative cases', () => {
 	};
 
 	const validSettings = {
+		settingsVersion: 1,
 		currentMode: 'pencil',
 		toolSizes: { select: 8, pencil: 2, stamp: 8, eraser: 24, ruler: 24 },
 		toolColors: {

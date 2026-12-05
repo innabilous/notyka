@@ -1,5 +1,7 @@
 import { EditorSettings, ProjectItem, ProjectMeta } from '@/types/storage.types';
+import { z } from 'zod';
 import { EditorSettingsSchema } from '@/schemas/editor-settings.schema';
+import { SETTINGS_VERSION } from '@/constants/app.constants';
 import { ProjectItemSchema, ProjectMetaSchema } from '@/schemas/project.schema';
 import { toProjectMeta } from '@/helpers/project.helpers';
 import { ProjectKey, selectProjectsToEvict } from '@/helpers/project-limit.helpers';
@@ -35,16 +37,27 @@ export function clearSettings(): void {
  * - `loaded`: valid settings were found
  * - `missing`: nothing saved yet (first start) or storage unavailable
  * - `invalid`: something is saved but unreadable (broken JSON or a failed schema check)
+ * - `outdated`: saved by an older settings version (see `SETTINGS_VERSION`)
  */
 export type SettingsLoad =
-	{ status: 'loaded'; settings: EditorSettings } | { status: 'missing' } | { status: 'invalid' };
+	| { status: 'loaded'; settings: EditorSettings }
+	| { status: 'missing' }
+	| { status: 'invalid' }
+	| { status: 'outdated' };
+
+const SettingsVersionSchema = z.object({ settingsVersion: z.number() });
 
 export function readSettings(): SettingsLoad {
 	if (typeof window === 'undefined') return { status: 'missing' };
 	try {
 		const raw = localStorage.getItem(SETTINGS_KEY);
 		if (!raw) return { status: 'missing' };
-		const parsed = JSON.parse(raw);
+		const parsed: unknown = JSON.parse(raw);
+		//! Версію перевіряємо до схеми: старі налаштування — це оновлення, а не пошкодження (191)
+		const version = SettingsVersionSchema.safeParse(parsed);
+		if (!version.success || version.data.settingsVersion !== SETTINGS_VERSION) {
+			return { status: 'outdated' };
+		}
 		const result = EditorSettingsSchema.safeParse(parsed);
 		if (result.success) {
 			return { status: 'loaded', settings: result.data };

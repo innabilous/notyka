@@ -14,6 +14,8 @@ import {
 } from './editor.types';
 
 export interface EditorSettings {
+	/** Shape version of these settings, see `SETTINGS_VERSION` */
+	settingsVersion: number;
 	currentMode: ToolMode;
 	toolSizes: Record<ToolMode, number>;
 	toolColors: Record<'pencil' | 'stamp', { main: string; stroke: string }>;

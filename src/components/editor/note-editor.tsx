@@ -18,6 +18,7 @@ import { AutoAnnotateBottomBar } from '@/components/toolbar/auto-annotate-bottom
 import { BottomToolbar } from '@/components/toolbar/bottom-toolbar';
 import { ToolbarSkeleton } from '@/components/toolbar/toolbar-skeleton';
 import { TopToolbar } from '@/components/toolbar/top-toolbar';
+import { SETTINGS_VERSION } from '@/constants/app.constants';
 import { ACCIDENTALS, CHORD_ROOTS, COUNT_ITEMS, NOTES } from '@/constants/stamps.constants';
 import {
 	detectInterfaceMode,
@@ -296,6 +297,10 @@ export function NoteEditor() {
 				showToast('Збережені налаштування пошкоджено й скинуто до типових');
 				clearSettings();
 			}
+			if (settingsLoad.status === 'outdated') {
+				showToast('Налаштування оновлено до нової версії');
+				clearSettings();
+			}
 			const savedSettings = settingsLoad.status === 'loaded' ? settingsLoad.settings : null;
 			if (savedSettings) {
 				if (savedSettings.currentMode) setCurrentMode(savedSettings.currentMode);
@@ -377,6 +382,7 @@ export function NoteEditor() {
 	useEffect(() => {
 		if (!isMountedRef.current) return;
 		saveSettings({
+			settingsVersion: SETTINGS_VERSION,
 			currentMode,
 			toolSizes,
 			toolColors,

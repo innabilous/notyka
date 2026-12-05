@@ -18,6 +18,7 @@ import {
 } from '@/services/storage.service';
 import { toProjectMeta } from '@/helpers/project.helpers';
 import { EditorSettings, ProjectItem } from '@/types/storage.types';
+import { SETTINGS_VERSION } from '@/constants/app.constants';
 
 const SETTINGS_KEY = 'notyka_editor_settings';
 const DB_NAME = 'notyka_db';
@@ -70,6 +71,7 @@ function makeProject(overrides: Partial<ProjectItem> = {}): ProjectItem {
 }
 
 const settings: EditorSettings = {
+	settingsVersion: SETTINGS_VERSION,
 	currentMode: 'stamp',
 	toolSizes: { select: 8, pencil: 2, stamp: 12, eraser: 24, ruler: 24 },
 	toolColors: {
@@ -157,7 +159,10 @@ describe('settings storage', () => {
 	});
 
 	it('returns null when the schema does not match', () => {
-		localStorage.setItem(SETTINGS_KEY, JSON.stringify({ currentMode: 'brush' }));
+		localStorage.setItem(
+			SETTINGS_KEY,
+			JSON.stringify({ settingsVersion: SETTINGS_VERSION, currentMode: 'brush' }),
+		);
 		expect(loadSettings()).toBeNull();
 	});
 
@@ -167,11 +172,28 @@ describe('settings storage', () => {
 		localStorage.setItem(SETTINGS_KEY, '{not json');
 		expect(readSettings()).toEqual({ status: 'invalid' });
 
-		localStorage.setItem(SETTINGS_KEY, JSON.stringify({ currentMode: 'brush' }));
+		localStorage.setItem(
+			SETTINGS_KEY,
+			JSON.stringify({ settingsVersion: SETTINGS_VERSION, currentMode: 'brush' }),
+		);
 		expect(readSettings()).toEqual({ status: 'invalid' });
 
 		saveSettings(settings);
 		expect(readSettings()).toEqual({ status: 'loaded', settings });
+	});
+
+	it('reports settings of another version as outdated, not broken', () => {
+		localStorage.setItem(
+			SETTINGS_KEY,
+			JSON.stringify({ ...settings, settingsVersion: SETTINGS_VERSION - 1 }),
+		);
+		expect(readSettings()).toEqual({ status: 'outdated' });
+
+		// Saved before versioning existed
+		const unversioned: Record<string, unknown> = { ...settings };
+		delete unversioned.settingsVersion;
+		localStorage.setItem(SETTINGS_KEY, JSON.stringify(unversioned));
+		expect(readSettings()).toEqual({ status: 'outdated' });
 	});
 
 	it('does not remove the broken record by itself', () => {
