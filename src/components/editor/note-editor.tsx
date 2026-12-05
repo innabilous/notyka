@@ -274,9 +274,13 @@ export function NoteEditor() {
 			showToast,
 		});
 
-	// Derive active selection category filter (falls back to 'all' if category is no longer on canvas)
+	// Derive active selection category filter: back to 'all' once the category left the canvas
+	// or was hidden in the settings
+	//! Прихована в налаштуваннях категорія зникає і з фільтра «Вибору» (171)
 	const activeSelectFilterCategory: SelectFilterCategory =
-		selectFilterCategory !== 'all' && !availableStampCategories.includes(selectFilterCategory)
+		selectFilterCategory !== 'all' &&
+		(!availableStampCategories.includes(selectFilterCategory) ||
+			visibleStampCategories[selectFilterCategory] === false)
 			? 'all'
 			: selectFilterCategory;
 
@@ -2011,6 +2015,7 @@ export function NoteEditor() {
 						<SelectCategoryBar
 							category={activeSelectFilterCategory}
 							availableCategories={availableStampCategories}
+							visibleCategories={visibleStampCategories}
 							onChangeCategory={setSelectFilterCategory}
 						/>
 					)}

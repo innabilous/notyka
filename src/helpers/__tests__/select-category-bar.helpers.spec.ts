@@ -28,3 +28,18 @@ describe('select-category-bar.helpers', () => {
 		expect(chords?.disabled).toBe(true);
 	});
 });
+
+describe('getSelectCategoryOptions with hidden categories', () => {
+	it('leaves out categories hidden in the settings, but never "all"', () => {
+		const options = getSelectCategoryOptions(['notes', 'chords'], { chords: false, notes: true });
+		const values = options.map((opt) => opt.value);
+
+		expect(values).toContain('all');
+		expect(values).toContain('notes');
+		expect(values).not.toContain('chords');
+	});
+
+	it('keeps every category when nothing is hidden', () => {
+		expect(getSelectCategoryOptions(['notes'], {})).toHaveLength(SELECT_FILTER_CATEGORIES.length);
+	});
+});

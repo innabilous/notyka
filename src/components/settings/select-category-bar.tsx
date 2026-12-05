@@ -10,22 +10,25 @@ import classes from './select-category-bar.module.css';
 interface SelectCategoryBarProps {
 	category: SelectFilterCategory;
 	availableCategories?: StampCategory[];
+	/** Categories switched off in the settings are not offered as filters */
+	visibleCategories?: Readonly<Partial<Record<StampCategory, boolean>>>;
 	onChangeCategory: (cat: SelectFilterCategory) => void;
 }
 
 export function SelectCategoryBar({
 	category,
 	availableCategories = [],
+	visibleCategories,
 	onChangeCategory,
 }: SelectCategoryBarProps) {
 	const items = useMemo(() => {
-		const options = getSelectCategoryOptions(availableCategories);
+		const options = getSelectCategoryOptions(availableCategories, visibleCategories);
 		return options.map((opt) => ({
 			id: opt.value,
 			label: opt.label,
 			disabled: opt.disabled,
 		}));
-	}, [availableCategories]);
+	}, [availableCategories, visibleCategories]);
 
 	return (
 		<Box
