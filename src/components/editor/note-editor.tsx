@@ -1889,6 +1889,7 @@ export function NoteEditor() {
 			<CanvasStage
 				readOnly={isAutoAnnotateMode}
 				onPhotoChange={setHasPhoto}
+				onOpenPhoto={() => fileInputRef.current?.click()}
 				currentMode={currentMode}
 				mainColor={currentMainColor}
 				strokeColor={currentStrokeColor}

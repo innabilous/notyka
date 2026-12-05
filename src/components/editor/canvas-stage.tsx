@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Box } from '@mantine/core';
 import clsx from 'clsx';
-import { FilePlus } from 'lucide-react';
+import { FilePlus, ImagePlus } from 'lucide-react';
 import { BrandLogo } from '@/components/common/brand-logo';
 import {
 	DEFAULT_BLANK_HEIGHT,
@@ -214,6 +214,8 @@ interface CanvasStageProps {
 	readOnly?: boolean;
 	/** The sheet got or lost its photo: auto-annotate needs one (176) */
 	onPhotoChange?: (hasPhoto: boolean) => void;
+	/** Opens the photo picker from the empty start screen (201) */
+	onOpenPhoto?: () => void;
 	onSelectStamp: (stamp: StampItem) => void;
 	onChangeSize?: (newSize: number) => void;
 	onAdvanceAutoCount?: () => void;
@@ -304,6 +306,7 @@ export function CanvasStage({
 	hasCanvas,
 	readOnly = false,
 	onPhotoChange,
+	onOpenPhoto,
 	onSelectStamp,
 	onChangeSize,
 	onAdvanceAutoCount,
@@ -3152,16 +3155,30 @@ export function CanvasStage({
 					<BrandLogo size="xl" showBadge={true} showText={true} />
 				</Box>
 				<h2>Нотний редактор</h2>
-				<p>Створіть чистий білий аркуш або відкрийте фото чи партитуру для розмітки</p>
-				<button
-					id="btn-create-blank"
-					type="button"
-					className="btn-primary"
-					onClick={createBlank}
-				>
-					<FilePlus className="icon" />
-					<span>Новий білий аркуш</span>
-				</button>
+				<p>Відкрийте фото чи скан партитури, щоб підписати ноти, або почніть з білого аркуша</p>
+				{/*! Головний сценарій — фото, тому воно головна кнопка; білий аркуш — другорядна (201) */}
+				<Box className={classes.startActions}>
+					{onOpenPhoto && (
+						<button
+							id="btn-open-photo"
+							type="button"
+							className="btn-primary"
+							onClick={onOpenPhoto}
+						>
+							<ImagePlus className="icon" />
+							<span>Відкрити фото</span>
+						</button>
+					)}
+					<button
+						id="btn-create-blank"
+						type="button"
+						className={onOpenPhoto ? 'btn-secondary' : 'btn-primary'}
+						onClick={createBlank}
+					>
+						<FilePlus className="icon" />
+						<span>Білий аркуш</span>
+					</button>
+				</Box>
 			</Box>
 
 			<canvas

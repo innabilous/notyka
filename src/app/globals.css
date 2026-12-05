@@ -299,6 +299,24 @@ textarea:focus-visible {
 		filter 0.12s;
 }
 
+.btn-secondary {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.6rem 1.15rem;
+	background: transparent;
+	color: var(--accent);
+	font-weight: 500;
+	font-size: 0.85rem;
+	border-radius: 12px;
+	border: none;
+	transition: transform 0.12s;
+}
+
+.btn-secondary:active {
+	transform: scale(0.97);
+}
+
 .btn-primary:hover {
 	filter: brightness(1.1);
 }
