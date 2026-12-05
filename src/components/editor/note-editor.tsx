@@ -37,7 +37,7 @@ import {
 import { DEFAULT_NOTE_NAMING_SYSTEM } from '@/constants/stamps.constants';
 import { effectiveLineSpacing, isLowResolutionSheet } from '@/helpers/omr-resolution.helpers';
 import { convertRecognizedNotesToStamps } from '@/helpers/omr-stamps.helpers';
-import { recognizeSheetNotes } from '@/services/omr/notehead-detector.service';
+import { getOmrRunner, OmrCancelledError } from '@/services/omr/omr-runner.service';
 import { OmrClefMode, RecognizedSheetResult } from '@/services/omr/omr.types';
 import {
 	NoteNamingSystem,
@@ -1081,44 +1081,53 @@ export function NoteEditor() {
 
 		const timer = setTimeout(() => {
 			if (!active) return;
-			setIsOmrProcessing(true);
 			const imgData = stageRef.current?.getBackgroundImageData();
-			if (!imgData || !active) {
+			if (!imgData) {
 				setIsOmrProcessing(false);
 				return;
 			}
+			setIsOmrProcessing(true);
 
-			try {
-				const res = recognizeSheetNotes(imgData, {
+			//! Розпізнавання у Web Worker: повзунок не гальмує, новий запуск зупиняє попередній (174)
+			getOmrRunner()
+				.recognize(imgData, {
 					sensitivity: omrSensitivity,
 					clefMode: omrClefMode,
 					placement: omrPlacement,
 					notationSystem: noteNamingSystem,
-				});
+				})
+				.then((res) => {
+					if (!active) return;
+					setOmrResult(res);
+					//! Роздільність рахуємо від фото, а не від полотна: дрібне фото збільшене для полотна, але деталей не додалось
+					setOmrLineSpacing(
+						effectiveLineSpacing(
+							res.staves,
+							stageRef.current?.getBackgroundSourceScale() ?? 1,
+						),
+					);
 
-				if (!active) return;
-				setOmrResult(res);
-				//! Роздільність рахуємо від фото, а не від полотна: дрібне фото збільшене для полотна, але деталей не додалось
-				setOmrLineSpacing(
-					effectiveLineSpacing(res.staves, stageRef.current?.getBackgroundSourceScale() ?? 1),
-				);
-
-				const previewStamps = convertRecognizedNotesToStamps(res.notes, {
-					categoryColors,
-					badgeMode: stampBadgeMode,
-					unitScale: stageRef.current?.getUnitScale(),
+					const previewStamps = convertRecognizedNotesToStamps(res.notes, {
+						categoryColors,
+						badgeMode: stampBadgeMode,
+						unitScale: stageRef.current?.getUnitScale(),
+					});
+					stageRef.current?.setPreviewStamps(previewStamps, res.rulers);
+					setIsOmrProcessing(false);
+				})
+				.catch((err: unknown) => {
+					// A newer run replaced this one: it reports its own result
+					if (err instanceof OmrCancelledError) return;
+					console.error('OMR recognition failed:', err);
+					if (active) setIsOmrProcessing(false);
 				});
-				stageRef.current?.setPreviewStamps(previewStamps, res.rulers);
-			} catch (err) {
-				console.error('OMR recognition failed:', err);
-			} finally {
-				if (active) setIsOmrProcessing(false);
-			}
 		}, 120);
 
 		return () => {
 			active = false;
 			clearTimeout(timer);
+			//! «Пошук…» не гасимо: наступний запуск уже чекає на паузу після руху повзунка
+			getOmrRunner().cancel();
 		};
 	}, [
 		isAutoAnnotateMode,
