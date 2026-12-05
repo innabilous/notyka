@@ -2511,6 +2511,15 @@ export function CanvasStage({
 			updateActiveStampProps: (sz, txt, mClr, sClr, bMode) => {
 				const active = activeStampRef.current;
 				if (!active) return;
+				//! Поки в штампа лише рамка, вибір у панелі — для наступного штампа, а не переписує
+				//! щойно поставлений (190). Змінювати його — після дотику, що відкриває ручки
+				if (
+					!shouldShowItemHandles(active, {
+						currentMode,
+						handlesShown: handlesShownRef.current,
+					})
+				)
+					return;
 				const before = JSON.stringify(active);
 				if (sz !== undefined) {
 					active.size = sz;
@@ -2572,6 +2581,7 @@ export function CanvasStage({
 			addStampsBatch,
 			buildExportCanvas,
 			clearCanvas,
+			currentMode,
 			resetCanvas,
 			clearRulers,
 			clearSelection,
