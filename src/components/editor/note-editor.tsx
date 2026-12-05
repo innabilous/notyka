@@ -12,6 +12,7 @@ import { ProjectsHistoryModal } from '@/components/modals/projects-history-modal
 import { SettingsModal } from '@/components/modals/settings-modal';
 import { RulerSettings } from '@/components/settings/ruler-settings';
 import { SelectCategoryBar } from '@/components/settings/select-category-bar';
+import { EraserModeBar } from '@/components/settings/eraser-mode-bar';
 import { HelpModal } from '@/components/modals/help-modal';
 import { OnboardingTour } from '@/components/editor/onboarding-tour';
 import { SideSizeSlider } from '@/components/settings/side-size-slider';
@@ -41,6 +42,7 @@ import {
 	NoteNamingSystem,
 	STAMP_CATEGORY_IDS,
 	SelectFilterCategory,
+	EraserMode,
 	SelectionMode,
 	SelectionShape,
 	ShapeType,
@@ -241,6 +243,8 @@ export function NoteEditor() {
 	//! Рамка й «Перетин» вмикаються в налаштуваннях; без них — завжди ласо і «Повністю» (194)
 	const [selectRectEnabled, setSelectRectEnabled] = useState(false);
 	const [selectIntersectEnabled, setSelectIntersectEnabled] = useState(false);
+	//! Типово гумка стирає лише розділ першого зачепленого елемента (195)
+	const [eraserMode, setEraserMode] = useState<EraserMode>('category');
 	const effectiveSelectionShape: SelectionShape = selectRectEnabled ? selectionShape : 'lasso';
 	const effectiveSelectionMode: SelectionMode = selectIntersectEnabled ? selectionMode : 'inside';
 	const [selectFilterCategory, setSelectFilterCategory] = useState<SelectFilterCategory>('all');
@@ -344,6 +348,7 @@ export function NoteEditor() {
 				if (savedSettings.selectionMode) setSelectionMode(savedSettings.selectionMode);
 				setSelectRectEnabled(savedSettings.selectRectEnabled);
 				setSelectIntersectEnabled(savedSettings.selectIntersectEnabled);
+				setEraserMode(savedSettings.eraserMode);
 				setSelectedShape(savedSettings.selectedShape);
 				setShapeSizes(savedSettings.shapeSizes);
 				setShapeColors(savedSettings.shapeColors);
@@ -416,6 +421,7 @@ export function NoteEditor() {
 			selectionMode,
 			selectRectEnabled,
 			selectIntersectEnabled,
+			eraserMode,
 			selectedShape,
 			shapeSizes,
 			shapeColors,
@@ -436,6 +442,7 @@ export function NoteEditor() {
 		noteNamingSystem,
 		noteSizes,
 		selectedShape,
+		eraserMode,
 		selectIntersectEnabled,
 		selectRectEnabled,
 		selectionMode,
@@ -1388,6 +1395,7 @@ export function NoteEditor() {
 		setSelectionMode('inside');
 		setSelectRectEnabled(false);
 		setSelectIntersectEnabled(false);
+		setEraserMode('category');
 		setSelectedStampsCount(0);
 		//! Раніше не скидалися власні штампи, вибраний власний штамп і режим дублювання
 		setCustomStamps([]);
@@ -1868,6 +1876,7 @@ export function NoteEditor() {
 				rulersLockEqualDistance={rulersLockEqualDistance}
 				selectionShape={effectiveSelectionShape}
 				selectionMode={effectiveSelectionMode}
+				eraserMode={eraserMode}
 				selectFilterCategory={activeSelectFilterCategory}
 				noteNamingSystem={noteNamingSystem}
 				onSelectedCountChange={setSelectedStampsCount}
@@ -2081,6 +2090,10 @@ export function NoteEditor() {
 							visibleCategories={visibleStampCategories}
 							onChangeCategory={setSelectFilterCategory}
 						/>
+					)}
+
+					{currentMode === 'eraser' && (
+						<EraserModeBar mode={eraserMode} onChangeMode={setEraserMode} />
 					)}
 
 					{currentMode === 'ruler' && !compactRulers && (

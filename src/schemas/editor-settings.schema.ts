@@ -19,6 +19,7 @@ export const StampCategorySchema = z.enum([
 export const ShapeTypeSchema = z.enum(['rect', 'circle', 'arrow']);
 export const SelectionShapeSchema = z.enum(['lasso', 'rect']);
 export const SelectionModeSchema = z.enum(['inside', 'intersect']);
+export const EraserModeSchema = z.enum(['all', 'category', 'same']);
 export const NoteNamingSystemSchema = z.enum([
 	'solfege-uk',
 	'solfege-it',
@@ -116,6 +117,8 @@ export const EditorSettingsSchema = z.object({
 	//! Рамка й «Перетин» — додаткові опції вибору, типово сховані (194)
 	selectRectEnabled: z.boolean(),
 	selectIntersectEnabled: z.boolean(),
+	//! Що стирає гумка: усе, розділ чи такі самі (195)
+	eraserMode: EraserModeSchema,
 	customText: z.string().optional(),
 	selectedShape: ShapeTypeSchema,
 	shapeSizes: ShapeValuesSchema(z.number()),

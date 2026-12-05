@@ -4,6 +4,7 @@ import {
 	CanvasLayerItem,
 	NoteNamingSystem,
 	RulerItem,
+	EraserMode,
 	SelectionMode,
 	SelectionShape,
 	ShapeType,
@@ -53,6 +54,8 @@ export interface EditorSettings {
 	selectRectEnabled: boolean;
 	/** Show the «Перетин» mode in the select panel (off: always «Повністю») */
 	selectIntersectEnabled: boolean;
+	/** What the eraser wipes after the first item it touches */
+	eraserMode: EraserMode;
 	customText?: string;
 	selectedShape: ShapeType;
 	shapeSizes: Record<ShapeType, number>;

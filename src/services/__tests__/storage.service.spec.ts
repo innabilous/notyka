@@ -75,6 +75,7 @@ const settings: EditorSettings = {
 	currentMode: 'stamp',
 	selectRectEnabled: false,
 	selectIntersectEnabled: false,
+	eraserMode: 'category',
 	toolSizes: { select: 8, pencil: 2, stamp: 12, eraser: 24, ruler: 24 },
 	toolColors: {
 		pencil: { main: '#ef4444', stroke: '#000000' },

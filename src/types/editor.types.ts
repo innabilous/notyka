@@ -19,6 +19,8 @@ export type SelectFilterCategory = 'all' | StampCategory;
 export type ShapeType = 'rect' | 'circle' | 'arrow';
 export type SelectionShape = 'lasso' | 'rect';
 export type SelectionMode = 'inside' | 'intersect';
+/** What the eraser wipes: everything, the section of the first item it touched, or the same signs */
+export type EraserMode = 'all' | 'category' | 'same';
 export type NoteNamingSystem =
 	'solfege-uk' | 'solfege-it' | 'english' | 'german' | 'degrees' | 'degrees-roman';
 

@@ -20,6 +20,7 @@ import {
 	RulerItem,
 	SelectFilterCategory,
 	SelectionMode,
+	EraserMode,
 	SelectionShape,
 	ShapeType,
 	SnapGuide,
@@ -50,6 +51,7 @@ import {
 	onEraserMove,
 	onEraserUp,
 } from '@/services/editor-tools/eraser-tool.service';
+import { EraserTarget } from '@/helpers/eraser-target.helpers';
 import {
 	ShapeToolContext,
 	onShapeCancel,
@@ -200,6 +202,7 @@ interface CanvasStageProps {
 	rulersLockEqualDistance?: boolean;
 	selectionShape?: SelectionShape;
 	selectionMode?: SelectionMode;
+	eraserMode?: EraserMode;
 	selectFilterCategory?: SelectFilterCategory;
 	noteNamingSystem?: NoteNamingSystem;
 	onSelectedCountChange?: (count: number) => void;
@@ -284,6 +287,7 @@ export function CanvasStage({
 	rulersLockEqualDistance = false,
 	selectionShape = 'lasso',
 	selectionMode = 'inside',
+	eraserMode = 'category',
 	selectFilterCategory = 'all',
 	noteNamingSystem,
 	hasCanvas,
@@ -312,6 +316,7 @@ export function CanvasStage({
 	const layersRef = useRef<EditorLayer[]>([]);
 	// Erasers act on every stroke layer, so they live at the sheet level (immutable array)
 	const erasersRef = useRef<readonly StrokeItem[]>([]);
+	const eraserTargetRef = useRef<EraserTarget | null>(null);
 	const strokeSeqRef = useRef<number>(0);
 	const strokeDraftRef = useRef<StrokeDraft | null>(null);
 	const activeStrokeCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -1879,10 +1884,12 @@ export function CanvasStage({
 			cursorPos: cursorPosRef.current,
 			isDrawing: isDrawingRef.current,
 			measureCtx: canvasRef.current?.getContext('2d') ?? null,
+			mode: eraserMode,
+			target: eraserTargetRef.current,
 			saveHistory,
 			scheduleRender,
 		}),
-		[currentSize, rulersSnap, saveHistory, scheduleRender],
+		[currentSize, eraserMode, rulersSnap, saveHistory, scheduleRender],
 	);
 
 	const pointerDown = useCallback(
@@ -1923,6 +1930,7 @@ export function CanvasStage({
 				const ctx = getEraserToolContext();
 				onEraserDown(pt, ctx);
 				layersRef.current = ctx.layers;
+				eraserTargetRef.current = ctx.target;
 				strokeSeqRef.current = ctx.strokeSeq;
 				strokeDraftRef.current = ctx.strokeDraft;
 				lastCoordsRef.current = ctx.lastCoords;
@@ -1965,6 +1973,7 @@ export function CanvasStage({
 				const ctx = getEraserToolContext();
 				onEraserMove(pt, ctx);
 				layersRef.current = ctx.layers;
+				eraserTargetRef.current = ctx.target;
 				lastCoordsRef.current = ctx.lastCoords;
 				cursorPosRef.current = ctx.cursorPos;
 				return;
@@ -2131,6 +2140,7 @@ export function CanvasStage({
 			const ctx = getEraserToolContext();
 			onEraserUp(ctx);
 			erasersRef.current = ctx.erasers;
+			eraserTargetRef.current = ctx.target;
 			isDrawingRef.current = ctx.isDrawing;
 			lastCoordsRef.current = ctx.lastCoords;
 			strokeDraftRef.current = ctx.strokeDraft;

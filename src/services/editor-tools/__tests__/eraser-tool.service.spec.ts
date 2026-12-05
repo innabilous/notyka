@@ -66,6 +66,8 @@ function createMockToolContext(
 		cursorPos: null,
 		isDrawing: false,
 		measureCtx: createMockMeasureContext(),
+		mode: 'all',
+		target: null,
 		saveHistory: vi.fn(),
 		scheduleRender: vi.fn(),
 		...overrides,
@@ -243,6 +245,77 @@ describe('eraser-tool.service', () => {
 			if (firstLayer && isStrokeLayer(firstLayer)) {
 				expect(firstLayer.rendered.erasers).toHaveLength(1);
 			}
+		});
+	});
+
+	describe('modes', () => {
+		function stampLayer(
+			id: string,
+			x: number,
+			text: string,
+			category: StampItem['category'],
+		): StampLayerState {
+			return {
+				type: 'stamp',
+				id,
+				stamp: { id, x, y: 100, size: 30, text, category, mainColor: '#000', strokeColor: '' },
+			};
+		}
+		const remainingIds = (ctx: EraserToolContext<PencilCanvasElement>) =>
+			ctx.layers.map((l) => l.id);
+
+		it('wipes only the section of the first stamp in the «category» mode', () => {
+			const ctx = createMockToolContext({
+				mode: 'category',
+				layers: [
+					stampLayer('do', 100, 'До', 'notes'),
+					stampLayer('am', 200, 'Am', 'chords'),
+					stampLayer('re', 300, 'Ре', 'notes'),
+				],
+			});
+			onEraserDown({ x: 100, y: 100 }, ctx);
+			onEraserMove({ x: 200, y: 100 }, ctx);
+			onEraserMove({ x: 300, y: 100 }, ctx);
+			expect(remainingIds(ctx)).toEqual(['am']);
+		});
+
+		it('wipes only the same sign in the «same» mode', () => {
+			const ctx = createMockToolContext({
+				mode: 'same',
+				layers: [stampLayer('do', 100, 'До', 'notes'), stampLayer('re', 200, 'Ре', 'notes')],
+			});
+			onEraserDown({ x: 100, y: 100 }, ctx);
+			onEraserMove({ x: 200, y: 100 }, ctx);
+			expect(remainingIds(ctx)).toEqual(['re']);
+		});
+
+		it('leaves pencil lines and their history alone when a stamp was touched first', () => {
+			const line: StrokeItem = {
+				id: 'p',
+				kind: 'pencil',
+				color: '#000',
+				width: 4,
+				points: [0, 300, 800, 300],
+				seq: 0,
+			};
+			const strokeLayer: StrokeLayerState<PencilCanvasElement> = {
+				type: 'stroke',
+				id: 's1',
+				canvas: createMockCanvas(),
+				strokes: [line],
+				rendered: { strokes: [line], erasers: [] },
+			};
+			const ctx = createMockToolContext({
+				mode: 'category',
+				layers: [strokeLayer, stampLayer('do', 100, 'До', 'notes')],
+			});
+			onEraserDown({ x: 100, y: 100 }, ctx);
+			onEraserMove({ x: 100, y: 300 }, ctx);
+			onEraserUp(ctx);
+			expect(remainingIds(ctx)).toEqual(['s1']);
+			expect(ctx.erasers).toHaveLength(0);
+			expect(ctx.target).toBeNull();
+			expect(ctx.saveHistory).toHaveBeenCalled();
 		});
 	});
 });
