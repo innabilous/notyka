@@ -73,6 +73,8 @@ function makeProject(overrides: Partial<ProjectItem> = {}): ProjectItem {
 const settings: EditorSettings = {
 	settingsVersion: SETTINGS_VERSION,
 	currentMode: 'stamp',
+	selectRectEnabled: false,
+	selectIntersectEnabled: false,
 	toolSizes: { select: 8, pencil: 2, stamp: 12, eraser: 24, ruler: 24 },
 	toolColors: {
 		pencil: { main: '#ef4444', stroke: '#000000' },

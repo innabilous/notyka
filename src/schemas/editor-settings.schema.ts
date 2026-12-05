@@ -113,6 +113,9 @@ export const EditorSettingsSchema = z.object({
 	compactRulers: z.boolean().optional(),
 	selectionShape: SelectionShapeSchema.optional(),
 	selectionMode: SelectionModeSchema.optional(),
+	//! Рамка й «Перетин» — додаткові опції вибору, типово сховані (194)
+	selectRectEnabled: z.boolean(),
+	selectIntersectEnabled: z.boolean(),
 	customText: z.string().optional(),
 	selectedShape: ShapeTypeSchema,
 	shapeSizes: ShapeValuesSchema(z.number()),

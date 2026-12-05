@@ -20,6 +20,7 @@ import {
 	useMantineColorScheme,
 } from '@mantine/core';
 import {
+	BoxSelect,
 	Clock,
 	Eraser,
 	Gauge,
@@ -27,6 +28,7 @@ import {
 	LayoutPanelTop,
 	ListOrdered,
 	Monitor,
+	SquaresIntersect,
 	Moon,
 	MousePointer,
 	Music,
@@ -81,6 +83,10 @@ interface SettingsModalProps {
 	onToggleTool: (tool: ToolMode) => void;
 	onToggleStampCategory: (category: StampCategory) => void;
 	onToggleCompactRulers?: () => void;
+	selectRectEnabled?: boolean;
+	selectIntersectEnabled?: boolean;
+	onToggleSelectRect?: () => void;
+	onToggleSelectIntersect?: () => void;
 	onChangeNoteNamingSystem?: (system: NoteNamingSystem) => void;
 	interfaceMode: InterfaceMode;
 	/** «Власний» can be chosen: the current set is custom or one is remembered */
@@ -149,6 +155,10 @@ export function SettingsModal({
 	onToggleTool,
 	onToggleStampCategory,
 	onToggleCompactRulers,
+	selectRectEnabled = false,
+	selectIntersectEnabled = false,
+	onToggleSelectRect,
+	onToggleSelectIntersect,
 	onChangeNoteNamingSystem,
 	interfaceMode,
 	hasCustomInterface,
@@ -486,6 +496,77 @@ export function SettingsModal({
 											);
 										})}
 									</Stack>
+								</Stack>
+
+								<Divider />
+
+								{/*! Додаткові способи вибору: типово лише ласо і «Повністю» (194) */}
+								<Stack gap="xs">
+									<Text size="xs" fw={700} c="dimmed" tt="uppercase" lts="0.05em">
+										Вибір
+									</Text>
+									<Paper p="xs" radius="lg" className={classes.rowCard}>
+										<Box component="label" className={classes.rowButton}>
+											<Group
+												justify="space-between"
+												align="center"
+												wrap="nowrap"
+												className={classes.rowGroup}
+											>
+												<Group gap="sm" align="center" wrap="nowrap">
+													<BoxSelect size={18} className={classes.rowIcon} />
+													<Stack gap={2}>
+														<Text size="sm" fw={500}>
+															Рамка
+														</Text>
+														<Text size="xs" c="dimmed">
+															{selectRectEnabled
+																? 'Кнопки «Ласо» і «Рамка» на панелі вибору'
+																: 'Вимкнено: кілька елементів обводять ласо'}
+														</Text>
+													</Stack>
+												</Group>
+												<Switch
+													checked={selectRectEnabled}
+													onChange={onToggleSelectRect}
+													size="sm"
+													className={classes.rowSwitch}
+													aria-label="Рамка"
+												/>
+											</Group>
+										</Box>
+									</Paper>
+									<Paper p="xs" radius="lg" className={classes.rowCard}>
+										<Box component="label" className={classes.rowButton}>
+											<Group
+												justify="space-between"
+												align="center"
+												wrap="nowrap"
+												className={classes.rowGroup}
+											>
+												<Group gap="sm" align="center" wrap="nowrap">
+													<SquaresIntersect size={18} className={classes.rowIcon} />
+													<Stack gap={2}>
+														<Text size="sm" fw={500}>
+															Перетин
+														</Text>
+														<Text size="xs" c="dimmed">
+															{selectIntersectEnabled
+																? 'Кнопки «Повністю» і «Перетин» на панелі вибору'
+																: 'Вимкнено: вибираються лише ті, що цілком усередині'}
+														</Text>
+													</Stack>
+												</Group>
+												<Switch
+													checked={selectIntersectEnabled}
+													onChange={onToggleSelectIntersect}
+													size="sm"
+													className={classes.rowSwitch}
+													aria-label="Перетин"
+												/>
+											</Group>
+										</Box>
+									</Paper>
 								</Stack>
 
 								<Divider />

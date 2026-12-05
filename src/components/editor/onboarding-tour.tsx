@@ -56,7 +56,7 @@ export function OnboardingTour({
 		),
 		visibleTools.select && (
 			<Tour.Step key="select" target="#btn-select" position="top" title="Вибір">
-				Дотик виділяє елемент, проведення пальцем — ласо або рамка для кількох.
+				Дотик виділяє елемент; щоб вибрати кілька, обведіть їх пальцем.
 			</Tour.Step>
 		),
 		<Tour.Step key="menu" target={MENU_BUTTON} position="bottom-end" title="Меню">

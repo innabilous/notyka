@@ -238,6 +238,11 @@ export function NoteEditor() {
 	//! Ласо — типова форма обведення: пальцем природніше обвести, ніж тягнути рамку
 	const [selectionShape, setSelectionShape] = useState<SelectionShape>('lasso');
 	const [selectionMode, setSelectionMode] = useState<SelectionMode>('inside');
+	//! Рамка й «Перетин» вмикаються в налаштуваннях; без них — завжди ласо і «Повністю» (194)
+	const [selectRectEnabled, setSelectRectEnabled] = useState(false);
+	const [selectIntersectEnabled, setSelectIntersectEnabled] = useState(false);
+	const effectiveSelectionShape: SelectionShape = selectRectEnabled ? selectionShape : 'lasso';
+	const effectiveSelectionMode: SelectionMode = selectIntersectEnabled ? selectionMode : 'inside';
 	const [selectFilterCategory, setSelectFilterCategory] = useState<SelectFilterCategory>('all');
 	const [availableStampCategories, setAvailableStampCategories] = useState<StampCategory[]>([]);
 	const [selectedStampsCount, setSelectedStampsCount] = useState<number>(0);
@@ -337,6 +342,8 @@ export function NoteEditor() {
 				restoreRulerSettings(savedSettings);
 				if (savedSettings.selectionShape) setSelectionShape(savedSettings.selectionShape);
 				if (savedSettings.selectionMode) setSelectionMode(savedSettings.selectionMode);
+				setSelectRectEnabled(savedSettings.selectRectEnabled);
+				setSelectIntersectEnabled(savedSettings.selectIntersectEnabled);
 				setSelectedShape(savedSettings.selectedShape);
 				setShapeSizes(savedSettings.shapeSizes);
 				setShapeColors(savedSettings.shapeColors);
@@ -407,6 +414,8 @@ export function NoteEditor() {
 			...toSavedRulerSettings(rulerSettings.values),
 			selectionShape,
 			selectionMode,
+			selectRectEnabled,
+			selectIntersectEnabled,
 			selectedShape,
 			shapeSizes,
 			shapeColors,
@@ -427,6 +436,8 @@ export function NoteEditor() {
 		noteNamingSystem,
 		noteSizes,
 		selectedShape,
+		selectIntersectEnabled,
+		selectRectEnabled,
 		selectionMode,
 		selectionShape,
 		shapeColors,
@@ -1373,8 +1384,10 @@ export function NoteEditor() {
 		setNoteSizes({});
 		setNoteNamingSystem(DEFAULT_NOTE_NAMING_SYSTEM);
 		resetRulerSettings();
-		setSelectionShape('rect');
+		setSelectionShape('lasso');
 		setSelectionMode('inside');
+		setSelectRectEnabled(false);
+		setSelectIntersectEnabled(false);
 		setSelectedStampsCount(0);
 		//! Раніше не скидалися власні штампи, вибраний власний штамп і режим дублювання
 		setCustomStamps([]);
@@ -1750,8 +1763,10 @@ export function NoteEditor() {
 				rulersShowDistance={rulersShowDistance}
 				rulersLockEqualDistance={rulersLockEqualDistance}
 				rulersCount={rulersCount}
-				selectionShape={selectionShape}
-				selectionMode={selectionMode}
+				selectionShape={effectiveSelectionShape}
+				selectionMode={effectiveSelectionMode}
+				selectRectEnabled={selectRectEnabled}
+				selectIntersectEnabled={selectIntersectEnabled}
 				selectedCount={selectedStampsCount}
 				selectedShape={selectedShape}
 				stampBadgeMode={stampBadgeMode}
@@ -1851,8 +1866,8 @@ export function NoteEditor() {
 				rulersAttachContent={rulersAttachContent}
 				rulersShowDistance={rulersShowDistance}
 				rulersLockEqualDistance={rulersLockEqualDistance}
-				selectionShape={selectionShape}
-				selectionMode={selectionMode}
+				selectionShape={effectiveSelectionShape}
+				selectionMode={effectiveSelectionMode}
 				selectFilterCategory={activeSelectFilterCategory}
 				noteNamingSystem={noteNamingSystem}
 				onSelectedCountChange={setSelectedStampsCount}
@@ -1923,6 +1938,10 @@ export function NoteEditor() {
 				hasCustomInterface={interfaceMode === 'custom' || customInterface !== null}
 				onChangeInterfaceMode={handleChangeInterfaceMode}
 				onToggleCompactRulers={handleToggleCompactRulers}
+				selectRectEnabled={selectRectEnabled}
+				selectIntersectEnabled={selectIntersectEnabled}
+				onToggleSelectRect={() => setSelectRectEnabled((v) => !v)}
+				onToggleSelectIntersect={() => setSelectIntersectEnabled((v) => !v)}
 				onChangeNoteNamingSystem={handleChangeNoteNamingSystem}
 				onResetSettings={handleResetSettingsOnly}
 				onClearAllData={handleClearAllData}

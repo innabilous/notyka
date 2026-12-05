@@ -49,6 +49,10 @@ export interface EditorSettings {
 	compactRulers?: boolean;
 	selectionShape?: SelectionShape;
 	selectionMode?: SelectionMode;
+	/** Show the rectangle shape in the select panel (off: always the lasso) */
+	selectRectEnabled: boolean;
+	/** Show the «Перетин» mode in the select panel (off: always «Повністю») */
+	selectIntersectEnabled: boolean;
 	customText?: string;
 	selectedShape: ShapeType;
 	shapeSizes: Record<ShapeType, number>;

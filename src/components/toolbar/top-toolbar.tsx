@@ -33,6 +33,8 @@ interface TopToolbarProps {
 	compactRulers?: boolean;
 	selectionShape?: SelectionShape;
 	selectionMode?: SelectionMode;
+	selectRectEnabled?: boolean;
+	selectIntersectEnabled?: boolean;
 	/** Selected items in select mode; exactly one shows its colors and size here */
 	selectedCount?: number;
 	rulersVisible?: boolean;
@@ -100,6 +102,8 @@ export function TopToolbar({
 	compactRulers = false,
 	selectionShape = 'rect',
 	selectionMode = 'inside',
+	selectRectEnabled = false,
+	selectIntersectEnabled = false,
 	selectedCount = 0,
 	rulersVisible = true,
 	rulersSnap = true,
@@ -228,6 +232,8 @@ export function TopToolbar({
 					<SelectSettings
 						selectionShape={selectionShape}
 						selectionMode={selectionMode}
+						showShape={selectRectEnabled}
+						showMode={selectIntersectEnabled}
 						onChangeShape={(s) => onChangeSelectionShape?.(s)}
 						onChangeMode={(m) => onChangeSelectionMode?.(m)}
 					/>

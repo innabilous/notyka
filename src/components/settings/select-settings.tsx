@@ -9,6 +9,10 @@ import classes from './select-settings.module.css';
 interface SelectSettingsProps {
 	selectionShape: SelectionShape;
 	selectionMode: SelectionMode;
+	/** The rectangle is an opt-in option in the settings (194) */
+	showShape?: boolean;
+	/** «Перетин» is an opt-in option in the settings (194) */
+	showMode?: boolean;
 	onChangeShape: (shape: SelectionShape) => void;
 	onChangeMode: (mode: SelectionMode) => void;
 }
@@ -16,6 +20,8 @@ interface SelectSettingsProps {
 export function SelectSettings({
 	selectionShape,
 	selectionMode,
+	showShape = false,
+	showMode = false,
 	onChangeShape,
 	onChangeMode,
 }: SelectSettingsProps) {
@@ -23,98 +29,109 @@ export function SelectSettings({
 		<Box id="select-settings" className={classes.root} aria-label="Панель налаштувань виділення">
 			{/* A tap selects one item, a drag draws the lasso or rectangle: no mode switch (184) */}
 			<>
+				{/*! Без увімкнених опцій — лише підказка: ласо і «Повністю» працюють завжди (194) */}
+				{!showShape && !showMode && (
+					<span className={classes.hint}>Обведіть пальцем, щоб вибрати кілька</span>
+				)}
 				{/* Selection shape: Lasso (default, the natural move for a finger) or Rectangle */}
-				<Box className={clsx('select-setting-group', classes.group)}>
-					<UnstyledButton
-						className={clsx('select-setting-btn', selectionShape === 'lasso' && 'active')}
-						onClick={() => onChangeShape('lasso')}
-						title="Ласо (довільне виділення контуром)"
-						aria-label="Вільне ласо"
-						aria-pressed={selectionShape === 'lasso'}
-					>
-						<LassoSelect className="icon" />
-						<span className="btn-label">Ласо</span>
-					</UnstyledButton>
-					<UnstyledButton
-						className={clsx('select-setting-btn', selectionShape === 'rect' && 'active')}
-						onClick={() => onChangeShape('rect')}
-						title="Рамка (прямокутне виділення)"
-						aria-label="Прямокутна рамка"
-						aria-pressed={selectionShape === 'rect'}
-					>
-						<BoxSelect className="icon" />
-						<span className="btn-label">Рамка</span>
-					</UnstyledButton>
-				</Box>
+				{showShape && (
+					<Box className={clsx('select-setting-group', classes.group)}>
+						<UnstyledButton
+							className={clsx('select-setting-btn', selectionShape === 'lasso' && 'active')}
+							onClick={() => onChangeShape('lasso')}
+							title="Ласо (довільне виділення контуром)"
+							aria-label="Вільне ласо"
+							aria-pressed={selectionShape === 'lasso'}
+						>
+							<LassoSelect className="icon" />
+							<span className="btn-label">Ласо</span>
+						</UnstyledButton>
+						<UnstyledButton
+							className={clsx('select-setting-btn', selectionShape === 'rect' && 'active')}
+							onClick={() => onChangeShape('rect')}
+							title="Рамка (прямокутне виділення)"
+							aria-label="Прямокутна рамка"
+							aria-pressed={selectionShape === 'rect'}
+						>
+							<BoxSelect className="icon" />
+							<span className="btn-label">Рамка</span>
+						</UnstyledButton>
+					</Box>
+				)}
 
 				{/* Inclusion criteria: Fully inside or Intersect */}
-				<Box className={clsx('select-setting-group', classes.group)}>
-					<UnstyledButton
-						className={clsx('select-setting-btn', selectionMode === 'inside' && 'active')}
-						onClick={() => onChangeMode('inside')}
-						title="Повністю (об'єкт має повністю увійти в область виділення)"
-						aria-label="Повністю всередині"
-						aria-pressed={selectionMode === 'inside'}
-					>
-						<svg
-							viewBox="0 0 24 24"
-							width="15"
-							height="15"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="2"
-							strokeLinecap="round"
-							strokeLinejoin="round"
-							className="icon"
-							aria-hidden="true"
+				{showMode && (
+					<Box className={clsx('select-setting-group', classes.group)}>
+						<UnstyledButton
+							className={clsx('select-setting-btn', selectionMode === 'inside' && 'active')}
+							onClick={() => onChangeMode('inside')}
+							title="Повністю (об'єкт має повністю увійти в область виділення)"
+							aria-label="Повністю всередині"
+							aria-pressed={selectionMode === 'inside'}
 						>
-							<rect x="3" y="3" width="18" height="18" rx="2" strokeDasharray="3 3" />
-							<rect
-								x="8"
-								y="8"
-								width="8"
-								height="8"
-								rx="1.5"
-								fill="currentColor"
-								stroke="none"
-							/>
-						</svg>
-						<span className="btn-label">Повністю</span>
-					</UnstyledButton>
-					<UnstyledButton
-						className={clsx('select-setting-btn', selectionMode === 'intersect' && 'active')}
-						onClick={() => onChangeMode('intersect')}
-						title="Перетин (достатньо перетнути або торкнутися об'єкта)"
-						aria-label="Перетин з об'єктом"
-						aria-pressed={selectionMode === 'intersect'}
-					>
-						<svg
-							viewBox="0 0 24 24"
-							width="15"
-							height="15"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="2"
-							strokeLinecap="round"
-							strokeLinejoin="round"
-							className="icon"
-							aria-hidden="true"
+							<svg
+								viewBox="0 0 24 24"
+								width="15"
+								height="15"
+								fill="none"
+								stroke="currentColor"
+								strokeWidth="2"
+								strokeLinecap="round"
+								strokeLinejoin="round"
+								className="icon"
+								aria-hidden="true"
+							>
+								<rect x="3" y="3" width="18" height="18" rx="2" strokeDasharray="3 3" />
+								<rect
+									x="8"
+									y="8"
+									width="8"
+									height="8"
+									rx="1.5"
+									fill="currentColor"
+									stroke="none"
+								/>
+							</svg>
+							<span className="btn-label">Повністю</span>
+						</UnstyledButton>
+						<UnstyledButton
+							className={clsx(
+								'select-setting-btn',
+								selectionMode === 'intersect' && 'active',
+							)}
+							onClick={() => onChangeMode('intersect')}
+							title="Перетин (достатньо перетнути або торкнутися об'єкта)"
+							aria-label="Перетин з об'єктом"
+							aria-pressed={selectionMode === 'intersect'}
 						>
-							<rect x="3" y="3" width="13" height="13" rx="2" strokeDasharray="3 3" />
-							<rect
-								x="9"
-								y="9"
-								width="12"
-								height="12"
-								rx="1.5"
-								fill="currentColor"
-								stroke="none"
-								opacity="0.9"
-							/>
-						</svg>
-						<span className="btn-label">Перетин</span>
-					</UnstyledButton>
-				</Box>
+							<svg
+								viewBox="0 0 24 24"
+								width="15"
+								height="15"
+								fill="none"
+								stroke="currentColor"
+								strokeWidth="2"
+								strokeLinecap="round"
+								strokeLinejoin="round"
+								className="icon"
+								aria-hidden="true"
+							>
+								<rect x="3" y="3" width="13" height="13" rx="2" strokeDasharray="3 3" />
+								<rect
+									x="9"
+									y="9"
+									width="12"
+									height="12"
+									rx="1.5"
+									fill="currentColor"
+									stroke="none"
+									opacity="0.9"
+								/>
+							</svg>
+							<span className="btn-label">Перетин</span>
+						</UnstyledButton>
+					</Box>
+				)}
 			</>
 		</Box>
 	);

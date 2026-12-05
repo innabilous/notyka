@@ -34,6 +34,8 @@ describe('Zod schemas boundary validation', () => {
 		const validSettings = {
 			settingsVersion: 1,
 			currentMode: 'pencil',
+			selectRectEnabled: false,
+			selectIntersectEnabled: false,
 			toolSizes: {
 				select: 24,
 				pencil: 4,
@@ -136,6 +138,8 @@ describe('Zod schemas negative cases', () => {
 	const validSettings = {
 		settingsVersion: 1,
 		currentMode: 'pencil',
+		selectRectEnabled: false,
+		selectIntersectEnabled: false,
 		toolSizes: { select: 8, pencil: 2, stamp: 8, eraser: 24, ruler: 24 },
 		toolColors: {
 			pencil: { main: '#ef4444', stroke: '#000000' },

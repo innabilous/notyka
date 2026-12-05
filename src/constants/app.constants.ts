@@ -7,4 +7,4 @@ export const APP_BUILD_TIME = process.env.NEXT_PUBLIC_BUILD_TIME ?? '';
  * Shape version of the saved editor settings. Raise it whenever the settings shape changes:
  * older saved settings are then reset (no migrations before the first release)
  */
-export const SETTINGS_VERSION = 1;
+export const SETTINGS_VERSION = 2;
