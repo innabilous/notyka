@@ -330,6 +330,9 @@ export function NoteEditor() {
 					setIsAutoCountMode(savedSettings.isAutoCountMode);
 				if (savedSettings.countPattern) restoreCountPattern(savedSettings.countPattern);
 			}
+			//! Зберігати можна лише після читання: раніше прапорець вмикався одразу, і збереження
+			//! встигало записати типові налаштування поверх збережених ще до цього читання
+			if (!cancelled) isMountedRef.current = true;
 		});
 
 		let cancelled = false;
@@ -354,7 +357,6 @@ export function NoteEditor() {
 				}
 			});
 
-		isMountedRef.current = true;
 		return () => {
 			cancelled = true;
 			isMountedRef.current = false;
