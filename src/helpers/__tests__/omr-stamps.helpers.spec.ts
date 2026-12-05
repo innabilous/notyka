@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { convertRecognizedNotesToStamps } from '@/helpers/omr-stamps.helpers';
+import {
+	convertRecognizedNotesToStamps,
+	isUntouchedAutoStamp,
+	mergeAutoStamps,
+} from '@/helpers/omr-stamps.helpers';
 import { RecognizedNote } from '@/services/omr/omr.types';
 
 describe('omr-stamps.helpers', () => {
@@ -93,5 +97,99 @@ describe('convertRecognizedNotesToStamps: size', () => {
 		expect(convertRecognizedNotesToStamps([note], { unitScale: 4, customSize: 5 })[0]?.size).toBe(
 			5,
 		);
+	});
+});
+
+describe('auto stamp origin and merge', () => {
+	const note = (id: string, x: number, y: number): RecognizedNote => ({
+		id,
+		x,
+		y,
+		stampX: x,
+		stampY: y,
+		noteName: 'До',
+		staffStep: 0,
+		clef: 'treble',
+		staffIndex: 0,
+		suggestedSize: 10,
+	});
+
+	it('marks new auto stamps with their origin and treats them as untouched', () => {
+		const [stamp] = convertRecognizedNotesToStamps([note('a', 10, 20)]);
+		expect(stamp?.autoOrigin).toMatchObject({ x: 10, y: 20, text: 'До' });
+		expect(stamp && isUntouchedAutoStamp(stamp)).toBe(true);
+	});
+
+	it('detects moves, resizes, recolors and renames as edits', () => {
+		const [stamp] = convertRecognizedNotesToStamps([note('a', 10, 20)]);
+		if (!stamp) throw new Error('no stamp');
+		expect(isUntouchedAutoStamp({ ...stamp, x: 11 })).toBe(false);
+		expect(isUntouchedAutoStamp({ ...stamp, size: stamp.size + 1 })).toBe(false);
+		expect(isUntouchedAutoStamp({ ...stamp, mainColor: '#000000' })).toBe(false);
+		expect(isUntouchedAutoStamp({ ...stamp, text: 'Ре' })).toBe(false);
+		expect(isUntouchedAutoStamp({ ...stamp, rotation: 15 })).toBe(false);
+	});
+
+	it('ignores a naming system switch', () => {
+		const [stamp] = convertRecognizedNotesToStamps([note('a', 10, 20)]);
+		if (!stamp) throw new Error('no stamp');
+		expect(isUntouchedAutoStamp({ ...stamp, text: 'C' })).toBe(true);
+	});
+
+	it('never treats manual stamps as auto', () => {
+		const manual = {
+			id: 'm',
+			x: 0,
+			y: 0,
+			size: 5,
+			text: 'До',
+			mainColor: '#f00',
+			strokeColor: '#000',
+		};
+		expect(isUntouchedAutoStamp(manual)).toBe(false);
+	});
+
+	it('replaces untouched auto stamps and keeps edited and manual notes', () => {
+		const [untouched, edited] = convertRecognizedNotesToStamps([
+			note('a', 0, 0),
+			note('b', 100, 0),
+		]);
+		if (!untouched || !edited) throw new Error('no stamps');
+		const movedEdit = { ...edited, x: 104 };
+		const manual = {
+			id: 'm',
+			x: 300,
+			y: 0,
+			size: 10,
+			text: 'Ре',
+			mainColor: '#f00',
+			strokeColor: '#000',
+		};
+		const incoming = convertRecognizedNotesToStamps([
+			note('a2', 0, 0),
+			note('b2', 100, 0),
+			note('m2', 302, 0),
+			note('c2', 500, 0),
+		]);
+
+		const merge = mergeAutoStamps([untouched, movedEdit, manual], incoming);
+
+		expect([...merge.removeIds]).toEqual([untouched.id]);
+		expect(merge.add.map((s) => s.x)).toEqual([0, 500]);
+	});
+
+	it('scales the overlap distance by the canvas unit scale', () => {
+		const manual = {
+			id: 'm',
+			x: 0,
+			y: 0,
+			size: 10,
+			text: 'Ре',
+			mainColor: '#f00',
+			strokeColor: '#000',
+		};
+		const incoming = convertRecognizedNotesToStamps([note('n', 20, 0)]);
+		expect(mergeAutoStamps([manual], incoming, 1).add).toHaveLength(1);
+		expect(mergeAutoStamps([manual], incoming, 4).add).toHaveLength(0);
 	});
 });

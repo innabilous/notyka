@@ -90,6 +90,7 @@ import {
 } from '@/helpers/ruler.helpers';
 import { summarizeAutoCountStamps } from '@/helpers/auto-count.helpers';
 import { convertNoteToSystem } from '@/helpers/notation.helpers';
+import { mergeAutoStamps } from '@/helpers/omr-stamps.helpers';
 import { getStampCategory } from '@/helpers/stamp.helpers';
 import {
 	SyncField,
@@ -266,7 +267,8 @@ export interface CanvasStageHandle {
 	getBackgroundImageData: () => ImageData | null;
 	/** Canvas size relative to the loaded photo: above 1 when a small photo was enlarged */
 	getBackgroundSourceScale: () => number;
-	addStampsBatch: (stamps: StampItem[], rulers?: RulerItem[]) => void;
+	/** Places auto-annotated stamps and returns how many were added */
+	addStampsBatch: (stamps: StampItem[], rulers?: RulerItem[]) => number;
 	setPreviewStamps: (stamps: StampItem[] | null, rulers?: RulerItem[] | null) => void;
 }
 
@@ -1064,19 +1066,24 @@ export function CanvasStage({
 
 	const addStampsBatch = useCallback(
 		(stamps: StampItem[], rulers?: RulerItem[]) => {
-			if (!stamps.length && !rulers?.length) return;
+			if (!stamps.length && !rulers?.length) return 0;
 			commitActiveStamp(false);
 			previewStampsRef.current = null;
 			previewRulersRef.current = null;
-			// Replace previous OMR auto-annotations to avoid duplicates/layer stacking
+			//! Повторний автопідпис замінює лише незмінені автоноти; виправлені й ручні лишаються (177)
+			const existing: StampItem[] = [];
+			for (const layer of layersRef.current) {
+				if (layer.type === 'stamp') existing.push(layer.stamp);
+			}
+			const merge = mergeAutoStamps(existing, stamps, uRef.current);
 			layersRef.current = layersRef.current.filter(
-				(layer) => !(layer.type === 'stamp' && layer.stamp.id.startsWith('st_omr')),
+				(layer) => !(layer.type === 'stamp' && merge.removeIds.has(layer.stamp.id)),
 			);
 			//! Лінійки попереднього запуску прибираються завжди: інакше повторний запуск «під нотою» лишав старі лінійки
 			const rulersBefore = rulersListRef.current.length;
 			rulersListRef.current = rulersListRef.current.filter((r) => !r.id.startsWith('ruler_omr'));
 			const rulersRemoved = rulersListRef.current.length !== rulersBefore;
-			for (const stamp of stamps) {
+			for (const stamp of merge.add) {
 				layersRef.current.push({
 					type: 'stamp',
 					id: stamp.id,
@@ -1092,6 +1099,7 @@ export function CanvasStage({
 			saveHistory();
 			render();
 			onContentChange?.();
+			return merge.add.length;
 		},
 		[commitActiveStamp, onContentChange, onRulersCountChange, render, saveHistory],
 	);

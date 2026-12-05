@@ -114,6 +114,17 @@ export interface AutoCountItem {
 	enabled: boolean;
 }
 
+/** What an auto-annotated (OMR) stamp looked like when it was placed */
+export interface AutoStampOrigin {
+	x: number;
+	y: number;
+	size: number;
+	text: string;
+	mainColor: string;
+	strokeColor: string;
+	rotation: number;
+}
+
 export interface StampItem {
 	id: string;
 	x: number;
@@ -138,6 +149,8 @@ export interface StampItem {
 	endX?: number;
 	endY?: number;
 	rotation?: number;
+	/** Set only on auto-annotated stamps: marks their origin and lets edits be detected */
+	autoOrigin?: AutoStampOrigin;
 }
 
 export interface TextStampItem extends StampItem {

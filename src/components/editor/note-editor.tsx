@@ -1065,10 +1065,13 @@ export function NoteEditor() {
 			unitScale: stageRef.current?.getUnitScale(),
 		});
 
-		stageRef.current?.addStampsBatch(stamps, omrResult.rulers);
+		const added = stageRef.current?.addStampsBatch(stamps, omrResult.rulers) ?? 0;
 		stageRef.current?.setPreviewStamps(null);
 		setIsAutoAnnotateMode(false);
-		showToast(`Підписано ${omrResult.notes.length} нот`);
+		const kept = omrResult.notes.length - added;
+		showToast(
+			kept > 0 ? `Підписано ${added} нот, ваші правки збережено` : `Підписано ${added} нот`,
+		);
 	}, [omrResult, categoryColors, stampBadgeMode, showToast]);
 
 	// Live canvas preview when in auto-annotate mode

@@ -53,6 +53,17 @@ export const StampItemSchema = z.object({
 	endX: z.number().optional(),
 	endY: z.number().optional(),
 	rotation: z.number().optional(),
+	autoOrigin: z
+		.object({
+			x: z.number(),
+			y: z.number(),
+			size: z.number(),
+			text: z.string(),
+			mainColor: z.string(),
+			strokeColor: z.string(),
+			rotation: z.number(),
+		})
+		.optional(),
 });
 
 export const StrokeKindSchema = z.enum(['pencil', 'eraser']);
