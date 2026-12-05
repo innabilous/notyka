@@ -1,17 +1,19 @@
 'use client';
 
-import { Accordion, Group, List, Modal, ScrollArea, Text } from '@mantine/core';
-import { CircleHelp } from 'lucide-react';
+import { Accordion, Button, Group, List, Modal, ScrollArea, Text } from '@mantine/core';
+import { CircleHelp, Route } from 'lucide-react';
 import { HELP_SECTIONS } from '@/constants/help.constants';
 import classes from './settings-modal.module.css';
 
 interface HelpModalProps {
 	opened: boolean;
 	onClose: () => void;
+	/** Runs the first-run tour again */
+	onShowTour: () => void;
 }
 
 /** Short help on every tool and gesture; the texts live in `help.constants.ts` */
-export function HelpModal({ opened, onClose }: HelpModalProps) {
+export function HelpModal({ opened, onClose, onShowTour }: HelpModalProps) {
 	return (
 		<Modal
 			opened={opened}
@@ -48,6 +50,15 @@ export function HelpModal({ opened, onClose }: HelpModalProps) {
 					))}
 				</Accordion>
 			</ScrollArea.Autosize>
+			<Button
+				mt="sm"
+				fullWidth
+				variant="light"
+				leftSection={<Route size={16} />}
+				onClick={onShowTour}
+			>
+				Показати тур
+			</Button>
 		</Modal>
 	);
 }

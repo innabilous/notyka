@@ -13,6 +13,7 @@ import { SettingsModal } from '@/components/modals/settings-modal';
 import { RulerSettings } from '@/components/settings/ruler-settings';
 import { SelectCategoryBar } from '@/components/settings/select-category-bar';
 import { HelpModal } from '@/components/modals/help-modal';
+import { OnboardingTour } from '@/components/editor/onboarding-tour';
 import { SideSizeSlider } from '@/components/settings/side-size-slider';
 import { StampSettings } from '@/components/settings/stamp-settings';
 import { AutoAnnotateBottomBar } from '@/components/toolbar/auto-annotate-bottom-bar';
@@ -71,6 +72,8 @@ import {
 	loadProject,
 	readProjectsList,
 	readSettings,
+	readTourSeen,
+	saveTourSeen,
 	renameProject,
 	setCurrentProject,
 	saveSettings,
@@ -247,6 +250,7 @@ export function NoteEditor() {
 	const [customInterface, setCustomInterface] = useState<InterfaceSet | null>(null);
 	const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
 	const [isHelpOpen, setIsHelpOpen] = useState<boolean>(false);
+	const [isTourActive, setIsTourActive] = useState<boolean>(false);
 	const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
 	const [isPaletteOpen, setIsPaletteOpen] = useState<boolean>(false);
 	const [isHistoryOpen, setIsHistoryOpen] = useState<boolean>(false);
@@ -1411,6 +1415,18 @@ export function NoteEditor() {
 	);
 
 	// Clear all application data (projects database, active session, settings, and canvas)
+	// First-run tour: once the editor shows a canvas for the first time
+	useEffect(() => {
+		if (isLoading || !hasCanvas || readTourSeen()) return;
+		//! Тур показується один раз — при першому відкритті полотна; повтор — з довідки (193)
+		queueMicrotask(() => setIsTourActive(true));
+	}, [hasCanvas, isLoading]);
+
+	const handleCloseTour = useCallback(() => {
+		setIsTourActive(false);
+		saveTourSeen();
+	}, []);
+
 	const handleClearAllData = useCallback(async () => {
 		//! Скасовуємо відкладене автозбереження, щоб воно не відновило щойно видалену сесію
 		cancelAutoSave();
@@ -1879,7 +1895,21 @@ export function NoteEditor() {
 				onChange={handleFileChange}
 			/>
 
-			<HelpModal opened={isHelpOpen} onClose={() => setIsHelpOpen(false)} />
+			<HelpModal
+				opened={isHelpOpen}
+				onClose={() => setIsHelpOpen(false)}
+				onShowTour={() => {
+					setIsHelpOpen(false);
+					setIsTourActive(true);
+				}}
+			/>
+
+			<OnboardingTour
+				active={isTourActive}
+				visibleTools={visibleTools}
+				onClose={handleCloseTour}
+				onShowStamp={() => handleSelectMode('stamp')}
+			/>
 
 			<SettingsModal
 				opened={isSettingsOpen}

@@ -24,6 +24,36 @@ export function saveSettings(settings: EditorSettings): void {
 	}
 }
 
+const TOUR_SEEN_KEY = 'notyka_tour_seen';
+
+/** Whether the first-run tour was already shown (finished or skipped) */
+export function readTourSeen(): boolean {
+	if (typeof window === 'undefined') return true;
+	try {
+		return localStorage.getItem(TOUR_SEEN_KEY) === '1';
+	} catch {
+		// Storage unavailable: do not pester with the tour on every start
+		return true;
+	}
+}
+
+export function saveTourSeen(): void {
+	if (typeof window === 'undefined') return;
+	try {
+		localStorage.setItem(TOUR_SEEN_KEY, '1');
+	} catch (e) {
+		console.warn('Failed to save the tour flag to localStorage:', e);
+	}
+}
+
+function clearTourSeen(): void {
+	try {
+		localStorage.removeItem(TOUR_SEEN_KEY);
+	} catch (e) {
+		console.warn('Failed to clear the tour flag in localStorage:', e);
+	}
+}
+
 export function clearSettings(): void {
 	if (typeof window === 'undefined') return;
 	try {
@@ -352,6 +382,8 @@ export async function deleteProject(id: string): Promise<void> {
 
 export async function clearAllStorage(): Promise<void> {
 	clearSettings();
+	//! Після очищення всіх даних тур знову показується, як новому користувачу
+	clearTourSeen();
 	await runTransaction<void>([STORE_PROJECTS, STORE_META, STORE_SESSION], 'readwrite', (tx) => {
 		tx.objectStore(STORE_PROJECTS).clear();
 		tx.objectStore(STORE_META).clear();
