@@ -192,4 +192,24 @@ describe('auto stamp origin and merge', () => {
 		expect(mergeAutoStamps([manual], incoming, 1).add).toHaveLength(1);
 		expect(mergeAutoStamps([manual], incoming, 4).add).toHaveLength(0);
 	});
+
+	it('picks only untouched auto stamps to clear when nothing comes in', () => {
+		const [untouched, edited] = convertRecognizedNotesToStamps([
+			note('a', 0, 0),
+			note('b', 100, 0),
+		]);
+		if (!untouched || !edited) throw new Error('no stamps');
+		const manual = {
+			id: 'm',
+			x: 300,
+			y: 0,
+			size: 10,
+			text: 'Ре',
+			mainColor: '#f00',
+			strokeColor: '#000',
+		};
+		const merge = mergeAutoStamps([untouched, { ...edited, size: 3 }, manual], []);
+		expect([...merge.removeIds]).toEqual([untouched.id]);
+		expect(merge.add).toEqual([]);
+	});
 });

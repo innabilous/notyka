@@ -269,6 +269,10 @@ export interface CanvasStageHandle {
 	getBackgroundSourceScale: () => number;
 	/** Places auto-annotated stamps and returns how many were added */
 	addStampsBatch: (stamps: StampItem[], rulers?: RulerItem[]) => number;
+	/** Number of auto-annotated stamps nobody has edited */
+	countUntouchedAutoStamps: () => number;
+	/** Removes untouched auto stamps and auto rulers; returns how many stamps went */
+	clearAutoStamps: () => number;
 	setPreviewStamps: (stamps: StampItem[] | null, rulers?: RulerItem[] | null) => void;
 }
 
@@ -1103,6 +1107,42 @@ export function CanvasStage({
 		},
 		[commitActiveStamp, onContentChange, onRulersCountChange, render, saveHistory],
 	);
+
+	const getUntouchedAutoStampIds = useCallback((): Set<string> => {
+		const stamps: StampItem[] = [];
+		for (const layer of layersRef.current) {
+			if (layer.type === 'stamp') stamps.push(layer.stamp);
+		}
+		return mergeAutoStamps(stamps, []).removeIds;
+	}, []);
+
+	//! «Прибрати автопідпис»: лише незмінені автоноти й лінійки автопідпису, одним кроком історії (200)
+	const clearAutoStamps = useCallback(() => {
+		commitActiveStamp(false);
+		const ids = getUntouchedAutoStampIds();
+		const rulersBefore = rulersListRef.current.length;
+		rulersListRef.current = rulersListRef.current.filter((r) => !r.id.startsWith('ruler_omr'));
+		const rulersRemoved = rulersListRef.current.length !== rulersBefore;
+		if (ids.size === 0 && !rulersRemoved) return 0;
+		layersRef.current = layersRef.current.filter(
+			(layer) => !(layer.type === 'stamp' && ids.has(layer.stamp.id)),
+		);
+		ids.forEach((id) => selectedStampIdsRef.current.delete(id));
+		onSelectedCountChange?.(selectedStampIdsRef.current.size);
+		if (rulersRemoved) onRulersCountChange?.(rulersListRef.current.length);
+		saveHistory();
+		render();
+		onContentChange?.();
+		return ids.size;
+	}, [
+		commitActiveStamp,
+		getUntouchedAutoStampIds,
+		onContentChange,
+		onRulersCountChange,
+		onSelectedCountChange,
+		render,
+		saveHistory,
+	]);
 
 	const initCanvas = useCallback(
 		(w: number, h: number, cssW: number, cssH: number, unitScale: number) => {
@@ -2616,6 +2656,8 @@ export function CanvasStage({
 			},
 			getBackgroundSourceScale: () => sourceScaleRef.current,
 			addStampsBatch,
+			countUntouchedAutoStamps: () => getUntouchedAutoStampIds().size,
+			clearAutoStamps,
 			setPreviewStamps: (stamps: StampItem[] | null, rulers?: RulerItem[] | null) => {
 				previewStampsRef.current = stamps;
 				previewRulersRef.current = rulers ?? null;
@@ -2624,6 +2666,8 @@ export function CanvasStage({
 		}),
 		[
 			addStampsBatch,
+			clearAutoStamps,
+			getUntouchedAutoStampIds,
 			buildExportCanvas,
 			clearCanvas,
 			currentMode,

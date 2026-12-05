@@ -6,6 +6,7 @@ import {
 	CircleHelp,
 	Clock,
 	Download,
+	Eraser,
 	FilePlus,
 	ImagePlus,
 	Printer,
@@ -24,6 +25,8 @@ export interface ImageMenuProps {
 	onAutoAnnotate?: () => void;
 	/** No photo on the sheet: auto-annotate would always find nothing (176) */
 	autoAnnotateDisabled?: boolean;
+	/** Shown only while the sheet has untouched auto labels (200) */
+	onClearAutoAnnotate?: () => void;
 	onOpenHistory: () => void;
 	onOpenSettings: () => void;
 	onOpenHelp: () => void;
@@ -43,6 +46,7 @@ export function ImageMenu({
 	onNewBlank,
 	onAutoAnnotate,
 	autoAnnotateDisabled = false,
+	onClearAutoAnnotate,
 	onOpenHistory,
 	onOpenSettings,
 	onOpenHelp,
@@ -97,6 +101,17 @@ export function ImageMenu({
 									{autoAnnotateDisabled
 										? 'Спершу відкрийте фото'
 										: 'Розпізнати ноти на фото'}
+								</Text>
+							</Box>
+						</Menu.Item>
+					)}
+
+					{onClearAutoAnnotate && (
+						<Menu.Item leftSection={<Eraser size={16} />} onClick={onClearAutoAnnotate}>
+							<Box>
+								<Text size="sm">Прибрати автопідпис</Text>
+								<Text size="xs" c="dimmed">
+									Виправлені вами ноти лишаться
 								</Text>
 							</Box>
 						</Menu.Item>

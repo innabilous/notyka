@@ -266,6 +266,7 @@ export function NoteEditor() {
 	const [isHelpOpen, setIsHelpOpen] = useState<boolean>(false);
 	const [isTourActive, setIsTourActive] = useState<boolean>(false);
 	const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
+	const [autoStampsCount, setAutoStampsCount] = useState<number>(0);
 	const [isPaletteOpen, setIsPaletteOpen] = useState<boolean>(false);
 	const [isHistoryOpen, setIsHistoryOpen] = useState<boolean>(false);
 	// Auto-annotate inline workspace mode state
@@ -1658,6 +1659,12 @@ export function NoteEditor() {
 		setCropImageSrc(null);
 	}, []);
 
+	const handleClearAutoAnnotate = useCallback(() => {
+		setIsMenuOpen(false);
+		const removed = stageRef.current?.clearAutoStamps() ?? 0;
+		showToast(removed > 0 ? `Прибрано ${removed} нот` : 'Автопідпис прибрано');
+	}, [showToast]);
+
 	const handleToggleMenu = useCallback(
 		(e: React.MouseEvent) => {
 			e.stopPropagation();
@@ -1665,6 +1672,7 @@ export function NoteEditor() {
 			setIsMenuOpen(next);
 			if (next) {
 				setIsPaletteOpen(false);
+				setAutoStampsCount(stageRef.current?.countUntouchedAutoStamps() ?? 0);
 				stageRef.current?.prepareExport();
 			}
 		},
@@ -1848,6 +1856,7 @@ export function NoteEditor() {
 					setIsAutoAnnotateMode(true);
 				}}
 				autoAnnotateDisabled={!hasPhoto}
+				onClearAutoAnnotate={autoStampsCount > 0 ? handleClearAutoAnnotate : undefined}
 				isAutoAnnotateMode={isAutoAnnotateMode}
 				omrClefMode={omrClefMode}
 				onOmrClefModeChange={setOmrClefMode}
