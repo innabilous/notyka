@@ -678,13 +678,13 @@ export function CanvasStage({
 									: null;
 			//! Поки елемент тягнуть, рамка й інші ручки ховаються: видно, куди він стане
 			const isDraggingBody = isDraggingStampRef.current && dragMovedRef.current;
-			if (!grabbed && !isDraggingBody) {
-				drawItemFrame(ctx, activeItem, uRef.current, view);
-			}
 			const showHandles = shouldShowItemHandles(activeItem, {
 				currentMode,
 				handlesShown: handlesShownRef.current,
 			});
+			if (!grabbed && !isDraggingBody) {
+				drawItemFrame(ctx, activeItem, uRef.current, view, showHandles ? 'edited' : 'placed');
+			}
 			if (!isDraggingBody && (showHandles || grabbed)) {
 				drawItemHandles(
 					ctx,

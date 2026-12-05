@@ -558,11 +558,16 @@ function drawHandle(ctx: CanvasDrawingContext, h: ItemHandle, k: number): void {
 }
 
 /** Dashed rounded frame around the active item, rotated with it */
+/** Grey frame of a stamp that is only placed: the panels set the next stamp, not this one */
+const PLACED_FRAME_COLOR = 'rgba(128, 132, 140, 0.9)';
+
 export function drawItemFrame(
 	ctx: CanvasDrawingContext,
 	stamp: StampItem,
 	U: number,
 	view: HandleView,
+	/** `placed`: grey, the stamp is not edited by the panels; `edited`: accent, it is */
+	tone: 'edited' | 'placed' = 'edited',
 ): void {
 	const k = view.canvasPxPerScreenPx > 0 ? view.canvasPxPerScreenPx : 1;
 	const f = getLocalFrame(stamp, U, ctx, FRAME_PAD_CSS * k);
@@ -579,7 +584,8 @@ export function drawItemFrame(
 		ctx.rect(f.left, f.top, w, h);
 	}
 	ctx.setLineDash([5 * k, 4 * k]);
-	ctx.strokeStyle = getCanvasThemeColors().border;
+	//! Сіра рамка — штамп лише поставлений; синя — його редагують панелі (197)
+	ctx.strokeStyle = tone === 'placed' ? PLACED_FRAME_COLOR : getCanvasThemeColors().border;
 	ctx.lineWidth = 1.5 * k;
 	ctx.stroke();
 	ctx.restore();
