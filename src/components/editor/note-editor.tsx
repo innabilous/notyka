@@ -1863,6 +1863,7 @@ export function NoteEditor() {
 			/>
 
 			<CanvasStage
+				readOnly={isAutoAnnotateMode}
 				currentMode={currentMode}
 				mainColor={currentMainColor}
 				strokeColor={currentStrokeColor}

@@ -209,6 +209,8 @@ interface CanvasStageProps {
 	onSelectedCountChange?: (count: number) => void;
 	onAvailableStampCategoriesChange?: (categories: StampCategory[]) => void;
 	hasCanvas: boolean;
+	/** Only zoom and pan: a touch does not reach the tools (auto-annotate preview) */
+	readOnly?: boolean;
 	onSelectStamp: (stamp: StampItem) => void;
 	onChangeSize?: (newSize: number) => void;
 	onAdvanceAutoCount?: () => void;
@@ -292,6 +294,7 @@ export function CanvasStage({
 	selectFilterCategory = 'all',
 	noteNamingSystem,
 	hasCanvas,
+	readOnly = false,
 	onSelectStamp,
 	onChangeSize,
 	onAdvanceAutoCount,
@@ -318,6 +321,11 @@ export function CanvasStage({
 	// Erasers act on every stroke layer, so they live at the sheet level (immutable array)
 	const erasersRef = useRef<readonly StrokeItem[]>([]);
 	const eraserTargetRef = useRef<EraserTarget | null>(null);
+	//! Поки відкрито автопідпис, полотно лише для перегляду: зум і рух працюють, інструменти — ні (175)
+	const readOnlyRef = useRef(readOnly);
+	useEffect(() => {
+		readOnlyRef.current = readOnly;
+	}, [readOnly]);
 	const strokeSeqRef = useRef<number>(0);
 	const strokeDraftRef = useRef<StrokeDraft | null>(null);
 	const activeStrokeCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -2745,7 +2753,7 @@ export function CanvasStage({
 					// Ignore
 				}
 
-				pointerDown(getCanvasCoords(e.clientX, e.clientY));
+				if (!readOnlyRef.current) pointerDown(getCanvasCoords(e.clientX, e.clientY));
 			} else if (activePointersRef.current.size === 2) {
 				// Second pointer triggers multi-touch pinch/pan: cancel single-pointer interaction (UX-P1-2)
 				cancelInteraction();
@@ -2860,7 +2868,7 @@ export function CanvasStage({
 			}
 
 			if (activePointersRef.current.size === 0) {
-				pointerUp();
+				if (!readOnlyRef.current) pointerUp();
 				if (cursorPosRef.current) {
 					cursorPosRef.current = null;
 					render();
