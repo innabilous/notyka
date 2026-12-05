@@ -334,10 +334,7 @@ export function ColorPalettePopover({
 			trapFocus
 		>
 			{children ? <Popover.Target>{children}</Popover.Target> : null}
-			<Popover.Dropdown
-				id="color-palette-popup"
-				className={clsx('popup', classes.paletteDropdown)}
-			>
+			<Popover.Dropdown id="color-palette-popup" className={classes.paletteDropdown}>
 				{renderContent()}
 			</Popover.Dropdown>
 		</Popover>

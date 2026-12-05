@@ -307,18 +307,6 @@ textarea:focus-visible {
 	transform: scale(0.97);
 }
 
-/* Popups */
-.popup {
-	position: absolute;
-	bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
-	background: var(--popup-bg);
-	color: var(--text);
-	border: none;
-	border-radius: var(--radius-panel);
-	box-shadow: none;
-	z-index: 30;
-}
-
 /* Global Mantine component overrides */
 .mantine-Modal-content {
 	background: var(--panel) !important;

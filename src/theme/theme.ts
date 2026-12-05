@@ -317,6 +317,9 @@ export function createNotykaTheme(config: AppearanceConfig = DEFAULT_APPEARANCE_
 				defaultProps: {
 					radius: 'lg',
 					shadow: 'none',
+					//! Прозоре тло ловить дотик поза панеллю: він лише закриває її, а не ставить штамп на полотні
+					withOverlay: true,
+					overlayProps: { backgroundOpacity: 0 },
 				},
 			},
 			Menu: {
