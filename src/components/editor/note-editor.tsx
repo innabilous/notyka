@@ -12,6 +12,7 @@ import { ProjectsHistoryModal } from '@/components/modals/projects-history-modal
 import { SettingsModal } from '@/components/modals/settings-modal';
 import { RulerSettings } from '@/components/settings/ruler-settings';
 import { SelectCategoryBar } from '@/components/settings/select-category-bar';
+import { HelpModal } from '@/components/modals/help-modal';
 import { SideSizeSlider } from '@/components/settings/side-size-slider';
 import { StampSettings } from '@/components/settings/stamp-settings';
 import { AutoAnnotateBottomBar } from '@/components/toolbar/auto-annotate-bottom-bar';
@@ -245,6 +246,7 @@ export function NoteEditor() {
 	>(DEFAULT_VISIBLE_STAMP_CATEGORIES);
 	const [customInterface, setCustomInterface] = useState<InterfaceSet | null>(null);
 	const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+	const [isHelpOpen, setIsHelpOpen] = useState<boolean>(false);
 	const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
 	const [isPaletteOpen, setIsPaletteOpen] = useState<boolean>(false);
 	const [isHistoryOpen, setIsHistoryOpen] = useState<boolean>(false);
@@ -1758,6 +1760,10 @@ export function NoteEditor() {
 					setIsMenuOpen(false);
 					setIsSettingsOpen(true);
 				}}
+				onOpenHelp={() => {
+					setIsMenuOpen(false);
+					setIsHelpOpen(true);
+				}}
 				onClear={() => {
 					setIsMenuOpen(false);
 					if (!hasCanvas) {
@@ -1872,6 +1878,8 @@ export function NoteEditor() {
 				className="hidden"
 				onChange={handleFileChange}
 			/>
+
+			<HelpModal opened={isHelpOpen} onClose={() => setIsHelpOpen(false)} />
 
 			<SettingsModal
 				opened={isSettingsOpen}

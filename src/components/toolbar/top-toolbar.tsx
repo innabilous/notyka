@@ -56,6 +56,7 @@ interface TopToolbarProps {
 	onAutoAnnotate?: () => void;
 	onOpenHistory?: () => void;
 	onOpenSettings?: () => void;
+	onOpenHelp?: () => void;
 	onClear?: () => void;
 	onSavePng?: () => void;
 	onSaveJpeg?: () => void;
@@ -121,6 +122,7 @@ export function TopToolbar({
 	onAutoAnnotate,
 	onOpenHistory,
 	onOpenSettings,
+	onOpenHelp,
 	onClear,
 	onSavePng,
 	onSaveJpeg,
@@ -266,6 +268,7 @@ export function TopToolbar({
 					onAutoAnnotate={onAutoAnnotate}
 					onOpenHistory={onOpenHistory ?? (() => undefined)}
 					onOpenSettings={onOpenSettings ?? (() => undefined)}
+					onOpenHelp={onOpenHelp ?? (() => undefined)}
 					onClear={onClear ?? (() => undefined)}
 					onSavePng={onSavePng ?? (() => undefined)}
 					onSaveJpeg={onSaveJpeg ?? (() => undefined)}

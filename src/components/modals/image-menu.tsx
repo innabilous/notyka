@@ -3,6 +3,7 @@
 import React from 'react';
 import { Box, Menu, ScrollArea, Text } from '@mantine/core';
 import {
+	CircleHelp,
 	Clock,
 	Download,
 	FilePlus,
@@ -23,6 +24,7 @@ export interface ImageMenuProps {
 	onAutoAnnotate?: () => void;
 	onOpenHistory: () => void;
 	onOpenSettings: () => void;
+	onOpenHelp: () => void;
 	onClear: () => void;
 	onSavePng: () => void;
 	onSaveJpeg: () => void;
@@ -40,6 +42,7 @@ export function ImageMenu({
 	onAutoAnnotate,
 	onOpenHistory,
 	onOpenSettings,
+	onOpenHelp,
 	onClear,
 	onSavePng,
 	onSaveJpeg,
@@ -131,6 +134,10 @@ export function ImageMenu({
 
 					<Menu.Item leftSection={<Settings size={16} />} onClick={onOpenSettings}>
 						Налаштування
+					</Menu.Item>
+
+					<Menu.Item leftSection={<CircleHelp size={16} />} onClick={onOpenHelp}>
+						Довідка
 					</Menu.Item>
 
 					<Menu.Item leftSection={<RotateCcw size={16} />} color="red" onClick={onClear}>
